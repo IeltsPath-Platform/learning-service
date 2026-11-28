@@ -43,6 +43,7 @@ class OpenAiCompatibleLlmClientBulkheadTest {
             var failure = assertThrows(LearningRequestException.class, () -> client.completeJson("system", "essay"));
             assertEquals(503, failure.getStatus());
             assertEquals("AI_BUSY", failure.getCode());
+            assertEquals("Hệ thống chấm bài bằng AI đang bận. Vui lòng thử lại sau vài giây.", failure.getMessage());
         } finally {
             release.countDown();
             for (Thread thread : held) thread.join();

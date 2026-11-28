@@ -148,6 +148,7 @@ class SpeakingPracticeUseCasesTest {
                 () -> create.execute(USER, UUID.randomUUID(), PACKAGE_VERSION, List.of(UUID.randomUUID()), true));
 
         assertEquals("SPEAKING_PART_NOT_FOUND", refused.getCode());
+        assertEquals("Phần thi đã chọn không thuộc đề Speaking này.", refused.getMessage());
     }
 
     @Test

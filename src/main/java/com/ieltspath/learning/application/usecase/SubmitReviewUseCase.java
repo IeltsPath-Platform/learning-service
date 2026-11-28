@@ -120,7 +120,7 @@ public class SubmitReviewUseCase {
             if (error.getStatus() != 404 || !"NOT_FOUND".equals(error.getCode())) throw error;
             throw new LearningRequestException(409, "REVIEW_SET_CLOSED", "Bộ bài ôn tập không còn khả dụng.");
         }
-        var graded = grading.grade(version, command.answers(), "Review set");
+        var graded = grading.grade(version, command.answers(), "Bộ bài ôn tập");
         ErrorTrapCatalog.ErrorTraps trapCatalog = errorTrapEvidence.loadIfNeeded(
                 graded.items().stream().anyMatch(item -> item.answerSpec().get("distractors") instanceof Map<?, ?>));
         Map<String, com.ieltspath.learning.application.service.ErrorTypeTexts.Text> errorTexts =

@@ -61,6 +61,8 @@ class ManageRuleConfigUseCaseTest {
                 .satisfies(error -> {
                     assertThat(status(error)).isEqualTo(422);
                     assertThat(code(error)).isEqualTo("INVALID_RULE_CONFIG");
+                    assertThat(error).hasMessage("Ngưỡng ưu tiên ôn tập phải lớn hơn 0 và nhỏ hơn ngưỡng duy trì; "
+                            + "ngưỡng duy trì không được vượt quá 1.");
                 });
         verify(configs, never()).upsert(anyString(), anyString(), any());
     }

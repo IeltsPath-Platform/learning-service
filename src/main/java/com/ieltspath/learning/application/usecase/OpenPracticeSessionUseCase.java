@@ -28,7 +28,7 @@ public class OpenPracticeSessionUseCase {
     }
 
     public PracticeSessionResult execute(UUID userId, String kind, UUID requestId) {
-        if (!KINDS.contains(kind)) throw new IllegalArgumentException("Unsupported practice session kind");
+        if (!KINDS.contains(kind)) throw new IllegalArgumentException("Loại phiên luyện tập không được hỗ trợ.");
         return transactions.execute(status -> {
             learnerLock.lock(userId);
             var previous = sessions.findByRequest(userId, requestId);

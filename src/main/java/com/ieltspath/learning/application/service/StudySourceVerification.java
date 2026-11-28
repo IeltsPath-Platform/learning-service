@@ -38,7 +38,7 @@ public class StudySourceVerification implements StudySourceVerifier {
             case "LESSON", "PRACTICE", "REVIEW" -> own(userId, sourceType, sourceId);
             case "ASSESSMENT" -> assessment.context(sourceId);
             case "WRITING", "SPEAKING", "VOCABULARY" -> practiceSession(userId, sourceType, sourceId);
-            default -> throw new IllegalArgumentException("Unsupported study source");
+            default -> throw new IllegalArgumentException("Loại nguồn học không được hỗ trợ.");
         };
     }
 

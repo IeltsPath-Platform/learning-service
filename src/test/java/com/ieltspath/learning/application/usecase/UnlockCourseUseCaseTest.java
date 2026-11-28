@@ -169,6 +169,7 @@ class UnlockCourseUseCaseTest {
                 .satisfies(error -> {
                     assertThat(((LearningRequestException) error).getStatus()).isEqualTo(409);
                     assertThat(((LearningRequestException) error).getCode()).isEqualTo("ALREADY_UNLOCKED");
+                    assertThat(error).hasMessage("Bạn đã mở khóa nội dung này của khóa học.");
                 });
         verifyNoInteractions(writer);
         verify(reconciler, never()).debit(any());

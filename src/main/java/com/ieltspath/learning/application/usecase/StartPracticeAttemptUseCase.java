@@ -44,7 +44,8 @@ public class StartPracticeAttemptUseCase {
         var lesson = access.require(userId, lessonId);
         var set = content.lessonPracticeSets(lessonId).stream()
                 .filter(item -> item.packageId().equals(packageId)).findFirst()
-                .orElseThrow(() -> new LearningRequestException(404, "NOT_FOUND", "Practice set was not found"));
+                .orElseThrow(() -> new LearningRequestException(404, "NOT_FOUND",
+                        "Không tìm thấy bộ bài luyện tập này trong bài học."));
         PracticeAttempt attempt = attempts.findOpen(userId, packageId).orElse(null);
         if (attempt == null) {
             attempt = PracticeAttempt.start(UUID.randomUUID(), userId, lessonId,
