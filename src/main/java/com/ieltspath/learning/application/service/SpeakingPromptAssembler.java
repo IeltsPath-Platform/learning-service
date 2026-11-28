@@ -36,7 +36,7 @@ import java.util.stream.Collectors;
  */
 @Component
 public class SpeakingPromptAssembler {
-    public static final String PROMPT_VERSION = "spk7";
+    public static final String PROMPT_VERSION = "spk8";
     /** The criteria the model grades. PR is not among them: its band comes from the speech scores. */
     public static final List<String> GRADED_CRITERIA = List.of("FC", "LR", "GRA");
     private static final int MAX_EXAMPLES = 2;
@@ -128,8 +128,11 @@ public class SpeakingPromptAssembler {
     private static final String QUOTES = """
             Quote evidence and excerpts character for character from the transcript, at most 160 characters; never
             paraphrase or correct inside a quote. Omit any entry you cannot support with a quote. Write comments, notes,
-            reasons and suggestions in Vietnamese for a learner and keep IELTS terms in English. Reply with one JSON object
-            and nothing else.
+            reasons and suggestions in Vietnamese for a learner and keep IELTS terms in English. The learner never sees
+            the speech measures or any markup: never write a tag or attribute name (such as speech_measures,
+            words_per_minute, long_pauses or mean_run_words) in a comment, note, reason or suggestion; say what it means
+            in plain Vietnamese, for example "trung bình chỉ nói được khoảng 10 từ rồi ngừng lâu". Reply with one JSON
+            object and nothing else.
             """;
 
     private static String contract(SpeakingGradingInput input, Task task) {

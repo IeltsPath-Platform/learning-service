@@ -54,7 +54,18 @@ class SpeakingPromptAssemblerTest {
                 .isLessThan(system.indexOf("\"band\":6,"));
         assertThat(SpeakingPromptAssembler.ERRORS_PER_CRITERION * SpeakingPromptAssembler.GRADED_CRITERIA.size())
                 .isEqualTo(SpeakingResultValidator.MAX_ERRORS);
-        assertThat(SpeakingPromptAssembler.PROMPT_VERSION).isEqualTo("spk7");
+        assertThat(SpeakingPromptAssembler.PROMPT_VERSION).isEqualTo("spk8");
+    }
+
+    /** The model once wrote "(mean_run_words 10-12)" in a comment: every prompt forbids the measures' names. */
+    @Test
+    void everyPromptKeepsTheNamesOfTheMeasuresOutOfTheTextForTheLearner() {
+        for (var task : SpeakingPromptAssembler.Task.values()) {
+            assertThat(flat(system(task))).as(task.name())
+                    .contains("never write a tag or attribute name (such as speech_measures, words_per_minute, "
+                            + "long_pauses or mean_run_words)")
+                    .contains("say what it means in plain Vietnamese");
+        }
     }
 
     /** The result page lays a weakness out by its labels, so every criterion's prompt has to ask for them. */
