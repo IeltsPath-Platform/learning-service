@@ -134,6 +134,14 @@ public record WritingGrade(List<Criterion> criteria, List<Correction> correction
             return questionParts.stream().anyMatch(part -> !"FULL".equals(part.addressed()));
         }
 
+        /**
+         * The essay answers none of the question's requirements. Only known when the model listed them: an essay with no
+         * listed requirement is not called off-topic.
+         */
+        public boolean offTopic() {
+            return !questionParts.isEmpty() && questionParts.stream().allMatch(part -> "NONE".equals(part.addressed()));
+        }
+
         /** The question asks for an opinion and the essay gives none. */
         public boolean noPosition() {
             return position != null && position.required() && !position.stated();

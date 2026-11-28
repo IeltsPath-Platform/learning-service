@@ -100,6 +100,7 @@ class LessonWritingIntegrationTest {
     @Autowired SubmitLessonExerciseUseCase submitLessonExerciseUseCase;
     @Autowired RefreshLearningTopicsUseCase topics;
     @Autowired com.ieltspath.learning.domain.repository.ReviewItemRepository reviewItems;
+    @Autowired com.ieltspath.learning.infrastructure.scheduler.WritingGradingJob writingGradingJob;
     @MockitoBean LearningContentClient content;
     @MockitoBean AccessClient access;
     @MockitoBean LlmClient llm;
@@ -143,7 +144,7 @@ class LessonWritingIntegrationTest {
         llmReplies(grade("6.5"));
         UUID request = UUID.randomUUID();
 
-        WritingSubmissionResult result = submitLessonEssayUseCase.execute(USER, LESSON, ESSAY_BLOCK, request, ESSAY);
+        WritingSubmissionResult result = sendEssay(USER, LESSON, ESSAY_BLOCK, request, ESSAY);
         assertEquals("IELTS_WRITING@1+tplv3", jdbc.queryForObject(
                 "SELECT prompt_version FROM lesson_writing_submissions", String.class));
 
@@ -159,7 +160,7 @@ class LessonWritingIntegrationTest {
                 "SELECT source, kp_id, correct FROM kp_evidence"));
 
         clearInvocations(llm, access, content);
-        assertEquals(result, submitLessonEssayUseCase.execute(USER, LESSON, ESSAY_BLOCK, request, ESSAY));
+        assertEquals(result, sendEssay(USER, LESSON, ESSAY_BLOCK, request, ESSAY));
         verifyNoInteractions(llm, access, content);
         assertEquals(result, getWritingSubmissionUseCase.execute(USER, result.submissionId()));
         assertEquals(404, assertThrows(LearningRequestException.class,
@@ -172,7 +173,7 @@ class LessonWritingIntegrationTest {
         jdbc.update("DELETE FROM daily_quests WHERE user_id = ?", USER);
         llmReplies(grade("6.5"));
 
-        submitLessonEssayUseCase.execute(USER, LESSON, ESSAY_BLOCK, UUID.randomUUID(), ESSAY);
+        sendEssay(USER, LESSON, ESSAY_BLOCK, UUID.randomUUID(), ESSAY);
 
         assertEquals(1, jdbc.queryForObject("SELECT current_days FROM learner_streaks WHERE user_id = ?",
                 Integer.class, USER), "the essay is the day's first activity");
@@ -182,13 +183,13 @@ class LessonWritingIntegrationTest {
 
     @Test
     void essayValidationAndBalanceRunBeforeAnyRowOrLlmCall() {
-        assertCode(422, "ESSAY_EMPTY", () -> submitLessonEssayUseCase.execute(USER, LESSON, ESSAY_BLOCK, UUID.randomUUID(), "  "));
-        assertCode(422, "ESSAY_TOO_SHORT", () -> submitLessonEssayUseCase.execute(USER, LESSON, ESSAY_BLOCK, UUID.randomUUID(),
+        assertCode(422, "ESSAY_EMPTY", () -> sendEssay(USER, LESSON, ESSAY_BLOCK, UUID.randomUUID(), "  "));
+        assertCode(422, "ESSAY_TOO_SHORT", () -> sendEssay(USER, LESSON, ESSAY_BLOCK, UUID.randomUUID(),
                 "Too short."));
-        assertCode(422, "ESSAY_TOO_LONG", () -> submitLessonEssayUseCase.execute(USER, LESSON, ESSAY_BLOCK, UUID.randomUUID(),
+        assertCode(422, "ESSAY_TOO_LONG", () -> sendEssay(USER, LESSON, ESSAY_BLOCK, UUID.randomUUID(),
                 "word ".repeat(1001)));
         when(access.balance()).thenReturn(2L);
-        assertCode(402, "INSUFFICIENT_POINTS", () -> submitLessonEssayUseCase.execute(USER, LESSON, ESSAY_BLOCK, UUID.randomUUID(), ESSAY));
+        assertCode(402, "INSUFFICIENT_POINTS", () -> sendEssay(USER, LESSON, ESSAY_BLOCK, UUID.randomUUID(), ESSAY));
 
         assertEquals(0, count("lesson_writing_submissions"));
         verify(llm, never()).completeJson(any(), any());
@@ -199,8 +200,9 @@ class LessonWritingIntegrationTest {
     void anInvalidModelReplyFailsWithoutRetryingOrCharging() {
         llmReplies("not valid json");
 
-        assertCode(503, "GRADING_UNAVAILABLE", () -> submitLessonEssayUseCase.execute(
-                USER, LESSON, ESSAY_BLOCK, UUID.randomUUID(), ESSAY));
+        WritingSubmissionResult failed = sendEssay(USER, LESSON, ESSAY_BLOCK, UUID.randomUUID(), ESSAY);
+        assertEquals("FAILED", failed.status());
+        assertEquals("INVALID_GRADE", failed.failureCode());
 
         assertEquals("FAILED", status());
         assertEquals("INVALID_GRADE", jdbc.queryForObject("SELECT failure_code FROM lesson_writing_submissions",
@@ -214,7 +216,7 @@ class LessonWritingIntegrationTest {
         when(llm.completeJson(any(), any())).thenThrow(new LlmUnavailableException(500));
         UUID request = UUID.randomUUID();
 
-        assertCode(503, "GRADING_UNAVAILABLE", () -> submitLessonEssayUseCase.execute(USER, LESSON, ESSAY_BLOCK, request, ESSAY));
+        assertEquals("FAILED", sendEssay(USER, LESSON, ESSAY_BLOCK, request, ESSAY).status());
         assertEquals("FAILED", status());
         assertEquals("LLM_UNAVAILABLE", jdbc.queryForObject("SELECT failure_code FROM lesson_writing_submissions",
                 String.class));
@@ -223,7 +225,7 @@ class LessonWritingIntegrationTest {
         reset(llm);
         when(llm.configured()).thenReturn(true);
         llmReplies(grade("5.5"));
-        WritingSubmissionResult retried = submitLessonEssayUseCase.execute(USER, LESSON, ESSAY_BLOCK, request, ESSAY);
+        WritingSubmissionResult retried = sendEssay(USER, LESSON, ESSAY_BLOCK, request, ESSAY);
         assertEquals("GRADED", retried.status());
         assertFalse(retried.passed());
         assertNull(retried.sampleAnswer());
@@ -236,9 +238,8 @@ class LessonWritingIntegrationTest {
         when(access.debit(any(), anyInt(), any(), anyString(), any())).thenThrow(new InsufficientPointsException());
         UUID request = UUID.randomUUID();
 
-        LearningRequestException refused = assertCode(402, "INSUFFICIENT_POINTS",
-                () -> submitLessonEssayUseCase.execute(USER, LESSON, ESSAY_BLOCK, request, ESSAY));
-        UUID submission = refused.getSubmissionId();
+        // The grade is ready, but the learner's read cannot pay for it, so it stays withheld.
+        UUID submission = sendEssay(USER, LESSON, ESSAY_BLOCK, request, ESSAY).submissionId();
         assertNotNull(submission);
         WritingSubmissionResult pending = getWritingSubmissionUseCase.execute(USER, submission);
         assertEquals("PAYMENT_PENDING", pending.status());
@@ -252,12 +253,12 @@ class LessonWritingIntegrationTest {
 
         reset(access);
         when(access.debit(any(), anyInt(), any(), anyString(), any())).thenThrow(new AccessUnavailableException(401));
-        assertCode(503, "PAYMENT_UNAVAILABLE", () -> submitLessonEssayUseCase.execute(USER, LESSON, ESSAY_BLOCK, request, ESSAY));
+        assertCode(503, "PAYMENT_UNAVAILABLE", () -> sendEssay(USER, LESSON, ESSAY_BLOCK, request, ESSAY));
 
         reset(access, llm);
         UUID ledger = UUID.randomUUID();
         when(access.debit(any(), anyInt(), any(), anyString(), any())).thenReturn(ledger);
-        WritingSubmissionResult paid = submitLessonEssayUseCase.execute(USER, LESSON, ESSAY_BLOCK, request, ESSAY);
+        WritingSubmissionResult paid = sendEssay(USER, LESSON, ESSAY_BLOCK, request, ESSAY);
         assertEquals("GRADED", paid.status());
         assertEquals(new BigDecimal("7.0"), paid.overallBand());
         verifyNoInteractions(llm);
@@ -272,7 +273,7 @@ class LessonWritingIntegrationTest {
     @Test
     void evidenceIsRecordedForEveryEssayUntilTheBlockIsFirstPassed() {
         llmReplies(grade("5"), grade("6.5"), grade("8"));
-        for (int i = 0; i < 3; i++) submitLessonEssayUseCase.execute(USER, LESSON, ESSAY_BLOCK, UUID.randomUUID(), ESSAY);
+        for (int i = 0; i < 3; i++) sendEssay(USER, LESSON, ESSAY_BLOCK, UUID.randomUUID(), ESSAY);
 
         assertEquals(List.of(false, true), jdbc.queryForList(
                 "SELECT correct FROM kp_evidence WHERE source = 'lesson_writing' ORDER BY ordinal", Boolean.class));
@@ -287,7 +288,8 @@ class LessonWritingIntegrationTest {
         jdbc.update("INSERT INTO llm_daily_usage (user_id, usage_date, kind, count) VALUES (?, ?, 'writing_grading', ?)",
                 USER, LocalDate.now(ZoneId.of("Asia/Ho_Chi_Minh")), writingSettings.dailyGradingLimit());
 
-        assertCode(429, "DAILY_LIMIT_REACHED", () -> submitLessonEssayUseCase.execute(USER, LESSON, ESSAY_BLOCK, UUID.randomUUID(), ESSAY));
+        assertEquals("DAILY_LIMIT_REACHED",
+                sendEssay(USER, LESSON, ESSAY_BLOCK, UUID.randomUUID(), ESSAY).failureCode());
         verify(llm, never()).completeJson(any(), any());
         assertEquals("FAILED", status());
     }
@@ -297,16 +299,16 @@ class LessonWritingIntegrationTest {
         jdbc.update("INSERT INTO review_items (id, user_id, knowledge_point_id, lesson_id, status) VALUES (?, ?, ?, ?, 'PENDING')",
                 UUID.randomUUID(), USER, KP, LESSON);
         assertEquals("REVIEW_REQUIRED", assertThrows(LearningGateException.class,
-                () -> submitLessonEssayUseCase.execute(USER, LESSON, ESSAY_BLOCK, UUID.randomUUID(), ESSAY)).getCode());
+                () -> sendEssay(USER, LESSON, ESSAY_BLOCK, UUID.randomUUID(), ESSAY)).getCode());
         assertEquals(0, count("lesson_writing_submissions"));
         jdbc.update("DELETE FROM review_items");
 
-        assertCode(409, "NOT_ESSAY_BLOCK", () -> submitLessonEssayUseCase.execute(USER, LESSON, EXERCISE_BLOCK, UUID.randomUUID(), ESSAY));
+        assertCode(409, "NOT_ESSAY_BLOCK", () -> sendEssay(USER, LESSON, EXERCISE_BLOCK, UUID.randomUUID(), ESSAY));
 
         llmReplies(grade("6"));
         UUID request = UUID.randomUUID();
-        submitLessonEssayUseCase.execute(USER, LESSON, ESSAY_BLOCK, request, ESSAY);
-        assertCode(409, "REQUEST_CONFLICT", () -> submitLessonEssayUseCase.execute(OTHER_USER, LESSON, ESSAY_BLOCK, request, ESSAY));
+        sendEssay(USER, LESSON, ESSAY_BLOCK, request, ESSAY);
+        assertCode(409, "REQUEST_CONFLICT", () -> sendEssay(OTHER_USER, LESSON, ESSAY_BLOCK, request, ESSAY));
     }
 
     @Test
@@ -321,38 +323,46 @@ class LessonWritingIntegrationTest {
                 """, abandoned, USER, LESSON, ESSAY_BLOCK, UUID.randomUUID(), UUID.randomUUID());
 
         llmReplies(grade("6"));
-        assertEquals("GRADED", submitLessonEssayUseCase.execute(USER, LESSON, ESSAY_BLOCK, UUID.randomUUID(), ESSAY).status());
+        assertEquals("GRADED", sendEssay(USER, LESSON, ESSAY_BLOCK, UUID.randomUUID(), ESSAY).status());
         assertEquals("GRADING_ABANDONED", jdbc.queryForObject(
                 "SELECT failure_code FROM lesson_writing_submissions WHERE id = ?", String.class, abandoned));
 
         jdbc.update("UPDATE lesson_writing_submissions SET status = 'GRADING', grading_started_at = now() WHERE id = ?",
                 abandoned);
-        assertCode(409, "GRADING_IN_PROGRESS", () -> submitLessonEssayUseCase.execute(USER, LESSON, ESSAY_BLOCK, UUID.randomUUID(), ESSAY));
+        assertCode(409, "GRADING_IN_PROGRESS", () -> sendEssay(USER, LESSON, ESSAY_BLOCK, UUID.randomUUID(), ESSAY));
     }
 
     @Test
-    void whileOneEssayIsGradingAnotherOfTheSameBlockIsRefused() throws Exception {
-        var grading = new java.util.concurrent.CountDownLatch(1);
-        var release = new java.util.concurrent.CountDownLatch(1);
-        when(llm.completeJson(any(), any())).thenAnswer(invocation -> {
-            grading.countDown();
-            assertTrue(release.await(20, java.util.concurrent.TimeUnit.SECONDS));
-            return grade("6");
-        });
-        var executor = java.util.concurrent.Executors.newSingleThreadExecutor();
-        try {
-            var first = executor.submit(() -> submitLessonEssayUseCase.execute(USER, LESSON, ESSAY_BLOCK, UUID.randomUUID(), ESSAY));
-            assertTrue(grading.await(20, java.util.concurrent.TimeUnit.SECONDS));
-            assertCode(409, "GRADING_IN_PROGRESS",
-                    () -> submitLessonEssayUseCase.execute(USER, LESSON, ESSAY_BLOCK, UUID.randomUUID(), ESSAY));
-            release.countDown();
-            assertEquals("GRADED", first.get(30, java.util.concurrent.TimeUnit.SECONDS).status());
-        } finally {
-            release.countDown();
-            executor.shutdownNow();
-        }
+    void whileOneEssayIsGradingAnotherOfTheSameBlockIsRefused() {
+        llmReplies(grade("6"));
+        WritingSubmissionResult first = submitLessonEssayUseCase.execute(USER, LESSON, ESSAY_BLOCK, UUID.randomUUID(), ESSAY);
+        assertEquals("GRADING", first.status(), "the request answers before the model is asked");
+        verify(llm, never()).completeJson(any(), any());
+
+        assertCode(409, "GRADING_IN_PROGRESS",
+                () -> submitLessonEssayUseCase.execute(USER, LESSON, ESSAY_BLOCK, UUID.randomUUID(), ESSAY));
+        assertEquals(1, writingGradingJob.gradeDue());
+        assertEquals("GRADED", getWritingSubmissionUseCase.execute(USER, first.submissionId()).status());
         assertEquals(1, count("lesson_writing_submissions"));
         verify(access, times(1)).debit(any(), anyInt(), any(), anyString(), any());
+    }
+
+    @Test
+    void anEssayLeftGradingByADeadJobIsGradedAgainThenGivenUp() {
+        llmReplies(grade("6"));
+        WritingSubmissionResult sent = submitLessonEssayUseCase.execute(USER, LESSON, ESSAY_BLOCK, UUID.randomUUID(), ESSAY);
+        // A job claimed it and died: its claim has expired.
+        jdbc.update("UPDATE lesson_writing_submissions SET claimed_at = now() - interval '1 hour', grading_attempts = 1");
+        assertEquals(1, writingGradingJob.gradeDue(), "an expired claim is taken again");
+        assertEquals("GRADED", getWritingSubmissionUseCase.execute(USER, sent.submissionId()).status());
+
+        WritingSubmissionResult stuck = submitLessonEssayUseCase.execute(USER, LESSON, ESSAY_BLOCK, UUID.randomUUID(), ESSAY);
+        jdbc.update("UPDATE lesson_writing_submissions SET claimed_at = now() - interval '1 hour', grading_attempts = 2 "
+                + "WHERE id = ?", stuck.submissionId());
+        assertEquals(0, writingGradingJob.gradeDue());
+        WritingSubmissionResult givenUp = getWritingSubmissionUseCase.execute(USER, stuck.submissionId());
+        assertEquals("FAILED", givenUp.status());
+        assertEquals("GRADING_ABANDONED", givenUp.failureCode());
     }
 
     @Test
@@ -373,11 +383,11 @@ class LessonWritingIntegrationTest {
     @Test
     void aRevisionIsLinkedGradedAndChargedLikeAnyEssayAndTheHistoryShowsWhatChanged() {
         llmReplies(gradeWithError("5.5", "cool streets"), gradeWithError("6.5", "clean the air"));
-        WritingSubmissionResult first = submitLessonEssayUseCase.execute(USER, LESSON, ESSAY_BLOCK, UUID.randomUUID(),
+        WritingSubmissionResult first = sendEssay(USER, LESSON, ESSAY_BLOCK, UUID.randomUUID(),
                 ESSAY);
         UUID request = UUID.randomUUID();
 
-        WritingSubmissionResult revised = submitEssayRevisionUseCase.execute(USER, first.submissionId(), request,
+        WritingSubmissionResult revised = sendRevision(USER, first.submissionId(), request,
                 ESSAY + "Trees also lower noise. ");
         assertEquals("GRADED", revised.status());
         assertEquals(new BigDecimal("6.5"), revised.overallBand());
@@ -393,7 +403,7 @@ class LessonWritingIntegrationTest {
 
         // A resend of the same revision replays it and charges nothing more.
         clearInvocations(llm, access);
-        assertEquals(revised, submitEssayRevisionUseCase.execute(USER, first.submissionId(), request, ESSAY));
+        assertEquals(revised, sendRevision(USER, first.submissionId(), request, ESSAY));
         verifyNoInteractions(llm, access);
 
         var history = getEssayHistoryUseCase.execute(USER, revised.submissionId());
@@ -426,18 +436,18 @@ class LessonWritingIntegrationTest {
     @Test
     void onlyTheNewestGradedEssayCanBeRevisedAndOnlyThreeTimes() {
         llmReplies(grade("5"), grade("5.5"), grade("6"), grade("6.5"), grade("7"));
-        WritingSubmissionResult first = submitLessonEssayUseCase.execute(USER, LESSON, ESSAY_BLOCK, UUID.randomUUID(),
+        WritingSubmissionResult first = sendEssay(USER, LESSON, ESSAY_BLOCK, UUID.randomUUID(),
                 ESSAY);
-        WritingSubmissionResult second = submitEssayRevisionUseCase.execute(USER, first.submissionId(),
+        WritingSubmissionResult second = sendRevision(USER, first.submissionId(),
                 UUID.randomUUID(), ESSAY);
 
-        assertCode(409, "REVISION_NOT_LATEST", () -> submitEssayRevisionUseCase.execute(USER, first.submissionId(),
+        assertCode(409, "REVISION_NOT_LATEST", () -> sendRevision(USER, first.submissionId(),
                 UUID.randomUUID(), ESSAY));
-        WritingSubmissionResult third = submitEssayRevisionUseCase.execute(USER, second.submissionId(),
+        WritingSubmissionResult third = sendRevision(USER, second.submissionId(),
                 UUID.randomUUID(), ESSAY);
-        WritingSubmissionResult fourth = submitEssayRevisionUseCase.execute(USER, third.submissionId(),
+        WritingSubmissionResult fourth = sendRevision(USER, third.submissionId(),
                 UUID.randomUUID(), ESSAY);
-        assertCode(409, "REVISION_LIMIT", () -> submitEssayRevisionUseCase.execute(USER, fourth.submissionId(),
+        assertCode(409, "REVISION_LIMIT", () -> sendRevision(USER, fourth.submissionId(),
                 UUID.randomUUID(), ESSAY));
         assertEquals(4, count("lesson_writing_submissions"));
         assertFalse(getEssayHistoryUseCase.execute(USER, first.submissionId()).canRevise());
@@ -445,23 +455,22 @@ class LessonWritingIntegrationTest {
 
     @Test
     void aRevisionNeedsAGradedEssayOfTheLearnerThatIsNotAPracticeEssay() {
-        assertCode(404, "NOT_FOUND", () -> submitEssayRevisionUseCase.execute(USER, UUID.randomUUID(),
+        assertCode(404, "NOT_FOUND", () -> sendRevision(USER, UUID.randomUUID(),
                 UUID.randomUUID(), ESSAY));
         llmReplies(grade("6"));
-        WritingSubmissionResult first = submitLessonEssayUseCase.execute(USER, LESSON, ESSAY_BLOCK, UUID.randomUUID(),
+        WritingSubmissionResult first = sendEssay(USER, LESSON, ESSAY_BLOCK, UUID.randomUUID(),
                 ESSAY);
-        assertCode(404, "NOT_FOUND", () -> submitEssayRevisionUseCase.execute(OTHER_USER, first.submissionId(),
+        assertCode(404, "NOT_FOUND", () -> sendRevision(OTHER_USER, first.submissionId(),
                 UUID.randomUUID(), ESSAY));
 
         when(llm.completeJson(any(), any())).thenThrow(new LlmUnavailableException(500));
         UUID failedRequest = UUID.randomUUID();
-        assertCode(503, "GRADING_UNAVAILABLE", () -> submitEssayRevisionUseCase.execute(USER, first.submissionId(),
-                failedRequest, ESSAY));
+        assertEquals("FAILED", sendRevision(USER, first.submissionId(), failedRequest, ESSAY).status());
         // A failed revision does not stop the learner from trying again with a new request.
         reset(llm);
         when(llm.configured()).thenReturn(true);
         llmReplies(grade("6.5"));
-        assertEquals("GRADED", submitEssayRevisionUseCase.execute(USER, first.submissionId(), UUID.randomUUID(), ESSAY)
+        assertEquals("GRADED", sendRevision(USER, first.submissionId(), UUID.randomUUID(), ESSAY)
                 .status());
         assertEquals(1, count("lesson_writing_submissions WHERE status = 'FAILED'"));
     }
@@ -475,7 +484,7 @@ class LessonWritingIntegrationTest {
         topics.execute(USER);
         llmReplies(gradeWithBands("7.0", "5.5", "6.5", "6.0"));
 
-        WritingSubmissionResult result = submitLessonEssayUseCase.execute(USER, LESSON, ESSAY_BLOCK, UUID.randomUUID(),
+        WritingSubmissionResult result = sendEssay(USER, LESSON, ESSAY_BLOCK, UUID.randomUUID(),
                 ESSAY);
 
         boolean passed = Boolean.TRUE.equals(result.passed());
@@ -504,7 +513,7 @@ class LessonWritingIntegrationTest {
                 .replace("\"focus\":[]", "\"focus\":[],\"judgments\":[{\"code\":\"TR_W_OPINION\","
                 + "\"judgment\":\"FAIL\",\"excerpt\":\"because trees cool streets\",\"reason\":\"Nêu rõ quan điểm.\"}]"));
 
-        WritingSubmissionResult result = submitLessonEssayUseCase.execute(USER, LESSON, ESSAY_BLOCK, UUID.randomUUID(), ESSAY);
+        WritingSubmissionResult result = sendEssay(USER, LESSON, ESSAY_BLOCK, UUID.randomUUID(), ESSAY);
 
         assertTrue(result.passed(), "the essay passes, yet the point it was judged on is wrong");
         assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM kp_evidence WHERE source = 'lesson_writing' "
@@ -527,7 +536,7 @@ class LessonWritingIntegrationTest {
                 .replace("\"focus\":[]", "\"focus\":[],\"judgments\":[{\"code\":\"TR_W_OPINION\","
                 + "\"judgment\":\"PASS\",\"excerpt\":\"because trees cool streets\",\"reason\":\"Có quan điểm.\"}]"));
 
-        WritingSubmissionResult result = submitLessonEssayUseCase.execute(USER, LESSON, ESSAY_BLOCK, UUID.randomUUID(), ESSAY);
+        WritingSubmissionResult result = sendEssay(USER, LESSON, ESSAY_BLOCK, UUID.randomUUID(), ESSAY);
 
         assertFalse(result.passed());
         assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM kp_evidence WHERE source = 'lesson_writing' "
@@ -541,7 +550,7 @@ class LessonWritingIntegrationTest {
                 .replace("\"focus\":[]", "\"focus\":[],\"judgments\":[{\"code\":\"TR_W_OPINION\","
                 + "\"judgment\":\"NOT_ASSESSED\",\"excerpt\":\"\",\"reason\":\"Chưa đủ dữ liệu.\"}]"));
 
-        WritingSubmissionResult result = submitLessonEssayUseCase.execute(USER, LESSON, ESSAY_BLOCK, UUID.randomUUID(), ESSAY);
+        WritingSubmissionResult result = sendEssay(USER, LESSON, ESSAY_BLOCK, UUID.randomUUID(), ESSAY);
 
         assertTrue(result.passed());
         assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM kp_evidence WHERE source = 'lesson_writing' "
@@ -560,7 +569,7 @@ class LessonWritingIntegrationTest {
         topics.execute(USER);
         llmReplies(gradeWithFocus("7.0", "5.5", "6.5", "5.0"));
 
-        WritingSubmissionResult result = submitLessonEssayUseCase.execute(USER, LESSON, ESSAY_BLOCK, UUID.randomUUID(), ESSAY);
+        WritingSubmissionResult result = sendEssay(USER, LESSON, ESSAY_BLOCK, UUID.randomUUID(), ESSAY);
         var points = result.grade().studyPoints();
         assertEquals(List.of("CRITERION", "CRITERION", "AI"), points.stream().map(p -> p.kind()).toList());
         assertEquals(GRA_KP, points.getFirst().knowledgePointId());
@@ -589,7 +598,7 @@ class LessonWritingIntegrationTest {
         llmReplies(gradeWithBands("6.0", "6.0", "5.0", "4.5"));
         UUID requestId = UUID.randomUUID();
 
-        var original = submitLessonEssayUseCase.execute(USER, LESSON, ESSAY_BLOCK, requestId, ESSAY);
+        var original = sendEssay(USER, LESSON, ESSAY_BLOCK, requestId, ESSAY);
         var rows = jdbc.queryForList("SELECT knowledge_point_id, blocking, trigger_kind, skill, lesson_id FROM review_items WHERE user_id=?", USER);
         assertEquals(2, rows.size());
         assertEquals(java.util.Set.of(LR_KP, GRA_KP), rows.stream().map(row -> row.get("knowledge_point_id")).collect(java.util.stream.Collectors.toSet()));
@@ -598,12 +607,12 @@ class LessonWritingIntegrationTest {
                 && LESSON.equals(row.get("lesson_id"))));
         assertEquals(original.submissionId(), jdbc.queryForObject("SELECT DISTINCT source_submission_id FROM review_items "
                 + "WHERE user_id=?", UUID.class, USER), "each review records the essay whose AI grade raised it");
-        submitLessonEssayUseCase.execute(USER, LESSON, ESSAY_BLOCK, requestId, ESSAY);
+        sendEssay(USER, LESSON, ESSAY_BLOCK, requestId, ESSAY);
         assertEquals(2, count("review_items"));
 
         jdbc.update("DELETE FROM review_items WHERE user_id=?", USER);
         clearInvocations(content);
-        var revision = submitEssayRevisionUseCase.execute(USER, original.submissionId(), UUID.randomUUID(), ESSAY);
+        var revision = sendRevision(USER, original.submissionId(), UUID.randomUUID(), ESSAY);
         assertEquals("GRADED", revision.status());
         assertEquals(0, count("review_items"));
         verify(content, never()).practiceSetAvailability(anyList(), anyList(), anyInt());
@@ -626,7 +635,7 @@ class LessonWritingIntegrationTest {
                 + "\"suggestion\":\"fix\",\"errorCode\":\"WORD_CHOICE\"},{\"excerpt\":\"because trees cool streets\","
                 + "\"suggestion\":\"fix\",\"errorCode\":\"WORD_CHOICE\"}]"));
 
-        var essay = submitLessonEssayUseCase.execute(USER, LESSON, ESSAY_BLOCK, UUID.randomUUID(), ESSAY);
+        var essay = sendEssay(USER, LESSON, ESSAY_BLOCK, UUID.randomUUID(), ESSAY);
 
         var review = jdbc.queryForMap("SELECT knowledge_point_id, criterion_knowledge_point_id, blocking FROM review_items "
                 + "WHERE user_id = ?", USER);
@@ -665,8 +674,8 @@ class LessonWritingIntegrationTest {
         String second = gradeWithBands("6.0", "6.0", "5.0", "6.0").replace("\"errorCode\":\"GRAMMAR\"", "\"errorCode\":\"REPETITION\"");
         llmReplies(first, second);
 
-        submitLessonEssayUseCase.execute(USER, LESSON, ESSAY_BLOCK, UUID.randomUUID(), ESSAY);
-        submitLessonEssayUseCase.execute(USER, LESSON, ESSAY_BLOCK, UUID.randomUUID(), ESSAY);
+        sendEssay(USER, LESSON, ESSAY_BLOCK, UUID.randomUUID(), ESSAY);
+        sendEssay(USER, LESSON, ESSAY_BLOCK, UUID.randomUUID(), ESSAY);
 
         assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM review_items WHERE user_id = ? AND status = 'PENDING'",
                 Integer.class, USER), "one waiting review per criterion");
@@ -701,6 +710,24 @@ class LessonWritingIntegrationTest {
                 .map(code -> "{\"code\":\"%s\",\"band\":%s,\"comment\":\"i\"}".formatted(code, band)).toList());
         return "{\"criteria\":[" + criteria + "],\"corrections\":[{\"excerpt\":\"" + excerpt
                 + "\",\"suggestion\":\"fix\",\"errorCode\":\"GRAMMAR\"}],\"summary\":\"ok\",\"focus\":[]}";
+    }
+
+    /**
+     * What the web does: send the essay, let the grading job run, then read the submission, which also settles a grade
+     * whose points are owed. A send that is refused, or that finds the essay already graded, is returned as it is.
+     */
+    private WritingSubmissionResult sendEssay(UUID user, UUID lesson, UUID block, UUID request, String essay) {
+        return graded(user, submitLessonEssayUseCase.execute(user, lesson, block, request, essay));
+    }
+
+    private WritingSubmissionResult sendRevision(UUID user, UUID submission, UUID request, String essay) {
+        return graded(user, submitEssayRevisionUseCase.execute(user, submission, request, essay));
+    }
+
+    private WritingSubmissionResult graded(UUID user, WritingSubmissionResult sent) {
+        if (!"GRADING".equals(sent.status())) return sent;
+        writingGradingJob.gradeDue();
+        return getWritingSubmissionUseCase.execute(user, sent.submissionId());
     }
 
     private void llmReplies(String first, String... rest) {

@@ -3,7 +3,7 @@ package com.ieltspath.learning.infrastructure.persistence;
 import com.ieltspath.learning.application.port.PlacementSpeakingJobStore.Job;
 import com.ieltspath.learning.application.port.PlacementSpeakingJobStore.OutboxEvent;
 import com.ieltspath.learning.application.port.PlacementSpeakingJobStore.Stored;
-import com.ieltspath.learning.application.port.PlacementWritingJobStore;
+import com.ieltspath.learning.application.port.EssayGradingJobStore;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Propagation;
@@ -15,16 +15,16 @@ import java.util.List;
 import java.util.UUID;
 
 @Repository
-public class JdbcPlacementWritingJobStore implements PlacementWritingJobStore {
+public class JdbcEssayGradingJobStore implements EssayGradingJobStore {
     private final JdbcTemplate jdbc;
 
-    public JdbcPlacementWritingJobStore(JdbcTemplate jdbc) { this.jdbc = jdbc; }
+    public JdbcEssayGradingJobStore(JdbcTemplate jdbc) { this.jdbc = jdbc; }
 
     @Override
     @Transactional
     public boolean enqueue(UUID eventId, UUID attemptId, UUID userId, String payload, String correlationId, String traceContext) {
         return jdbc.update("""
-                INSERT INTO placement_writing_jobs(event_id,attempt_id,user_id,payload,status,correlation_id,trace_context)
+                INSERT INTO essay_grading_jobs(event_id,attempt_id,user_id,payload,status,correlation_id,trace_context)
                 VALUES (?, ?, ?, CAST(? AS JSONB), 'PENDING', ?, ?)
                 ON CONFLICT DO NOTHING
                 """, eventId, attemptId, userId, payload, correlationId, traceContext) == 1;
@@ -35,12 +35,12 @@ public class JdbcPlacementWritingJobStore implements PlacementWritingJobStore {
     public List<Job> claimDue(int limit, int maxAttempts, Instant now, Instant staleBefore) {
         return jdbc.query("""
                 WITH candidates AS (
-                    SELECT event_id FROM placement_writing_jobs
+                    SELECT event_id FROM essay_grading_jobs
                     WHERE attempts < ? AND ((status='PENDING' AND next_attempt_at <= ?)
                          OR (status='PROCESSING' AND claimed_at < ?))
                     ORDER BY next_attempt_at, created_at LIMIT ? FOR UPDATE SKIP LOCKED
                 )
-                UPDATE placement_writing_jobs j SET status='PROCESSING',attempts=j.attempts+1,
+                UPDATE essay_grading_jobs j SET status='PROCESSING',attempts=j.attempts+1,
                     claimed_at=?,updated_at=? FROM candidates c WHERE j.event_id=c.event_id
                 RETURNING j.event_id,j.attempt_id,j.user_id,j.payload::text,j.attempts,j.correlation_id,j.trace_context
                 """, (rs, row) -> new Job(rs.getObject("event_id", UUID.class),rs.getObject("attempt_id", UUID.class),
@@ -53,7 +53,7 @@ public class JdbcPlacementWritingJobStore implements PlacementWritingJobStore {
     @Transactional
     public void retry(UUID eventId, String failureCode, Instant nextAttempt) {
         jdbc.update("""
-                UPDATE placement_writing_jobs SET status='PENDING',failure_code=?,claimed_at=NULL,
+                UPDATE essay_grading_jobs SET status='PENDING',failure_code=?,claimed_at=NULL,
                     next_attempt_at=?,updated_at=CURRENT_TIMESTAMP WHERE event_id=? AND status='PROCESSING'
                 """, failureCode, Timestamp.from(nextAttempt), eventId);
     }
@@ -62,7 +62,7 @@ public class JdbcPlacementWritingJobStore implements PlacementWritingJobStore {
     @Transactional
     public void complete(UUID eventId, String status, String failureCode, String result, OutboxEvent event) {
         int updated = jdbc.update("""
-                UPDATE placement_writing_jobs SET status=?,failure_code=?,result=CAST(? AS JSONB),completed_at=?,claimed_at=NULL,
+                UPDATE essay_grading_jobs SET status=?,failure_code=?,result=CAST(? AS JSONB),completed_at=?,claimed_at=NULL,
                     updated_at=CURRENT_TIMESTAMP WHERE event_id=? AND status='PROCESSING'
                 """, status, failureCode, result, Timestamp.from(event.createdAt()), eventId);
         if (updated == 0) return;
@@ -75,7 +75,7 @@ public class JdbcPlacementWritingJobStore implements PlacementWritingJobStore {
 
     @Override
     public java.util.Optional<Stored> findOwned(UUID attemptId, UUID userId) {
-        return jdbc.query("SELECT status,result::text FROM placement_writing_jobs WHERE attempt_id=? AND user_id=?",
+        return jdbc.query("SELECT status,result::text FROM essay_grading_jobs WHERE attempt_id=? AND user_id=?",
                 (rs, row) -> new Stored(rs.getString("status"), rs.getString("result")), attemptId, userId)
                 .stream().findFirst();
     }

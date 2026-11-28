@@ -21,9 +21,9 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * Grades an essay written for a prompt of the practice library (free writing or the step-by-step guide), with the same
- * paid flow as a lesson essay: graded outside any transaction, charged once, resumable with the same
- * {@code requestId}. The essay belongs to no lesson, so nothing else is recorded.
+ * Takes an essay written for a prompt of the practice library (free writing or the step-by-step guide) for grading,
+ * with the same paid flow as a lesson essay: graded by {@code WritingGradingJob} outside any transaction, charged once,
+ * resumable with the same {@code requestId}. The essay belongs to no lesson, so nothing else is recorded.
  */
 @Service
 public class SubmitFreeWritingUseCase {
@@ -58,8 +58,9 @@ public class SubmitFreeWritingUseCase {
                     || !questionVersionId.equals(submission.prompt().questionVersionId())) {
                 throw EssaySubmissionFlow.requestConflict();
             }
-            if (submission.status() == WritingSubmissionStatus.GRADED) return view.assemble(submission);
-            if (submission.status() == WritingSubmissionStatus.PAYMENT_PENDING) return charge(submission);
+            if (submission.status() == WritingSubmissionStatus.GRADED
+                    || submission.status() == WritingSubmissionStatus.GRADING) return view.assemble(submission);
+            if (submission.status() == WritingSubmissionStatus.PAYMENT_PENDING) return settle(submission);
         }
         FreeWritingPrompts.ResolvedPrompt prompt = prompts.resolve(packageVersionId, questionVersionId);
         boolean premium = premiumFor(prompt.requiredFeatureKey());
@@ -70,8 +71,7 @@ public class SubmitFreeWritingUseCase {
 
         WritingSubmission grading = transaction.execute(status -> startGrading(userId, item, requestId, essayText,
                 words, premium));
-        flow.grade(grading, premium);
-        return charge(grading);
+        return view.assemble(grading);
     }
 
     private boolean premiumFor(String requiredFeatureKey) {
@@ -96,7 +96,8 @@ public class SubmitFreeWritingUseCase {
                 "ENTITLEMENT_UNAVAILABLE", "Chưa kiểm tra được gói Premium. Vui lòng thử lại sau.");
     }
 
-    private WritingSubmissionResult charge(WritingSubmission submission) {
+    /** Debits a graded essay once and records it GRADED; nothing is debited when it costs nothing. */
+    public WritingSubmissionResult settle(WritingSubmission submission) {
         return flow.charge(submission, "free-writing:" + submission.userId() + ":" + submission.requestId(),
                 "Writing practice grading", (charged, ledgerEntryId) -> transaction.execute(
                         status -> finish(charged, ledgerEntryId)));

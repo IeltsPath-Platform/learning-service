@@ -6,7 +6,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 /** Durable queue of placement essay grading; its result events leave through the placement grading outbox. */
-public interface PlacementWritingJobStore {
+public interface EssayGradingJobStore {
     boolean enqueue(UUID eventId, UUID attemptId, UUID userId, String payload, String correlationId, String traceContext);
     List<PlacementSpeakingJobStore.Job> claimDue(int limit, int maxAttempts, Instant now, Instant staleBefore);
     void retry(UUID eventId, String failureCode, Instant nextAttempt);

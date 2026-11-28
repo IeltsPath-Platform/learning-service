@@ -4,9 +4,9 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ieltspath.learning.application.port.PlacementSpeakingJobStore;
-import com.ieltspath.learning.application.port.PlacementWritingJobStore;
-import com.ieltspath.learning.application.result.PlacementEssayGrade;
-import com.ieltspath.learning.application.result.PlacementGradesResult;
+import com.ieltspath.learning.application.port.EssayGradingJobStore;
+import com.ieltspath.learning.application.result.TestEssayGrade;
+import com.ieltspath.learning.application.result.TestGradesResult;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -17,22 +17,22 @@ import java.util.UUID;
 /** Reads only the caller's own grading; another learner's attempt looks like one with nothing graded. */
 @Service
 @RequiredArgsConstructor
-public class GetPlacementGradesUseCase {
+public class GetTestGradesUseCase {
     private final PlacementSpeakingJobStore speakingJobs;
-    private final PlacementWritingJobStore writingJobs;
+    private final EssayGradingJobStore writingJobs;
     private final ObjectMapper json;
 
-    public PlacementGradesResult execute(UUID userId, UUID attemptId) {
-        return new PlacementGradesResult(speakingJobs.findOwned(attemptId, userId)
-                .map(job -> new PlacementGradesResult.Speaking(job.status(), read(job.result())))
+    public TestGradesResult execute(UUID userId, UUID attemptId) {
+        return new TestGradesResult(speakingJobs.findOwned(attemptId, userId)
+                .map(job -> new TestGradesResult.Speaking(job.status(), read(job.result())))
                 .orElse(null),
                 writingJobs.findOwned(attemptId, userId).map(job -> essays(job.result())).orElse(List.of()));
     }
 
-    private List<PlacementEssayGrade> essays(String stored) {
+    private List<TestEssayGrade> essays(String stored) {
         if (stored == null) return List.of();
         try {
-            List<PlacementEssayGrade> essays = json.readValue(stored, new TypeReference<>() { });
+            List<TestEssayGrade> essays = json.readValue(stored, new TypeReference<>() { });
             return essays.stream().filter(essay -> essay.grade() != null).toList();
         } catch (JsonProcessingException exception) {
             throw new IllegalStateException("Không đọc được kết quả chấm đã lưu.", exception);

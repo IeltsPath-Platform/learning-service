@@ -1,8 +1,8 @@
 package com.ieltspath.learning.api.controller;
 
 import com.ieltspath.commonsecurity.currentuser.CurrentUserProvider;
-import com.ieltspath.learning.api.dto.response.PlacementGradesResponse;
-import com.ieltspath.learning.application.usecase.GetPlacementGradesUseCase;
+import com.ieltspath.learning.api.dto.response.TestGradesResponse;
+import com.ieltspath.learning.application.usecase.GetTestGradesUseCase;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -14,15 +14,15 @@ import java.util.UUID;
 
 /** The detail behind the Writing and Speaking bands of the learner's placement report. */
 @RestController
-@RequestMapping("/api/learning/placement-grades")
+@RequestMapping("/api/learning/test-grades")
 @PreAuthorize("hasRole('CUSTOMER')")
 @RequiredArgsConstructor
-public class PlacementGradeController {
+public class TestGradeController {
     private final CurrentUserProvider currentUser;
-    private final GetPlacementGradesUseCase grades;
+    private final GetTestGradesUseCase grades;
 
     @GetMapping("/{attemptId}")
-    public PlacementGradesResponse get(@PathVariable UUID attemptId) {
-        return PlacementGradesResponse.from(grades.execute(currentUser.requireUserId(), attemptId));
+    public TestGradesResponse get(@PathVariable UUID attemptId) {
+        return TestGradesResponse.from(grades.execute(currentUser.requireUserId(), attemptId));
     }
 }

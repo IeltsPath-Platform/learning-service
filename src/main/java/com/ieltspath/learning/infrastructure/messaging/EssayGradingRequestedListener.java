@@ -3,8 +3,8 @@ package com.ieltspath.learning.infrastructure.messaging;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ieltspath.commonobservability.Correlation;
 import com.ieltspath.commonobservability.OutboxTraceContext;
-import com.ieltspath.learning.application.port.PlacementWritingJobStore;
-import com.ieltspath.events.assessment.PlacementWritingGradingRequestedV1;
+import com.ieltspath.learning.application.port.EssayGradingJobStore;
+import com.ieltspath.events.assessment.EssayGradingRequestedV1;
 import com.rabbitmq.client.AMQP;
 import com.rabbitmq.client.Channel;
 import org.slf4j.Logger;
@@ -24,11 +24,11 @@ import java.util.UUID;
 
 /** Validates and persists each request before acknowledging it; duplicate events are harmless. */
 @Component
-public class PlacementWritingRequestedListener {
-    private static final Logger log = LoggerFactory.getLogger(PlacementWritingRequestedListener.class);
+public class EssayGradingRequestedListener {
+    private static final Logger log = LoggerFactory.getLogger(EssayGradingRequestedListener.class);
     private static final String FAILURE_HEADER = "x-learning-failure";
     private final ObjectMapper json;
-    private final PlacementWritingJobStore jobs;
+    private final EssayGradingJobStore jobs;
     private final OutboxTraceContext traceContext;
     private final int maxAttempts;
     private com.ieltspath.learning.domain.repository.DeletedUserRepository deletedUsers;
@@ -38,19 +38,19 @@ public class PlacementWritingRequestedListener {
         this.deletedUsers = deletedUsers;
     }
 
-    public PlacementWritingRequestedListener(ObjectMapper json, PlacementWritingJobStore jobs,
+    public EssayGradingRequestedListener(ObjectMapper json, EssayGradingJobStore jobs,
                                               OutboxTraceContext traceContext,
-                                              @Value("${learning.placement-writing.max-delivery-attempts:5}") int maxAttempts) {
+                                              @Value("${learning.essay-grading.max-delivery-attempts:5}") int maxAttempts) {
         this.json=json; this.jobs=jobs; this.traceContext=traceContext; this.maxAttempts=maxAttempts;
     }
 
-    @RabbitListener(queues=PlacementWritingRequestedMessagingConfig.QUEUE,ackMode="MANUAL",
-            autoStartup="${learning.placement-writing.consumer-enabled:true}")
+    @RabbitListener(queues=EssayGradingRequestedMessagingConfig.QUEUE,ackMode="MANUAL",
+            autoStartup="${learning.essay-grading.consumer-enabled:true}")
     public void onMessage(Message message, Channel channel) throws IOException {
         long tag=message.getMessageProperties().getDeliveryTag();
-        PlacementWritingGradingRequestedV1 event;
+        EssayGradingRequestedV1 event;
         try {
-            event=json.readValue(message.getBody(),PlacementWritingGradingRequestedV1.class);
+            event=json.readValue(message.getBody(),EssayGradingRequestedV1.class);
             validate(event);
         } catch(Exception invalid) { park(message,channel,"contract violation"); return; }
         try {
@@ -66,15 +66,15 @@ public class PlacementWritingRequestedListener {
             channel.basicAck(tag,false);
         } catch(Exception failure) {
             int attempt=previousFailures(message.getMessageProperties())+1;
-            log.warn("Placement Writing request could not be stored: eventId={}, attempt={}, errorType={}",
+            log.warn("Essay grading request could not be stored: eventId={}, attempt={}, errorType={}",
                     event.eventId(),attempt,failure.getClass().getSimpleName());
             if(attempt>=maxAttempts) park(message,channel,"delivery attempts exhausted");
             else channel.basicNack(tag,false,false);
         }
     }
 
-    private static void validate(PlacementWritingGradingRequestedV1 event) {
-        if(event.eventId()==null || !PlacementWritingGradingRequestedV1.EVENT_TYPE.equals(event.eventType()) || event.data()==null
+    private static void validate(EssayGradingRequestedV1 event) {
+        if(event.eventId()==null || !EssayGradingRequestedV1.EVENT_TYPE.equals(event.eventType()) || event.data()==null
                 || event.data().attemptId()==null || event.data().userId()==null || event.data().items()==null || event.data().items().isEmpty())
             throw new IllegalArgumentException("invalid event");
         var ids=new HashSet<UUID>();
@@ -88,7 +88,7 @@ public class PlacementWritingRequestedListener {
     private static int previousFailures(MessageProperties properties) {
         List<Map<String,?>> deaths=properties.getXDeathHeader();
         if(deaths==null)return 0;
-        return deaths.stream().filter(death->PlacementWritingRequestedMessagingConfig.QUEUE.equals(death.get("queue"))
+        return deaths.stream().filter(death->EssayGradingRequestedMessagingConfig.QUEUE.equals(death.get("queue"))
                 && "rejected".equals(death.get("reason"))).mapToInt(death->death.get("count") instanceof Number n?n.intValue():0).sum();
     }
 
@@ -97,8 +97,8 @@ public class PlacementWritingRequestedListener {
         headers.put(FAILURE_HEADER,reason);
         AMQP.BasicProperties props=new AMQP.BasicProperties.Builder().messageId(source.getMessageId()).type(source.getType())
                 .contentType(source.getContentType()).deliveryMode(2).headers(headers).build();
-        try { channel.confirmSelect(); channel.basicPublish(PlacementWritingRequestedMessagingConfig.DLX,
-                PlacementWritingRequestedMessagingConfig.DLQ,true,props,message.getBody()); channel.waitForConfirmsOrDie(5000);
+        try { channel.confirmSelect(); channel.basicPublish(EssayGradingRequestedMessagingConfig.DLX,
+                EssayGradingRequestedMessagingConfig.DLQ,true,props,message.getBody()); channel.waitForConfirmsOrDie(5000);
             channel.basicAck(source.getDeliveryTag(),false);
         } catch(IOException|java.util.concurrent.TimeoutException|InterruptedException failure) {
             if(failure instanceof InterruptedException)Thread.currentThread().interrupt(); channel.basicNack(source.getDeliveryTag(),false,false);

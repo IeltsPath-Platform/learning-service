@@ -2,11 +2,11 @@ package com.ieltspath.learning.infrastructure.scheduler;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
-import com.ieltspath.events.assessment.PlacementWritingGradingRequestedV1;
+import com.ieltspath.events.assessment.EssayGradingRequestedV1;
 import com.ieltspath.learning.application.exception.WritingGradingException;
 import com.ieltspath.learning.application.port.PlacementSpeakingJobStore;
-import com.ieltspath.learning.application.port.PlacementWritingJobStore;
-import com.ieltspath.learning.application.result.PlacementEssayGrade;
+import com.ieltspath.learning.application.port.EssayGradingJobStore;
+import com.ieltspath.learning.application.result.TestEssayGrade;
 import com.ieltspath.learning.application.service.EssayGrader;
 import com.ieltspath.learning.domain.vo.WritingGrade;
 import org.junit.jupiter.api.Test;
@@ -29,9 +29,9 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-class PlacementWritingGradingJobTest {
+class EssayGradingJobTest {
     private final ObjectMapper json = new ObjectMapper().registerModule(new JavaTimeModule());
-    private final PlacementWritingJobStore jobs = mock(PlacementWritingJobStore.class);
+    private final EssayGradingJobStore jobs = mock(EssayGradingJobStore.class);
     private final EssayGrader grader = mock(EssayGrader.class);
     private final UUID eventId = UUID.randomUUID();
     private final UUID itemId = UUID.randomUUID();
@@ -52,8 +52,8 @@ class PlacementWritingGradingJobTest {
                 argThat(event -> event.payload().contains("Clear. Add an overview.")
                         && event.payload().contains("WT2@1+tpl3")));
         // What is stored must read back, since the report is built from it.
-        List<PlacementEssayGrade> essays = json.readValue(stored.getValue(), json.getTypeFactory()
-                .constructCollectionType(List.class, PlacementEssayGrade.class));
+        List<TestEssayGrade> essays = json.readValue(stored.getValue(), json.getTypeFactory()
+                .constructCollectionType(List.class, TestEssayGrade.class));
         assertEquals(grade, essays.getFirst().grade());
         assertEquals(3, essays.getFirst().wordCount());
     }
@@ -85,8 +85,8 @@ class PlacementWritingGradingJobTest {
                 argThat(event -> event.payload().contains("TOO_LATE")));
     }
 
-    private PlacementWritingGradingJob job() {
-        return new PlacementWritingGradingJob(jobs, grader, json, 2, 5, 30, 300, 540);
+    private EssayGradingJob job() {
+        return new EssayGradingJob(jobs, grader, json, 2, 5, 30, 300, 540);
     }
 
     private void claim(int attempts) throws Exception {
@@ -94,9 +94,9 @@ class PlacementWritingGradingJobTest {
     }
 
     private void claim(int attempts, Instant requestedAt) throws Exception {
-        var request = new PlacementWritingGradingRequestedV1(eventId, PlacementWritingGradingRequestedV1.EVENT_TYPE,
-                requestedAt, PlacementWritingGradingRequestedV1.SOURCE, new PlacementWritingGradingRequestedV1.Data(
-                UUID.randomUUID(), UUID.randomUUID(), List.of(new PlacementWritingGradingRequestedV1.Item(itemId,
+        var request = new EssayGradingRequestedV1(eventId, EssayGradingRequestedV1.EVENT_TYPE,
+                requestedAt, EssayGradingRequestedV1.SOURCE, new EssayGradingRequestedV1.Data(
+                UUID.randomUUID(), UUID.randomUUID(), List.of(new EssayGradingRequestedV1.Item(itemId,
                 UUID.randomUUID(), "Discuss.", "TASK_2", 250, new BigDecimal("6.0"), null, List.of(), "Cities are big."))));
         when(jobs.claimDue(anyInt(), anyInt(), any(), any())).thenReturn(List.of(new PlacementSpeakingJobStore.Job(
                 eventId, request.data().attemptId(), request.data().userId(), json.writeValueAsString(request),

@@ -430,15 +430,17 @@ public class EssayGrader {
     /** Weak criteria with knowledge points come first, weakest first, followed by the model's own focus. */
     /**
      * Applies the centre's band caps when they are on; with them off the grade is returned unchanged. The length rule
-     * needs only the essay; the overview, partial-answer and position rules read the checks of the second template.
-     * The off-topic rule has no check behind it yet, so it never fires.
+     * needs only the essay; the overview, partial-answer, position and off-topic rules read the checks of the second
+     * template. A Task 2 essay is off-topic when it answers none of the question's requirements; a Task 1 report on the
+     * wrong data is caught by the wrong-figure density rules instead.
      */
     static WritingGrade applyBandCaps(WritingGrade grade, WritingTask task, String essay, Integer minWords,
                                       WritingSettings settings) {
         if (!settings.bandCapsEnabled() || minWords == null) return grade;
         WritingBandCaps.Caps caps = new WritingBandCaps.Caps(settings.tooShortBandCap(), settings.offTopicBandCap(),
                 settings.noOverviewBandCap(), settings.partialAnswerBandCap(), settings.noPositionBandCap());
-        WritingBandCaps.Flags flags = new WritingBandCaps.Flags(false,
+        WritingBandCaps.Flags flags = new WritingBandCaps.Flags(
+                grade.task2Checks() != null && grade.task2Checks().offTopic(),
                 grade.task1Checks() != null && Boolean.FALSE.equals(grade.task1Checks().hasOverview()),
                 grade.task2Checks() != null && grade.task2Checks().partialAnswer(),
                 grade.task2Checks() != null && grade.task2Checks().noPosition());

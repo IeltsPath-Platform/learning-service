@@ -134,13 +134,36 @@ public class JdbcWritingSubmissionRepository implements WritingSubmissionReposit
         }) == 1;
     }
 
-    /** Compare-and-set on the status the submission was loaded with. */
+    @Override
+    public List<WritingSubmission> claimGrading(int limit, java.time.Instant now, java.time.Instant leaseBefore,
+                                                int maxAttempts) {
+        return jdbc.query("UPDATE lesson_writing_submissions SET claimed_at = ?, grading_attempts = grading_attempts + 1 "
+                        + "WHERE id IN (SELECT id FROM lesson_writing_submissions WHERE status = 'GRADING' "
+                        + "AND grading_attempts < ? AND (claimed_at IS NULL OR claimed_at < ?) "
+                        + "ORDER BY grading_started_at, id LIMIT ? FOR UPDATE SKIP LOCKED) RETURNING " + COLUMNS,
+                this::submission, Timestamp.from(now), maxAttempts, Timestamp.from(leaseBefore), limit);
+    }
+
+    @Override
+    public int failUnfinishedGrading(java.time.Instant leaseBefore, int maxAttempts, String failureCode) {
+        return jdbc.update("""
+                UPDATE lesson_writing_submissions SET status = 'FAILED', failure_code = ?
+                WHERE status = 'GRADING' AND grading_attempts >= ? AND claimed_at < ?
+                """, failureCode, maxAttempts, Timestamp.from(leaseBefore));
+    }
+
+    /**
+     * Compare-and-set on the status the submission was loaded with. A submission sent again (FAILED to GRADING) starts a
+     * new round of claims.
+     */
     private boolean update(WritingSubmission submission) {
         WritingGrade grade = submission.grade();
         return jdbc.update("""
                 UPDATE lesson_writing_submissions SET status = ?, failure_code = ?, result = CAST(? AS jsonb),
                 overall_band = ?, passed = ?, debit_ledger_entry_id = ?, grading_started_at = ?, prompt_version = ?,
-                graded_at = CASE WHEN ? = 'GRADED' THEN COALESCE(graded_at, clock_timestamp()) ELSE graded_at END
+                graded_at = CASE WHEN ? = 'GRADED' THEN COALESCE(graded_at, clock_timestamp()) ELSE graded_at END,
+                claimed_at = CASE WHEN ? = 'GRADING' AND status <> 'GRADING' THEN NULL ELSE claimed_at END,
+                grading_attempts = CASE WHEN ? = 'GRADING' AND status <> 'GRADING' THEN 0 ELSE grading_attempts END
                 WHERE id = ? AND status = ?
                 """, submission.status().name(), submission.failureCode(),
                 grade == null ? null : write(new StoredGrade(grade.criteria(), grade.corrections(), grade.summary(),
@@ -148,7 +171,8 @@ public class JdbcWritingSubmissionRepository implements WritingSubmissionReposit
                         grade.errorExamples(), grade.task1Checks(), grade.task2Checks(),
                         grade.taskKnowledgePointJudgments())),
                 submission.overallBand(), submission.passed(), submission.ledgerEntryId(),
-                Timestamp.from(submission.gradingStartedAt()), submission.promptVersion(), submission.status().name(), submission.id(),
+                Timestamp.from(submission.gradingStartedAt()), submission.promptVersion(), submission.status().name(),
+                submission.status().name(), submission.status().name(), submission.id(),
                 submission.persistedStatus().name()) == 1;
     }
 

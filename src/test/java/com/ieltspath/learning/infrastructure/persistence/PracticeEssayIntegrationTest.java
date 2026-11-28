@@ -107,6 +107,8 @@ class PracticeEssayIntegrationTest {
     @Autowired StartPracticeAttemptUseCase startPractice;
     @Autowired GetPracticeAttemptUseCase getPractice;
     @Autowired SubmitPracticeEssayUseCase submitEssay;
+    @Autowired com.ieltspath.learning.application.usecase.GetWritingSubmissionUseCase getWritingSubmission;
+    @Autowired com.ieltspath.learning.infrastructure.scheduler.WritingGradingJob writingGradingJob;
     @Autowired SubmitPracticeAttemptUseCase submitPractice;
     @Autowired GetReviewBasketUseCase basket;
     @Autowired GetReviewUseCase getReview;
@@ -175,11 +177,11 @@ class PracticeEssayIntegrationTest {
 
         when(llm.completeJson(any(), any())).thenReturn(grade("5.0"));
         UUID request = UUID.randomUUID();
-        var essay = submitEssay.execute(USER, attempt, ESSAY, request, TEXT);
+        var essay = sendEssay(USER, attempt, ESSAY, request, TEXT);
         assertEquals("GRADED", essay.status());
         assertFalse(essay.passed());
         assertEquals("Model essay", essay.sampleAnswer());
-        assertEquals(essay.submissionId(), submitEssay.execute(USER, attempt, ESSAY, request, TEXT).submissionId());
+        assertEquals(essay.submissionId(), sendEssay(USER, attempt, ESSAY, request, TEXT).submissionId());
         verify(access, times(1)).debit(eq(USER), eq(3), eq(essay.submissionId()),
                 eq("practice-writing:" + USER + ":" + request), any());
         var view = getPractice.execute(USER, attempt).view();
@@ -208,17 +210,16 @@ class PracticeEssayIntegrationTest {
         var attempt = startPractice.execute(USER, LESSON, WRITING_SET).attemptId();
         var reading = startPractice.execute(USER, LESSON, READING_SET).attemptId();
         assertEquals("NOT_ESSAY_ITEM", assertThrows(LearningRequestException.class,
-                () -> submitEssay.execute(USER, reading, READING_ITEMS.getFirst(), UUID.randomUUID(), TEXT)).getCode());
+                () -> sendEssay(USER, reading, READING_ITEMS.getFirst(), UUID.randomUUID(), TEXT)).getCode());
 
         when(access.balance()).thenReturn(0L);
         assertEquals("INSUFFICIENT_POINTS", assertThrows(LearningRequestException.class,
-                () -> submitEssay.execute(USER, attempt, ESSAY, UUID.randomUUID(), TEXT)).getCode());
+                () -> sendEssay(USER, attempt, ESSAY, UUID.randomUUID(), TEXT)).getCode());
 
         when(access.balance()).thenReturn(30L);
         jdbc.update("INSERT INTO llm_daily_usage (user_id, usage_date, kind, count) VALUES (?, ?, 'writing_grading', ?)",
                 USER, LocalDate.now(ZoneId.of("Asia/Ho_Chi_Minh")), writingSettings.dailyGradingLimit());
-        assertEquals("DAILY_LIMIT_REACHED", assertThrows(LearningRequestException.class,
-                () -> submitEssay.execute(USER, attempt, ESSAY, UUID.randomUUID(), TEXT)).getCode());
+        assertEquals("DAILY_LIMIT_REACHED", sendEssay(USER, attempt, ESSAY, UUID.randomUUID(), TEXT).failureCode());
         verify(llm, never()).completeJson(any(), any());
     }
 
@@ -228,12 +229,12 @@ class PracticeEssayIntegrationTest {
         when(llm.completeJson(any(), any())).thenReturn(grade("6.5"));
         when(access.debit(any(), anyInt(), any(), anyString(), any())).thenThrow(new InsufficientPointsException());
         UUID request = UUID.randomUUID();
-        assertEquals("INSUFFICIENT_POINTS", assertThrows(LearningRequestException.class,
-                () -> submitEssay.execute(USER, attempt, ESSAY, request, TEXT)).getCode());
+        // Graded, but the learner's read cannot pay: the grade stays withheld until a resend pays.
+        assertEquals("INSUFFICIENT_POINTS", sendEssay(USER, attempt, ESSAY, request, TEXT).code());
 
         reset(access);
         when(access.debit(any(), anyInt(), any(), anyString(), any())).thenAnswer(invocation -> UUID.randomUUID());
-        var essay = submitEssay.execute(USER, attempt, ESSAY, request, TEXT);
+        var essay = sendEssay(USER, attempt, ESSAY, request, TEXT);
         assertTrue(essay.passed());
         assertEquals("IELTS_WRITING@1+tplv3", jdbc.queryForObject(
                 "SELECT prompt_version FROM lesson_writing_submissions", String.class));
@@ -249,7 +250,7 @@ class PracticeEssayIntegrationTest {
         when(content.getActiveRubric(anyString())).thenReturn(rubricWithCriterionPoints());
         var attempt = startPractice.execute(USER, LESSON, WRITING_SET).attemptId();
         when(llm.completeJson(any(), any())).thenReturn(gradeWithBands("7.0", "5.5", "6.5", "6.0"));
-        var essay = submitEssay.execute(USER, attempt, ESSAY, UUID.randomUUID(), TEXT);
+        var essay = sendEssay(USER, attempt, ESSAY, UUID.randomUUID(), TEXT);
         assertEquals("GRADED", essay.status());
 
         var result = submitPractice.execute(USER, attempt, new SubmitExerciseCommand(UUID.randomUUID(), List.of()));
@@ -277,7 +278,7 @@ class PracticeEssayIntegrationTest {
                 .replace("\"focus\":[]", "\"focus\":[],\"judgments\":[{\"code\":\"TR_W\","
                 + "\"judgment\":\"FAIL\",\"excerpt\":\"because real examples make lessons memorable\","
                 + "\"reason\":\"Nêu rõ quan điểm.\"}]"));
-        var essay = submitEssay.execute(USER, attempt, ESSAY, UUID.randomUUID(), TEXT);
+        var essay = sendEssay(USER, attempt, ESSAY, UUID.randomUUID(), TEXT);
         UUID requestId = UUID.randomUUID();
 
         submitPractice.execute(USER, attempt, new SubmitExerciseCommand(requestId, List.of()));
@@ -303,7 +304,7 @@ class PracticeEssayIntegrationTest {
         when(llm.completeJson(any(), any())).thenReturn(gradeWithBands("7.0", "7.0", "7.0", "7.0")
                 .replace("\"focus\":[]", "\"focus\":[],\"judgments\":[{\"code\":\"TR_W\","
                 + "\"judgment\":\"NOT_ASSESSED\",\"excerpt\":\"\",\"reason\":\"Chưa đủ dữ liệu.\"}]"));
-        var essay = submitEssay.execute(USER, attempt, ESSAY, UUID.randomUUID(), TEXT);
+        var essay = sendEssay(USER, attempt, ESSAY, UUID.randomUUID(), TEXT);
 
         submitPractice.execute(USER, attempt, new SubmitExerciseCommand(UUID.randomUUID(), List.of()));
 
@@ -317,7 +318,7 @@ class PracticeEssayIntegrationTest {
         configureTaskOneCriteria();
         var before = practiceSets.execute(USER, LESSON).practiceStatus();
         UUID attemptId = startPractice.execute(USER, LESSON, WRITING_SET).attemptId();
-        submitEssay.execute(USER, attemptId, ESSAY, UUID.randomUUID(), TEXT);
+        sendEssay(USER, attemptId, ESSAY, UUID.randomUUID(), TEXT);
         UUID requestId = UUID.randomUUID();
         var submission = submitPractice.execute(USER, attemptId, new SubmitExerciseCommand(requestId, List.of()));
 
@@ -344,7 +345,7 @@ class PracticeEssayIntegrationTest {
 
         submitPractice.execute(USER, attemptId, new SubmitExerciseCommand(requestId, List.of()));
         UUID repeatedAttempt = startPractice.execute(USER, LESSON, WRITING_SET).attemptId();
-        submitEssay.execute(USER, repeatedAttempt, ESSAY, UUID.randomUUID(), TEXT);
+        sendEssay(USER, repeatedAttempt, ESSAY, UUID.randomUUID(), TEXT);
         assertFalse(submitPractice.execute(USER, repeatedAttempt, new SubmitExerciseCommand(UUID.randomUUID(), List.of()))
                 .countedAsEvidence());
         assertEquals(2, reviewRepository.findPending(USER).size());
@@ -359,7 +360,7 @@ class PracticeEssayIntegrationTest {
         when(content.getPackageVersion(anotherVersion)).thenReturn(new PackageVersion(anotherVersion, anotherPackage,
                 "PRACTICE_SET", null, Map.of(), original.sections()));
         UUID anotherAttempt = startPractice.execute(USER, LESSON, anotherPackage).attemptId();
-        submitEssay.execute(USER, anotherAttempt, ESSAY, UUID.randomUUID(), TEXT);
+        sendEssay(USER, anotherAttempt, ESSAY, UUID.randomUUID(), TEXT);
         assertTrue(submitPractice.execute(USER, anotherAttempt, new SubmitExerciseCommand(UUID.randomUUID(), List.of())).countedAsEvidence());
         assertEquals(2, jdbc.queryForObject("SELECT count(*) FROM review_items WHERE user_id=? AND trigger_kind='WRITING_CRITERION'", Integer.class, USER));
 
@@ -457,4 +458,13 @@ class PracticeEssayIntegrationTest {
                 .stream().map(code -> new RubricCriterion(code, code, "Description", 1, List.of(descriptor))).toList();
         return new Rubric("IELTS_WRITING", task, 1, "source", criteria, List.of());
     }
+    /** What the web does: send the essay, let the grading job run, then read it, which settles a grade still owed. */
+    private com.ieltspath.learning.application.result.WritingSubmissionResult sendEssay(UUID user, UUID first, UUID question,
+                                                                                    UUID request, String essay) {
+        var sent = submitEssay.execute(user, first, question, request, essay);
+        if (!"GRADING".equals(sent.status())) return sent;
+        writingGradingJob.gradeDue();
+        return getWritingSubmission.execute(user, sent.submissionId());
+    }
+
 }

@@ -325,6 +325,37 @@ class EssayGraderTaskChecksTest {
         assertNotNull(grade.task2Checks());
     }
 
+    private EssayGrader offTopicCapped() {
+        WritingSettings settings = new WritingSettings(3, 50, 1000, 10000, 20, 120, 10, "Asia/Ho_Chi_Minh", 2, true,
+                null, new BigDecimal("4.0"), null, null, null, 30, "v1");
+        return new EssayGrader(llm, new ObjectMapper(), content, activations, new EssayKnowledgeJudge(), "m", settings);
+    }
+
+    @Test
+    void anEssayAnsweringNoneOfTheRequirementsIsCappedAsOffTopic() {
+        llm.reply(reply("TR", "\"corrections\":[],\"taskChecks\":{\"questionParts\":["
+                + "{\"part\":\"a\",\"addressed\":\"NONE\"},{\"part\":\"b\",\"addressed\":\"NONE\"}]}"));
+
+        WritingGrade grade = offTopicCapped().grade(task2(), ESSAY_2).grade();
+
+        assertEquals(0, new BigDecimal("4.0").compareTo(band(grade, "TR")));
+        assertEquals(0, new BigDecimal("7").compareTo(band(grade, "CC")), "only Task Response is capped");
+        assertEquals(List.of("OFF_TOPIC"), grade.bandLimits().stream().map(WritingGrade.AppliedBandLimit::reason).toList());
+    }
+
+    @Test
+    void anEssayAnsweringOneRequirementOrListingNoneIsNotOffTopic() {
+        for (String parts : List.of("[{\"part\":\"a\",\"addressed\":\"NONE\"},"
+                + "{\"part\":\"b\",\"addressed\":\"PARTIAL\",\"excerpt\":\"In my view, schools matter a lot.\"}]", "[]")) {
+            llm.reply(reply("TR", "\"corrections\":[],\"taskChecks\":{\"questionParts\":" + parts + "}"));
+
+            WritingGrade grade = offTopicCapped().grade(task2(), ESSAY_2).grade();
+
+            assertEquals(0, new BigDecimal("7").compareTo(band(grade, "TR")), parts);
+            assertTrue(grade.bandLimits().isEmpty(), parts);
+        }
+    }
+
     @Test
     void theTaskOnePromptAsksForTheDataChecksOnly() {
         llm.reply(reply("TA", "\"corrections\":[]"));

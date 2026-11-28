@@ -26,8 +26,8 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * Grades one essay of an open practice attempt, with the same paid flow as a lesson essay: graded outside any
- * transaction, charged once, resumable with the same {@code requestId}. The essay counts toward the attempt only when
+ * Takes one essay of an open practice attempt for grading, with the same paid flow as a lesson essay: graded by
+ * {@code WritingGradingJob} outside any transaction, charged once, resumable with the same {@code requestId}. The essay counts toward the attempt only when
  * the attempt is submitted, so nothing else is recorded here.
  */
 @Service
@@ -69,8 +69,9 @@ public class SubmitPracticeEssayUseCase {
                     || !questionVersionId.equals(submission.prompt().questionVersionId())) {
                 throw EssaySubmissionFlow.requestConflict();
             }
-            if (submission.status() == WritingSubmissionStatus.GRADED) return view.assemble(submission);
-            if (submission.status() == WritingSubmissionStatus.PAYMENT_PENDING) return charge(submission);
+            if (submission.status() == WritingSubmissionStatus.GRADED
+                    || submission.status() == WritingSubmissionStatus.GRADING) return view.assemble(submission);
+            if (submission.status() == WritingSubmissionStatus.PAYMENT_PENDING) return settle(submission);
         }
         boolean premium = flow.premiumLearner();
         flow.requireGraderAvailable();
@@ -85,8 +86,7 @@ public class SubmitPracticeEssayUseCase {
 
         WritingSubmission grading = transaction.execute(status -> startGrading(userId, attemptId, item, requestId,
                 essayText, words, premium));
-        flow.grade(grading, premium);
-        return charge(grading);
+        return view.assemble(grading);
     }
 
     private PracticeAttempt owned(UUID userId, UUID attemptId) {
@@ -98,7 +98,8 @@ public class SubmitPracticeEssayUseCase {
         return attempt;
     }
 
-    private WritingSubmissionResult charge(WritingSubmission submission) {
+    /** Debits a graded essay once and records it GRADED; nothing is debited when it costs nothing. */
+    public WritingSubmissionResult settle(WritingSubmission submission) {
         return flow.charge(submission, "practice-writing:" + submission.userId() + ":" + submission.requestId(),
                 "Practice essay grading", (charged, ledgerEntryId) -> transaction.execute(
                         status -> finish(charged, ledgerEntryId)));

@@ -72,6 +72,7 @@ class FreeWritingIntegrationTest {
     @Autowired JdbcTemplate jdbc;
     @Autowired SubmitFreeWritingUseCase submitFree;
     @Autowired GetWritingSubmissionUseCase getSubmission;
+    @Autowired com.ieltspath.learning.infrastructure.scheduler.WritingGradingJob writingGradingJob;
     @MockitoBean LearningContentClient content;
     @MockitoBean AccessClient access;
     @MockitoBean LlmClient llm;
@@ -103,7 +104,7 @@ class FreeWritingIntegrationTest {
         when(llm.completeJson(any(), any())).thenReturn(grade("6.0"));
         UUID request = UUID.randomUUID();
 
-        var essay = submitFree.execute(USER, VERSION, ESSAY, request, TEXT);
+        var essay = sendEssay(USER, VERSION, ESSAY, request, TEXT);
 
         assertEquals("GRADED", essay.status());
         assertTrue(essay.passed());
@@ -115,7 +116,7 @@ class FreeWritingIntegrationTest {
         assertNull(jdbc.queryForObject("SELECT lesson_id FROM lesson_writing_submissions WHERE id = ?", UUID.class,
                 essay.submissionId()));
 
-        assertEquals(essay.submissionId(), submitFree.execute(USER, VERSION, ESSAY, request, TEXT).submissionId());
+        assertEquals(essay.submissionId(), sendEssay(USER, VERSION, ESSAY, request, TEXT).submissionId());
         verify(llm, times(1)).completeJson(any(), any());
         verify(access, times(1)).debit(eq(USER), eq(3), eq(essay.submissionId()),
                 eq("free-writing:" + USER + ":" + request), any());
@@ -124,19 +125,19 @@ class FreeWritingIntegrationTest {
         assertEquals(404, assertThrows(LearningRequestException.class,
                 () -> getSubmission.execute(OTHER_USER, essay.submissionId())).getStatus());
         assertEquals(409, assertThrows(LearningRequestException.class,
-                () -> submitFree.execute(OTHER_USER, VERSION, ESSAY, request, TEXT)).getStatus());
+                () -> sendEssay(OTHER_USER, VERSION, ESSAY, request, TEXT)).getStatus());
     }
 
     @Test
     void thePromptMustBeAnEssayOfTheTestAndTheLearnerMustAffordTheGrade() {
         assertEquals(404, assertThrows(LearningRequestException.class,
-                () -> submitFree.execute(USER, VERSION, OBJECTIVE, UUID.randomUUID(), TEXT)).getStatus());
+                () -> sendEssay(USER, VERSION, OBJECTIVE, UUID.randomUUID(), TEXT)).getStatus());
         assertEquals(404, assertThrows(LearningRequestException.class,
-                () -> submitFree.execute(USER, VERSION, UUID.randomUUID(), UUID.randomUUID(), TEXT)).getStatus());
+                () -> sendEssay(USER, VERSION, UUID.randomUUID(), UUID.randomUUID(), TEXT)).getStatus());
 
         when(access.balance()).thenReturn(0L);
         assertEquals("INSUFFICIENT_POINTS", assertThrows(LearningRequestException.class,
-                () -> submitFree.execute(USER, VERSION, ESSAY, UUID.randomUUID(), TEXT)).getCode());
+                () -> sendEssay(USER, VERSION, ESSAY, UUID.randomUUID(), TEXT)).getCode());
         verify(llm, never()).completeJson(any(), any());
     }
 
@@ -150,7 +151,7 @@ class FreeWritingIntegrationTest {
                             "passBand", 5.5), "Model essay", BigDecimal.ONE, List.of()))))));
 
             var error = assertThrows(LearningRequestException.class,
-                    () -> submitFree.execute(USER, version, ESSAY, UUID.randomUUID(), TEXT));
+                    () -> sendEssay(USER, version, ESSAY, UUID.randomUUID(), TEXT));
 
             assertEquals("NOT_A_PRACTICE_TEST", error.getCode(), type);
             assertEquals(422, error.getStatus(), type);
@@ -164,12 +165,12 @@ class FreeWritingIntegrationTest {
         when(llm.completeJson(any(), any())).thenReturn(grade("5.0"));
         when(access.debit(any(), anyInt(), any(), anyString(), any())).thenThrow(new InsufficientPointsException());
         UUID request = UUID.randomUUID();
-        assertEquals("INSUFFICIENT_POINTS", assertThrows(LearningRequestException.class,
-                () -> submitFree.execute(USER, VERSION, ESSAY, request, TEXT)).getCode());
+        // Graded, but the learner's read cannot pay: the grade stays withheld until a resend pays.
+        assertEquals("INSUFFICIENT_POINTS", sendEssay(USER, VERSION, ESSAY, request, TEXT).code());
 
         reset(access);
         when(access.debit(any(), anyInt(), any(), anyString(), any())).thenAnswer(invocation -> UUID.randomUUID());
-        var essay = submitFree.execute(USER, VERSION, ESSAY, request, TEXT);
+        var essay = sendEssay(USER, VERSION, ESSAY, request, TEXT);
 
         assertEquals("GRADED", essay.status());
         assertFalse(essay.passed());
@@ -195,7 +196,7 @@ class FreeWritingIntegrationTest {
                         + "\"excerpt\":\"mobile phones became the most common device\",\"reason\":\"Có số liệu.\"}]"));
         long before = jdbc.queryForObject("SELECT count(*) FROM kp_evidence", Long.class);
 
-        var essay = submitFree.execute(USER, version, ESSAY, UUID.randomUUID(), TEXT);
+        var essay = sendEssay(USER, version, ESSAY, UUID.randomUUID(), TEXT);
 
         assertEquals("GRADED", essay.status());
         assertEquals("kpj3", essay.grade().judgmentVersion());
@@ -221,4 +222,13 @@ class FreeWritingIntegrationTest {
                         .formatted(code, band)).toList());
         return "{\"criteria\":[" + criteria + "],\"corrections\":[],\"summary\":\"ok\"}";
     }
+    /** What the web does: send the essay, let the grading job run, then read it, which settles a grade still owed. */
+    private com.ieltspath.learning.application.result.WritingSubmissionResult sendEssay(UUID user, UUID first, UUID question,
+                                                                                    UUID request, String essay) {
+        var sent = submitFree.execute(user, first, question, request, essay);
+        if (!"GRADING".equals(sent.status())) return sent;
+        writingGradingJob.gradeDue();
+        return getSubmission.execute(user, sent.submissionId());
+    }
+
 }

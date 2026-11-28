@@ -39,10 +39,12 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * Grades a lesson essay within the request. Order: validate → look up {@code requestId} → load the lesson → check the
- * balance → [transaction: gate, record GRADING] → daily limit → LLM (no transaction, no lock) → store the grade as
- * PAYMENT_PENDING → debit (idempotent) → [transaction: GRADED + evidence]. A resend with the same {@code requestId}
- * continues from where the last one stopped, so the LLM runs and points are charged at most once per success.
+ * Takes a lesson essay for grading. The request: validate → look up {@code requestId} → load the lesson → check the
+ * balance → [transaction: gate, record GRADING] and answer GRADING. {@code WritingGradingJob} then applies the daily
+ * limit and grades with the LLM (no transaction, no lock), storing the grade as PAYMENT_PENDING; {@link #settle} debits
+ * (idempotent) and records GRADED with the evidence [transaction], from the job when nothing is owed, otherwise from the
+ * learner's next read. A resend with the same {@code requestId} continues from where the last one stopped, so the LLM
+ * runs and points are charged at most once per success.
  * {@link WritingSubmission} holds the status rules; writes outside the lock are compare-and-set on the status.
  */
 @Service
@@ -98,8 +100,9 @@ public class SubmitLessonEssayUseCase {
             WritingSubmission submission = existing.get();
             if (!submission.userId().equals(userId) || !lessonId.equals(submission.lessonId())
                     || !blockId.equals(submission.blockId())) throw EssaySubmissionFlow.requestConflict();
-            if (submission.status() == WritingSubmissionStatus.GRADED) return view.assemble(submission);
-            if (submission.status() == WritingSubmissionStatus.PAYMENT_PENDING) return charge(submission);
+            if (submission.status() == WritingSubmissionStatus.GRADED
+                    || submission.status() == WritingSubmissionStatus.GRADING) return view.assemble(submission);
+            if (submission.status() == WritingSubmissionStatus.PAYMENT_PENDING) return settle(submission);
         }
         boolean premium = flow.premiumLearner();
         flow.requireGraderAvailable();
@@ -116,11 +119,11 @@ public class SubmitLessonEssayUseCase {
 
         WritingSubmission grading = transaction.execute(status -> startGrading(userId, lesson, block, requestId,
                 essayText, words, revising, premium));
-        flow.grade(grading, premium);
-        return charge(grading);
+        return view.assemble(grading);
     }
 
-    private WritingSubmissionResult charge(WritingSubmission submission) {
+    /** Debits a graded essay once and records it GRADED with its evidence; nothing is debited when it costs nothing. */
+    public WritingSubmissionResult settle(WritingSubmission submission) {
         return flow.charge(submission, "lesson-writing:" + submission.userId() + ":" + submission.requestId(),
                 "Lesson essay grading", (charged, ledgerEntryId) -> transaction.execute(
                         status -> finish(charged, ledgerEntryId)));
