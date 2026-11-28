@@ -121,7 +121,7 @@ public class LessonAccess {
         }
         var currentProgress = progress.get(lesson.lessonId());
         if (currentProgress == null) currentProgress = lessons.find(userId, lesson.lessonId()).orElse(null);
-        if (!found) throw new LearningRequestException(404, "NOT_FOUND", "Lesson was not found");
+        if (!found) throw new LearningRequestException(404, "NOT_FOUND", "Không tìm thấy bài học.");
         if (!(reading && allowCompletedPaywall && completed(currentProgress))) {
             paywallRequest.requireLessonOpen(lesson, currentProgress, lessonSkills);
         }

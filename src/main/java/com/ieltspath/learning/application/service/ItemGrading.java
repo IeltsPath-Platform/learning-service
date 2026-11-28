@@ -23,7 +23,7 @@ public final class ItemGrading {
     private final ErrorTagger errorTagger = new ErrorTagger();
 
     public Graded grade(PackageVersion version, List<SubmitExerciseCommand.Answer> submitted) {
-        return grade(version, submitted, "Practice set");
+        return grade(version, submitted, "Bộ bài luyện tập");
     }
 
     public Graded grade(PackageVersion version, List<SubmitExerciseCommand.Answer> submitted, String subject) {
@@ -50,7 +50,8 @@ public final class ItemGrading {
                 ? new AnswerSpecGrader.Grade(true, essays.get(item.questionVersionId()), null)
                 : new AnswerSpecGrader.Grade(false, false, null)).toList();
         if (grades.stream().anyMatch(grade -> !grade.gradable())) {
-            throw new LearningRequestException(422, "UNGRADABLE_EXERCISE", subject + " contains unsupported questions");
+            throw new LearningRequestException(422, "UNGRADABLE_EXERCISE",
+                    subject + " có câu hỏi chưa được hỗ trợ chấm điểm. Vui lòng báo cho bộ phận hỗ trợ.");
         }
         int correct = (int) grades.stream().filter(AnswerSpecGrader.Grade::correct).count();
         List<LearningSkill> itemSkills = orderedSections(version).stream().flatMap(section -> {

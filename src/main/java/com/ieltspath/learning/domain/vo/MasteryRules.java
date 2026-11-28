@@ -14,17 +14,18 @@ public record MasteryRules(double priorityBelow, double maintainFrom, List<Integ
         Objects.requireNonNull(reviewIntervalsDays, "reviewIntervalsDays");
         reviewIntervalsDays = List.copyOf(reviewIntervalsDays);
         if (!(priorityBelow > 0 && priorityBelow < maintainFrom && maintainFrom <= 1)) {
-            throw new IllegalArgumentException("Thresholds must satisfy 0 < priorityBelow < maintainFrom <= 1");
+            throw new IllegalArgumentException(
+                    "Ngưỡng ưu tiên ôn tập phải lớn hơn 0 và nhỏ hơn ngưỡng duy trì; ngưỡng duy trì không được vượt quá 1.");
         }
         if (reviewIntervalsDays.isEmpty() || reviewIntervalsDays.get(0) < 1) {
-            throw new IllegalArgumentException("Review intervals must start at one day or more");
+            throw new IllegalArgumentException("Khoảng cách ôn tập đầu tiên phải từ 1 ngày trở lên.");
         }
         for (int index = 1; index < reviewIntervalsDays.size(); index++) {
             if (reviewIntervalsDays.get(index) <= reviewIntervalsDays.get(index - 1)) {
-                throw new IllegalArgumentException("Review intervals must be strictly increasing");
+                throw new IllegalArgumentException("Các khoảng cách ôn tập phải tăng dần.");
             }
         }
-        if (consolidateDays < 1) throw new IllegalArgumentException("consolidateDays must be at least one day");
+        if (consolidateDays < 1) throw new IllegalArgumentException("Số ngày củng cố phải từ 1 ngày trở lên.");
     }
 
     /** The schedule shipped with the service; Admin can override every value. */

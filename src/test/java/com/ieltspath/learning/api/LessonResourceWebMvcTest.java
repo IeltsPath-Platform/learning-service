@@ -98,7 +98,7 @@ class LessonResourceWebMvcTest {
     @Test
     void anUnknownLessonIsNotFoundAndAnonymousIsUnauthorized() throws Exception {
         when(getLessonResources.execute(USER, LESSON))
-                .thenThrow(new LearningRequestException(404, "NOT_FOUND", "Lesson was not found"));
+                .thenThrow(new LearningRequestException(404, "NOT_FOUND", "Không tìm thấy bài học."));
 
         mvc.perform(get("/api/learning/lessons/{id}/resources", LESSON).with(learner())).andExpect(status().isNotFound());
         mvc.perform(get("/api/learning/lessons/{id}/resources", LESSON)).andExpect(status().isUnauthorized());

@@ -114,7 +114,7 @@ public class SubmitDiagnosticProbeUseCase {
                 if (error.getStatus() != 404 || !"NOT_FOUND".equals(error.getCode()) || replay) throw error;
                 throw new LearningRequestException(409, "PROBE_CLOSED", "Câu hỏi kiểm tra chẩn đoán không còn khả dụng.");
             }
-            var graded = grading.grade(version, command.answers(), "Diagnostic probe");
+            var graded = grading.grade(version, command.answers(), "Bài kiểm tra chẩn đoán");
             ErrorTrapCatalog.ErrorTraps trapCatalog = errorTrapEvidence.loadIfNeeded(
                     graded.items().stream().anyMatch(item -> item.answerSpec().get("distractors") instanceof Map<?, ?>));
             Map<String, com.ieltspath.learning.application.service.ErrorTypeTexts.Text> errorTexts =

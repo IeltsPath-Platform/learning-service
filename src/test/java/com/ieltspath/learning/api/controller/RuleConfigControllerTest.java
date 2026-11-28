@@ -81,12 +81,13 @@ class RuleConfigControllerTest {
     void anInvalidRuleSetComesBackAs422WithItsCode() throws Exception {
         when(currentUser.requireUserId()).thenReturn(admin);
         when(rules.update(admin, new UpdateRuleConfigCommand(0.9, null, null, null))).thenThrow(
-                new LearningRequestException(422, "INVALID_RULE_CONFIG", "Thresholds must satisfy 0 < priorityBelow"));
+                new LearningRequestException(422, "INVALID_RULE_CONFIG", "Ngưỡng ưu tiên ôn tập phải nhỏ hơn ngưỡng duy trì."));
 
         mvc.perform(put(PATH).with(user("author").roles("CONTENT_AUTHOR")).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"priorityBelow\":0.9}"))
                 .andExpect(status().isUnprocessableEntity())
-                .andExpect(jsonPath("$.code").value("INVALID_RULE_CONFIG"));
+                .andExpect(jsonPath("$.code").value("INVALID_RULE_CONFIG"))
+                .andExpect(jsonPath("$.detail").value("Ngưỡng ưu tiên ôn tập phải nhỏ hơn ngưỡng duy trì."));
     }
 
     @Test

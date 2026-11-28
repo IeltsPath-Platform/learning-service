@@ -72,7 +72,7 @@ public class UnlockCourseUseCase {
         boolean comboOwned = owned.stream().anyMatch(LearnerCourseUnlock::combo);
         boolean targetOwned = target == CourseUnlockTarget.COMBO ? comboOwned
                 : owned.stream().anyMatch(unlock -> target.skill().equals(unlock.skill()));
-        if (comboOwned || targetOwned) throw conflict("ALREADY_UNLOCKED", "This course unlock is already owned");
+        if (comboOwned || targetOwned) throw conflict("ALREADY_UNLOCKED", "Bạn đã mở khóa nội dung này của khóa học.");
 
         Map<LearningSkill, Integer> paid = new EnumMap<>(LearningSkill.class);
         owned.stream().filter(unlock -> unlock.skill() != null)
@@ -83,8 +83,8 @@ public class UnlockCourseUseCase {
                     course.availableSkills(), paid);
         } catch (UnlockPricingException exception) {
             throw switch (exception.code()) {
-                case NOT_FOR_SALE -> conflict("NOT_FOR_SALE", "This unlock is not currently for sale");
-                case SKILL_NOT_AVAILABLE -> conflict("SKILL_NOT_AVAILABLE", "This skill is not available in the course");
+                case NOT_FOR_SALE -> conflict("NOT_FOR_SALE", "Gói mở khóa này hiện không được bán.");
+                case SKILL_NOT_AVAILABLE -> conflict("SKILL_NOT_AVAILABLE", "Khóa học này không có kỹ năng bạn chọn.");
             };
         }
 

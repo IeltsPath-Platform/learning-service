@@ -67,7 +67,8 @@ public class HeartsService {
      */
     public Snapshot refill(UUID userId, UUID requestId) {
         Hearts hearts = load(userId);
-        if (hearts.full()) throw new LearningRequestException(409, "HEARTS_FULL", "Hearts are already full");
+        if (hearts.full()) throw new LearningRequestException(409, "HEARTS_FULL",
+                "Tim của bạn đang đầy, chưa cần nạp thêm.");
         access.debit(userId, refillCost, "HEART_REFILL", requestId, requestId.toString(), "Hồi tim");
         hearts.refillFull(clock.instant());
         repository.save(hearts);

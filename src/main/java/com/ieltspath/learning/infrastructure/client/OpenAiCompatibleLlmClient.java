@@ -130,7 +130,8 @@ public class OpenAiCompatibleLlmClient implements LlmClient {
                     : resilientCall.call("llm", kind, () -> requestContent(client, request));
         } catch (DownstreamUnavailableException exception) {
             if ("bulkhead-full".equals(exception.reason())) {
-                throw new LearningRequestException(503, "AI_BUSY", "AI grading is busy; try again shortly");
+                throw new LearningRequestException(503, "AI_BUSY",
+                        "Hệ thống chấm bài bằng AI đang bận. Vui lòng thử lại sau vài giây.");
             }
             throw new LlmUnavailableException(null);
         } catch (RestClientResponseException exception) {

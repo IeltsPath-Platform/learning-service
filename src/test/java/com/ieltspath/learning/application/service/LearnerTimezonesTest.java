@@ -40,6 +40,8 @@ class LearnerTimezonesTest {
                 .satisfies(error -> {
                     assertThat(((LearningRequestException) error).getStatus()).isEqualTo(400);
                     assertThat(((LearningRequestException) error).getCode()).isEqualTo("INVALID_TIMEZONE");
+                    assertThat(error).hasMessage(
+                            "Múi giờ không hợp lệ. Vui lòng chọn một múi giờ theo khu vực, ví dụ Asia/Ho_Chi_Minh.");
                 });
         verify(repository, never()).saveTimezone(any(), any());
         timezones.save(user, "Europe/London");
