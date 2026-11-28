@@ -346,7 +346,7 @@ class RemediationLadderIntegrationTest {
         insertTheoryReview(user, getReviewId, kpA);
         insertTheoryReview(user, theoryCheckReviewId, kpB);
         when(content.getLesson(lesson)).thenThrow(
-                new LearningRequestException(404, "NOT_FOUND", "Lesson was not found"));
+                new LearningRequestException(404, "NOT_FOUND", "Không tìm thấy bài học."));
 
         var opened = getReview.execute(user, getReviewId);
         var checked = theoryCheck.execute(user, theoryCheckReviewId,

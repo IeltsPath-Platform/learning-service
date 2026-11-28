@@ -14,26 +14,28 @@ public record CourseScoreConfig(UUID courseId, BigDecimal processWeight, BigDeci
                                 BigDecimal practiceShare, BigDecimal practiceTestShare, BigDecimal passThreshold,
                                 BigDecimal midRemediationBelow) {
     public CourseScoreConfig {
-        requireFraction(processWeight, "processWeight");
-        requireFraction(midWeight, "midWeight");
-        requireFraction(finalWeight, "finalWeight");
-        requireFraction(practiceShare, "practiceShare");
-        requireFraction(practiceTestShare, "practiceTestShare");
-        requireFraction(midRemediationBelow, "midRemediationBelow");
+        requireFraction(processWeight, "Trọng số điểm quá trình");
+        requireFraction(midWeight, "Trọng số bài kiểm tra giữa khóa");
+        requireFraction(finalWeight, "Trọng số bài kiểm tra cuối khóa");
+        requireFraction(practiceShare, "Tỷ lệ điểm luyện tập");
+        requireFraction(practiceTestShare, "Tỷ lệ điểm bài kiểm tra luyện tập theo cột mốc");
+        requireFraction(midRemediationBelow, "Ngưỡng yêu cầu học bổ sung sau bài kiểm tra giữa khóa");
         if (processWeight.add(midWeight).add(finalWeight).compareTo(BigDecimal.ONE) != 0) {
-            throw new IllegalArgumentException("processWeight, midWeight and finalWeight must add up to 1");
+            throw new IllegalArgumentException(
+                    "Tổng trọng số điểm quá trình, bài kiểm tra giữa khóa và bài kiểm tra cuối khóa phải bằng 1.");
         }
         if (practiceShare.add(practiceTestShare).compareTo(BigDecimal.ONE) != 0) {
-            throw new IllegalArgumentException("practiceShare and practiceTestShare must add up to 1");
+            throw new IllegalArgumentException(
+                    "Tổng tỷ lệ điểm luyện tập và bài kiểm tra luyện tập theo cột mốc phải bằng 1.");
         }
         if (passThreshold == null || passThreshold.signum() <= 0 || passThreshold.compareTo(BigDecimal.ONE) > 0) {
-            throw new IllegalArgumentException("passThreshold must be in (0, 1]");
+            throw new IllegalArgumentException("Ngưỡng đạt khóa học phải lớn hơn 0 và không vượt quá 1.");
         }
     }
 
-    private static void requireFraction(BigDecimal value, String name) {
+    private static void requireFraction(BigDecimal value, String label) {
         if (value == null || value.signum() < 0 || value.compareTo(BigDecimal.ONE) > 0) {
-            throw new IllegalArgumentException(name + " must be between 0 and 1");
+            throw new IllegalArgumentException(label + " phải nằm trong khoảng từ 0 đến 1.");
         }
     }
 

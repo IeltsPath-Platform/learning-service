@@ -13,12 +13,13 @@ public record StudySession(UUID id, UUID userId, UUID clientSessionId, String so
     public record Interval(long startOffsetMs, long endOffsetMs) {
         public Interval {
             if (startOffsetMs < 0 || endOffsetMs <= startOffsetMs)
-                throw new IllegalArgumentException("Invalid active interval");
+                throw new IllegalArgumentException(
+                        "Khoảng thời gian học không hợp lệ: thời điểm kết thúc phải sau thời điểm bắt đầu.");
         }
     }
     public record Segment(Instant start, Instant end, LocalDate date, String timezone, long milliseconds) {
         public Segment {
-            if (milliseconds <= 0) throw new IllegalArgumentException("Segment milliseconds must be positive");
+            if (milliseconds <= 0) throw new IllegalArgumentException("Đoạn thời gian học phải dài hơn 0.");
         }
     }
     public record Acceptance(StudySession session, List<Segment> segments, long acceptedMs) {}
@@ -32,7 +33,7 @@ public record StudySession(UUID id, UUID userId, UUID clientSessionId, String so
                                      UUID courseId, String timezone, Instant now) {
         Objects.requireNonNull(user); Objects.requireNonNull(client); Objects.requireNonNull(sourceId);
         if (!Set.of("LESSON", "PRACTICE", "REVIEW", "ASSESSMENT", "WRITING", "SPEAKING", "VOCABULARY").contains(sourceType))
-            throw new IllegalArgumentException("Unsupported study source");
+            throw new IllegalArgumentException("Loại nguồn học không được hỗ trợ.");
         ZoneId.of(timezone);
         Instant preciseNow = databasePrecision(now);
         return new StudySession(UUID.randomUUID(), user, client, sourceType, sourceId, courseId,
@@ -54,7 +55,9 @@ public record StudySession(UUID id, UUID userId, UUID clientSessionId, String so
         for (Interval interval : intervals) {
             if (interval == null || interval.startOffsetMs() < previousEnd || interval.endOffsetMs() > elapsed
                     || interval.startOffsetMs() < Math.max(0, elapsed - LEASE_SECONDS * 1000L))
-                throw new IllegalArgumentException("Intervals must be ordered, recent and no later than server time");
+                throw new IllegalArgumentException(
+                        "Các khoảng thời gian học không theo thứ tự, đã quá cũ hoặc vượt quá thời gian máy chủ. "
+                                + "Vui lòng đồng bộ lại phiên học.");
             previousEnd = interval.endOffsetMs();
             long from = Math.max(watermarkMs, interval.startOffsetMs());
             long to = interval.endOffsetMs();

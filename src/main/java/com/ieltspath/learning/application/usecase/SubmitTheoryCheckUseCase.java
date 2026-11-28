@@ -97,7 +97,7 @@ public class SubmitTheoryCheckUseCase {
                 var grade = grader.grade(question.answerSpec(), answers.get(question.questionVersionId()));
                 if (!grade.gradable()) {
                     throw new LearningRequestException(422, "UNGRADABLE_EXERCISE",
-                            "Quick check contains unsupported questions");
+                            "Bài kiểm tra lý thuyết có câu hỏi chưa được hỗ trợ chấm điểm. Vui lòng báo cho bộ phận hỗ trợ.");
                 }
                 if (grade.correct()) correct++;
                 results.add(new SubmissionResult.AnswerResult(question.questionVersionId(), grade.correct(),

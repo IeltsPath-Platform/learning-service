@@ -91,11 +91,14 @@ class ScoreConfigAdminControllerTest {
     void weightsThatDoNotAddUpToOneComeBackAs400WithTheirCode() throws Exception {
         when(currentUser.requireUserId()).thenReturn(admin);
         when(config.update(eq(admin), eq(null), any(), any(), any(), any(), any(), any(), any())).thenThrow(
-                new LearningRequestException(400, "INVALID_SCORE_CONFIG", "weights must add up to 1"));
+                new LearningRequestException(400, "INVALID_SCORE_CONFIG", "Tổng tỷ lệ điểm luyện tập và bài kiểm tra "
+                        + "luyện tập theo cột mốc phải bằng 1."));
 
         mvc.perform(put(PATH).with(user("author").roles("CONTENT_AUTHOR")).contentType(MediaType.APPLICATION_JSON)
                         .content(BODY.replace("0.5,", "0.6,")))
-                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_SCORE_CONFIG"));
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_SCORE_CONFIG"))
+                .andExpect(jsonPath("$.detail")
+                        .value("Tổng tỷ lệ điểm luyện tập và bài kiểm tra luyện tập theo cột mốc phải bằng 1."));
     }
 
     @Test

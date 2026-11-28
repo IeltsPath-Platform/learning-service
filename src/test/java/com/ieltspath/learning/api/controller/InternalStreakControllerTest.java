@@ -2,6 +2,7 @@ package com.ieltspath.learning.api.controller;
 
 import com.ieltspath.commonsecurity.config.CommonSecurityAutoConfiguration;
 import com.ieltspath.learning.application.usecase.GetStreaksUseCase;
+import com.ieltspath.learning.application.usecase.GetTargetBandsUseCase;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
@@ -12,6 +13,7 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
+import java.math.BigDecimal;
 import java.security.SecureRandom;
 import java.util.Base64;
 import java.util.Map;
@@ -43,6 +45,7 @@ class InternalStreakControllerTest {
 
     @Autowired MockMvc mockMvc;
     @MockitoBean GetStreaksUseCase streaks;
+    @MockitoBean GetTargetBandsUseCase targetBands;
 
     @Test
     @WithMockUser(roles = "CUSTOMER")
@@ -59,10 +62,40 @@ class InternalStreakControllerTest {
     }
 
     @Test
+    @WithMockUser(roles = "CUSTOMER")
+    void returnsTheTargetBandOfEachRequestedLearnerInTheSameAnswer() throws Exception {
+        UUID withGoal = UUID.randomUUID();
+        UUID withStreakOnly = UUID.randomUUID();
+        when(streaks.execute(anyCollection())).thenReturn(Map.of(withStreakOnly, 3));
+        when(targetBands.execute(anyCollection())).thenReturn(Map.of(withGoal, new BigDecimal("6.5")));
+
+        mockMvc.perform(post("/internal/learning/streaks").contentType(APPLICATION_JSON)
+                        .content("{\"userIds\":[\"" + withGoal + "\",\"" + withStreakOnly + "\"]}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.streaks.length()").value(1))
+                .andExpect(jsonPath("$.streaks[0].userId").value(withStreakOnly.toString()))
+                .andExpect(jsonPath("$.targetBands.length()").value(1))
+                .andExpect(jsonPath("$.targetBands[0].userId").value(withGoal.toString()))
+                .andExpect(jsonPath("$.targetBands[0].targetBand").value(6.5));
+    }
+
+    @Test
+    @WithMockUser(roles = "CUSTOMER")
+    void answersWithAnEmptyListWhenNoLearnerHasAGoal() throws Exception {
+        when(streaks.execute(anyCollection())).thenReturn(Map.of());
+        when(targetBands.execute(anyCollection())).thenReturn(Map.of());
+
+        mockMvc.perform(post("/internal/learning/streaks").contentType(APPLICATION_JSON)
+                        .content("{\"userIds\":[\"" + UUID.randomUUID() + "\"]}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.targetBands.length()").value(0));
+    }
+
+    @Test
     void anonymousCallersAreRefused() throws Exception {
         mockMvc.perform(post("/internal/learning/streaks").contentType(APPLICATION_JSON)
                 .content("{\"userIds\":[\"" + UUID.randomUUID() + "\"]}")).andExpect(status().isUnauthorized());
-        verifyNoInteractions(streaks);
+        verifyNoInteractions(streaks, targetBands);
     }
 
     @Test
@@ -72,7 +105,7 @@ class InternalStreakControllerTest {
                 .collect(Collectors.joining(","));
         mockMvc.perform(post("/internal/learning/streaks").contentType(APPLICATION_JSON)
                 .content("{\"userIds\":[" + ids + "]}")).andExpect(status().isUnprocessableEntity());
-        verifyNoInteractions(streaks);
+        verifyNoInteractions(streaks, targetBands);
     }
 
     @Test
@@ -80,6 +113,6 @@ class InternalStreakControllerTest {
     void refusesARequestWithoutLearnerIds() throws Exception {
         mockMvc.perform(post("/internal/learning/streaks").contentType(APPLICATION_JSON).content("{}"))
                 .andExpect(status().isUnprocessableEntity());
-        verifyNoInteractions(streaks);
+        verifyNoInteractions(streaks, targetBands);
     }
 }

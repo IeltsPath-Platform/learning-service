@@ -67,7 +67,7 @@ public class FreePracticeSubmission {
             throw new LearningRequestException(409, "FREE_PRACTICE_ESSAY_UNSUPPORTED",
                     "Luyện tập tự do không hỗ trợ bài viết luận.");
         }
-        var graded = grading.grade(version, command.answers(), "Practice set");
+        var graded = grading.grade(version, command.answers(), "Bộ bài luyện tập");
         // Only the first answer to a set counts, as in lessons; a repeat is logged but adds no evidence.
         boolean counted = !attempts.revealedPackageIds(userId).contains(attempt.packageId());
         Map<UUID, Long> durations = AnswerDurations.of(command.answers());

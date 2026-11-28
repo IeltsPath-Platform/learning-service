@@ -59,7 +59,8 @@ public class SpeakingTestQuestions {
                 }
             }
         }
-        if (questions.isEmpty()) throw new LearningRequestException(422, "SPEAKING_NO_QUESTIONS", "Nothing to record");
+        if (questions.isEmpty()) throw new LearningRequestException(422, "SPEAKING_NO_QUESTIONS",
+                "Đề này không có câu hỏi nào cần ghi âm.");
         return new Resolved(SpeakingScope.FULL, questions, version == null ? null : version.requiredFeatureKey(),
                 version == null ? null : version.title());
     }
@@ -75,14 +76,16 @@ public class SpeakingTestQuestions {
                 : version.sections().stream()
                 .filter(section -> "SPEAKING".equalsIgnoreCase(section.skill()))
                 .sorted(Comparator.comparingInt(Section::sortOrder)).toList();
-        if (parts.isEmpty()) throw new LearningRequestException(404, "SPEAKING_TEST_NOT_FOUND", "No Speaking test found");
+        if (parts.isEmpty()) throw new LearningRequestException(404, "SPEAKING_TEST_NOT_FOUND",
+                "Không tìm thấy đề Speaking.");
 
         Set<UUID> wanted = partSectionIds == null || partSectionIds.isEmpty() ? null : new HashSet<>(partSectionIds);
         if (wanted != null) {
             Set<UUID> known = new HashSet<>();
             parts.forEach(part -> known.add(part.sectionId()));
             if (!known.containsAll(wanted)) {
-                throw new LearningRequestException(422, "SPEAKING_PART_NOT_FOUND", "A part is not in this test");
+                throw new LearningRequestException(422, "SPEAKING_PART_NOT_FOUND",
+                        "Phần thi đã chọn không thuộc đề Speaking này.");
             }
         }
 
@@ -100,7 +103,8 @@ public class SpeakingTestQuestions {
                         index + 1, question + 1, items.get(question).stem()));
             }
         }
-        if (questions.isEmpty()) throw new LearningRequestException(422, "SPEAKING_NO_QUESTIONS", "Nothing to record");
+        if (questions.isEmpty()) throw new LearningRequestException(422, "SPEAKING_NO_QUESTIONS",
+                "Đề này không có câu hỏi nào cần ghi âm.");
         long partsWithQuestions = parts.stream().filter(part -> part.items() != null && !part.items().isEmpty()).count();
         return new Resolved(included == partsWithQuestions ? SpeakingScope.FULL : SpeakingScope.PART, questions,
                 version.requiredFeatureKey(), version.title());

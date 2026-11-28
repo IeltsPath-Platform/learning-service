@@ -88,6 +88,7 @@ public class GetLearningProgressStatisticsUseCase {
     }
 
     private static LearningRequestException unavailable() {
-        return new LearningRequestException(503, "PROGRESS_UNAVAILABLE", "Complete curriculum metadata is unavailable");
+        return new LearningRequestException(503, "PROGRESS_UNAVAILABLE",
+                "Chưa tải được đầy đủ thông tin khóa học để thống kê tiến độ. Vui lòng thử lại sau.");
     }
 }

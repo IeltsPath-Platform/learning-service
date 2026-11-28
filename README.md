@@ -160,7 +160,8 @@ Assessment Service (bearer and correlation id forwarded; 2 s connect, 3 s read).
 `ASSESSMENT_SERVICE_URL=http://localhost:8083`.
 
 `POST /internal/learning/streaks` (not routed by the Gateway) takes `{userIds}` (at most 100) and returns
-`{streaks: [{userId, currentDays}]}` for the learners who have a streak; Community uses it to show streaks beside profiles.
+`{streaks: [{userId, currentDays}], targetBands: [{userId, targetBand}]}`: the streak of the learners who have one and
+the target band of the learners who have an `ACTIVE` goal; Community uses it to show both beside profiles.
 
 ## Submission, mastery and review state
 

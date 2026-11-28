@@ -16,8 +16,9 @@ public record PracticeSession(UUID id, UUID userId, String kind, UUID requestId,
         Objects.requireNonNull(requestId);
         Objects.requireNonNull(createdAt);
         Objects.requireNonNull(expiresAt);
-        if (!KINDS.contains(kind)) throw new IllegalArgumentException("Unsupported practice session kind");
-        if (!expiresAt.isAfter(createdAt)) throw new IllegalArgumentException("Practice session expiry must follow creation");
+        if (!KINDS.contains(kind)) throw new IllegalArgumentException("Loại phiên luyện tập không được hỗ trợ.");
+        if (!expiresAt.isAfter(createdAt)) throw new IllegalArgumentException(
+                "Thời điểm hết hạn của phiên luyện tập phải sau thời điểm tạo.");
     }
 
     public static PracticeSession start(UUID userId, String kind, UUID requestId, Instant now) {

@@ -25,7 +25,8 @@ public class PracticeAccess {
     public LearningContentClient.Lesson require(UUID userId, UUID lessonId) {
         var lesson = content.getLesson(lessonId);
         if (!completed(userId, lessonId)) {
-            throw new LearningRequestException(409, "PRACTICE_LOCKED", "Complete the lesson before practice");
+            throw new LearningRequestException(409, "PRACTICE_LOCKED",
+                    "Vui lòng hoàn thành bài học trước khi luyện tập.");
         }
         var pending = LessonAccessGate.blocking(reviews.findPending(userId), lesson.skills());
         if (!pending.isEmpty()) throw new LearningGateException("REVIEW_REQUIRED", pending);

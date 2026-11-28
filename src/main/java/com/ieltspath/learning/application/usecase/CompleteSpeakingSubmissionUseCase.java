@@ -75,7 +75,7 @@ public class CompleteSpeakingSubmissionUseCase {
             SpeakingSubmission submission = submissions.findForUpdate(submissionId)
                     .filter(found -> found.userId().equals(userId))
                     .orElseThrow(() -> new LearningRequestException(404, "SPEAKING_SUBMISSION_NOT_FOUND",
-                            "Speaking submission not found"));
+                            "Không tìm thấy bài nộp Speaking."));
             if (submission.status() == SpeakingSubmissionStatus.UPLOADING) {
                 if (!submission.hasAllRecordings()) {
                     throw new LearningRequestException(422, "SPEAKING_RECORDINGS_MISSING",

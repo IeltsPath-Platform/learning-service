@@ -10,9 +10,13 @@ import com.ieltspath.learning.infrastructure.persistence.repository.LearningGoal
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 
+import java.math.BigDecimal;
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 @Repository
 @RequiredArgsConstructor
@@ -48,6 +52,15 @@ public class LearningGoalRepositoryAdapter implements LearningGoalRepository {
             );
         }
         return activeGoals.stream().findFirst().map(learningGoalMapper::toDomain);
+    }
+
+    @Override
+    public Map<UUID, BigDecimal> findActiveTargetBands(Collection<UUID> userIds) {
+        if (userIds.isEmpty()) return Map.of();
+        // At most one active goal per learner (uq_learning_goals_one_active_per_user), so the keys cannot collide.
+        return learningGoalJpaRepository.findTargetBands(userIds, GoalStatus.ACTIVE).stream()
+                .collect(Collectors.toMap(LearningGoalJpaRepository.TargetBandRow::getUserId,
+                        LearningGoalJpaRepository.TargetBandRow::getTargetBand));
     }
 
     @Override

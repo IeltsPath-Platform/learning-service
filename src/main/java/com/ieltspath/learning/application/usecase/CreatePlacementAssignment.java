@@ -50,9 +50,11 @@ public class CreatePlacementAssignment {
     }
 
     private static LearningRequestException limitReached() {
-        return new LearningRequestException(429, "PLACEMENT_LIMIT_REACHED", "Placement limit reached");
+        return new LearningRequestException(429, "PLACEMENT_LIMIT_REACHED",
+                "Bạn đã đạt giới hạn số lần làm bài kiểm tra đầu vào.");
     }
     private static LearningRequestException noTest() {
-        return new LearningRequestException(404, "NO_PLACEMENT_TEST", "No published placement test is available");
+        return new LearningRequestException(404, "NO_PLACEMENT_TEST",
+                "Hiện chưa có bài kiểm tra đầu vào nào được xuất bản.");
     }
 }

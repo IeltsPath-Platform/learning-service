@@ -160,7 +160,7 @@ public class SubmitPracticeAttemptUseCase {
         ItemGrading.orderedItems(version).forEach(item -> itemsByQuestion.put(item.questionVersionId(), item));
         recordedByQuestion.forEach((question, answer) ->
                 essayPassed.put(question, recordedPassed(itemsByQuestion.get(question), answer)));
-        var graded = grading.grade(version, command.answers(), "Practice set", essayPassed);
+        var graded = grading.grade(version, command.answers(), "Bộ bài luyện tập", essayPassed);
         Set<UUID> revealed = attempts.revealedPackageIds(userId);
         boolean counted = !revealed.contains(attempt.packageId());
         List<KnowledgeEvidence> firstAnswers = new ArrayList<>();

@@ -50,7 +50,8 @@ public class LearnerTimezones {
 
     public void save(UUID userId, String timezone) {
         if (!isValid(timezone)) {
-            throw new LearningRequestException(400, "INVALID_TIMEZONE", "timezone must be an IANA region id");
+            throw new LearningRequestException(400, "INVALID_TIMEZONE",
+                    "Múi giờ không hợp lệ. Vui lòng chọn một múi giờ theo khu vực, ví dụ Asia/Ho_Chi_Minh.");
         }
         repository.saveTimezone(userId, timezone);
     }
