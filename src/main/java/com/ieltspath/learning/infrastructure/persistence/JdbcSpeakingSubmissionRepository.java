@@ -28,7 +28,8 @@ public class JdbcSpeakingSubmissionRepository implements SpeakingSubmissionRepos
             id, user_id, request_id, package_version_id, scope, status, point_cost, consent_at, failure_code,
             created_at, updated_at, queued_at, result::text AS result_json, overall_band, debit_ledger_entry_id,
             rubric_code, rubric_version, prompt_checksum, prompt_version, grading_attempts, grading_started_at,
-            graded_at, rubric_snapshot::text AS rubric_snapshot_json, lesson_id, practice_attempt_id""";
+            graded_at, rubric_snapshot::text AS rubric_snapshot_json, lesson_id, practice_attempt_id,
+            prompt_snapshot->>'title' AS test_title""";
     private static final String RECORDING_COLUMNS = """
             submission_id, question_version_id, section_id, part_no, question_no, attempt, object_key, content_type,
             size_bytes, duration_ms, uploaded_at, question_text""";
@@ -180,13 +181,14 @@ public class JdbcSpeakingSubmissionRepository implements SpeakingSubmissionRepos
         jdbc.update("""
                 INSERT INTO speaking_submissions (id, user_id, request_id, package_version_id, scope, status,
                     point_cost, consent_at, failure_code, created_at, updated_at, queued_at, lesson_id,
-                    practice_attempt_id)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    practice_attempt_id, prompt_snapshot)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CAST(? AS JSONB))
                 """, submission.id(), submission.userId(), submission.requestId(), submission.packageVersionId(),
                 submission.scope().name(), submission.status().name(), submission.pointCost(),
                 Timestamp.from(submission.consentAt()), submission.failureCode(),
                 Timestamp.from(submission.createdAt()), Timestamp.from(submission.updatedAt()),
-                timestamp(submission.queuedAt()), submission.lessonId(), submission.practiceAttemptId());
+                timestamp(submission.queuedAt()), submission.lessonId(), submission.practiceAttemptId(),
+                submission.testTitle() == null ? null : json(Map.of("title", submission.testTitle())));
         jdbc.batchUpdate("""
                 INSERT INTO speaking_recordings (submission_id, question_version_id, section_id, part_no, question_no,
                     attempt, object_key, content_type, size_bytes, duration_ms, uploaded_at, question_text)
@@ -271,7 +273,7 @@ public class JdbcSpeakingSubmissionRepository implements SpeakingSubmissionRepos
                 resultSet.getString("prompt_version"), resultSet.getInt("grading_attempts"),
                 instant(resultSet, "grading_started_at"), instant(resultSet, "graded_at"),
                 readJson(resultSet.getString("rubric_snapshot_json")), resultSet.getObject("lesson_id", UUID.class),
-                resultSet.getObject("practice_attempt_id", UUID.class));
+                resultSet.getObject("practice_attempt_id", UUID.class), resultSet.getString("test_title"));
     }
 
     private static SpeakingRecording recording(ResultSet resultSet) throws SQLException {
@@ -291,12 +293,14 @@ public class JdbcSpeakingSubmissionRepository implements SpeakingSubmissionRepos
                                  Map<String, Object> result, BigDecimal overallBand, UUID debitLedgerEntryId,
                                  String rubricCode, Integer rubricVersion, String promptChecksum, String promptVersion,
                                  int gradingAttempts, Instant gradingStartedAt, Instant gradedAt,
-                                 Map<String, Object> rubricSnapshot, UUID lessonId, UUID practiceAttemptId) {
+                                 Map<String, Object> rubricSnapshot, UUID lessonId, UUID practiceAttemptId,
+                                 String testTitle) {
         SpeakingSubmission toAggregate(List<SpeakingRecording> recordings) {
             return SpeakingSubmission.restore(id, userId, requestId, packageVersionId, scope, status, pointCost,
                     consentAt, failureCode, createdAt, updatedAt, queuedAt, recordings, result, overallBand,
                     debitLedgerEntryId, rubricCode, rubricVersion, promptChecksum, promptVersion, gradingAttempts,
-                    gradingStartedAt, gradedAt, rubricSnapshot).withCourseContext(lessonId, practiceAttemptId);
+                    gradingStartedAt, gradedAt, rubricSnapshot).withCourseContext(lessonId, practiceAttemptId)
+                    .withTestTitle(testTitle);
         }
     }
 }

@@ -48,6 +48,7 @@ public class SpeakingSubmission {
     private Instant queuedAt;
     private UUID lessonId;
     private UUID practiceAttemptId;
+    private String testTitle;
     private boolean isNew;
 
     private SpeakingSubmission(UUID id, UUID userId, UUID requestId, UUID packageVersionId, SpeakingScope scope,
@@ -137,6 +138,15 @@ public class SpeakingSubmission {
     public SpeakingSubmission withCourseContext(UUID lessonId, UUID practiceAttemptId) {
         this.lessonId = lessonId;
         this.practiceAttemptId = practiceAttemptId;
+        return this;
+    }
+
+    /**
+     * The title of the test (or practice set) as it was when the submission was opened, kept so the learner's history can
+     * name it after Content renames or retires the test; null when Content gave none or the submission predates it.
+     */
+    public SpeakingSubmission withTestTitle(String testTitle) {
+        this.testTitle = testTitle == null || testTitle.isBlank() ? null : testTitle.strip();
         return this;
     }
 
@@ -288,6 +298,7 @@ public class SpeakingSubmission {
     public boolean isNew() { return isNew; }
     public UUID lessonId() { return lessonId; }
     public UUID practiceAttemptId() { return practiceAttemptId; }
+    public String testTitle() { return testTitle; }
 
     private static Map<String, Object> immutableMap(Map<String, Object> value) {
         return value == null ? null : java.util.Collections.unmodifiableMap(new java.util.LinkedHashMap<>(value));

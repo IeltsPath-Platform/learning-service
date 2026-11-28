@@ -48,7 +48,7 @@ public class SubmissionHistoryController {
                 entry.skill(), entry.task(), preview(entry.stem()), entry.band(), entry.percent(), entry.correctCount(),
                 entry.totalCount(), entry.passed(), entry.status(), entry.lessonId(), entry.topicId(), entry.courseId(),
                 entry.attemptId(), entry.packageVersionId(), entry.revisionNo(), entry.knowledgePointId(),
-                entry.knowledgePointCode(), entry.knowledgePointName())).toList();
+                entry.knowledgePointCode(), entry.knowledgePointName(), entry.partNos())).toList();
         return new Response(items, result.page(), result.size(), result.hasNext());
     }
 
@@ -74,11 +74,12 @@ public class SubmissionHistoryController {
     /**
      * {@code kind}: PRACTICE, WRITING, SPEAKING, TOPIC_TEST, COURSE_TEST, PRACTICE_TEST or KP_PRACTICE; fields that do not
      * apply are null. The knowledge point fields belong to KP_PRACTICE; its code and name are null when the catalog is down.
+     * For SPEAKING, {@code promptPreview} is the test title and {@code partNos} the parts recorded (free practice only).
      */
     public record Item(String kind, UUID id, Instant submittedAt, String skill, String task, String promptPreview, BigDecimal band,
                        Double percent, Integer correctCount, Integer totalCount, Boolean passed, String status, UUID lessonId,
                        UUID topicId, UUID courseId, UUID attemptId, UUID packageVersionId, Integer revisionNo,
-                       UUID knowledgePointId, String knowledgePointCode, String knowledgePointName) {}
+                       UUID knowledgePointId, String knowledgePointCode, String knowledgePointName, List<Integer> partNos) {}
 
     public record Response(List<Item> items, int page, int size, boolean hasNext) {}
 

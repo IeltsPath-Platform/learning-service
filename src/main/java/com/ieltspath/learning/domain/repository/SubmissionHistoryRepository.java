@@ -33,23 +33,40 @@ public interface SubmissionHistoryRepository {
      * a field that does not apply to the kind is null. {@code id} is the id of the record: the attempt, the essay, the speaking
      * submission or the test assignment; {@code attemptId} is the attempt a result opens at. The knowledge point fields belong
      * to {@code KP_PRACTICE}; its code and name are filled from the catalog after reading, when the catalog answers.
+     * For {@code SPEAKING}, {@code stem} is the title of the test kept when the submission was opened, and {@code partNos}
+     * the parts of the test that were recorded (free practice only; null otherwise).
      */
     record Entry(String kind, UUID id, Instant submittedAt, String skill, String task, String stem, BigDecimal band,
                  Double percent, Integer correctCount, Integer totalCount, Boolean passed, String status, UUID lessonId,
                  UUID topicId, UUID courseId, UUID attemptId, UUID packageVersionId, Integer revisionNo,
-                 UUID knowledgePointId, String knowledgePointCode, String knowledgePointName) {
+                 UUID knowledgePointId, String knowledgePointCode, String knowledgePointName, List<Integer> partNos) {
+
+        public Entry {
+            partNos = partNos == null ? null : List.copyOf(partNos);
+        }
 
         /** A submission that is not about one knowledge point. */
         public Entry(String kind, UUID id, Instant submittedAt, String skill, String task, String stem, BigDecimal band,
                      Double percent, Integer correctCount, Integer totalCount, Boolean passed, String status, UUID lessonId,
                      UUID topicId, UUID courseId, UUID attemptId, UUID packageVersionId, Integer revisionNo) {
             this(kind, id, submittedAt, skill, task, stem, band, percent, correctCount, totalCount, passed, status, lessonId,
-                    topicId, courseId, attemptId, packageVersionId, revisionNo, null, null, null);
+                    topicId, courseId, attemptId, packageVersionId, revisionNo, null, null, null, null);
+        }
+
+        /** A submission without parts of a Speaking test. */
+        public Entry(String kind, UUID id, Instant submittedAt, String skill, String task, String stem, BigDecimal band,
+                     Double percent, Integer correctCount, Integer totalCount, Boolean passed, String status, UUID lessonId,
+                     UUID topicId, UUID courseId, UUID attemptId, UUID packageVersionId, Integer revisionNo,
+                     UUID knowledgePointId, String knowledgePointCode, String knowledgePointName) {
+            this(kind, id, submittedAt, skill, task, stem, band, percent, correctCount, totalCount, passed, status, lessonId,
+                    topicId, courseId, attemptId, packageVersionId, revisionNo, knowledgePointId, knowledgePointCode,
+                    knowledgePointName, null);
         }
 
         public Entry withKnowledgePointName(String code, String name) {
             return new Entry(kind, id, submittedAt, skill, task, stem, band, percent, correctCount, totalCount, passed, status,
-                    lessonId, topicId, courseId, attemptId, packageVersionId, revisionNo, knowledgePointId, code, name);
+                    lessonId, topicId, courseId, attemptId, packageVersionId, revisionNo, knowledgePointId, code, name,
+                    partNos);
         }
     }
 

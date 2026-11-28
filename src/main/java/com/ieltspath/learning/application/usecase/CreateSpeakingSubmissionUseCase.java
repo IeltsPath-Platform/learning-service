@@ -25,7 +25,8 @@ import java.util.UUID;
 /**
  * Opens a Speaking submission, before any file is stored: the learner must have given consent and hold enough points
  * (only read here, the charge comes after grading), and have no other submission waiting. Sending the same
- * {@code requestId} again returns the submission it created.
+ * {@code requestId} again returns the submission it created. The title of the test, read with its questions, is kept on
+ * the submission so the learner's history can name it without asking Content again.
  */
 @Service
 public class CreateSpeakingSubmissionUseCase {
@@ -119,7 +120,7 @@ public class CreateSpeakingSubmissionUseCase {
             }
         }
         SpeakingSubmission submission = SpeakingSubmission.start(UUID.randomUUID(), userId, requestId, packageVersionId,
-                resolved.scope(), pointCost, now, resolved.questions(), now);
+                resolved.scope(), pointCost, now, resolved.questions(), now).withTestTitle(resolved.title());
         if (attemptId != null) submission.forPracticeAttempt(lessonId, attemptId);
         submissions.save(submission);
         return submission;

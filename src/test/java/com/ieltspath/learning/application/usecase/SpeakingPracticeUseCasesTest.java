@@ -37,6 +37,7 @@ import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -140,6 +141,38 @@ class SpeakingPracticeUseCasesTest {
         assertEquals(List.of(Q3), result.recordings().stream().map(SpeakingSubmissionResult.Recording::questionVersionId).toList());
         // The part keeps its place in the test, so the folder says part2 even when it is the only one.
         assertEquals(2, result.recordings().get(0).partNo());
+    }
+
+    @Test
+    void keepsTheTitleOfTheTestItWasOpenedFor() {
+        UUID version = UUID.randomUUID();
+        when(content.getPackageVersion(version)).thenReturn(new PackageVersion(version, UUID.randomUUID(), "PRACTICE_TEST",
+                null, Map.of(), List.of(section(PART_1, 1, item(Q1, 1))), null, "  Speaking Test 3 "));
+
+        SpeakingSubmissionResult result = create.execute(USER, UUID.randomUUID(), version, null, true);
+
+        assertEquals("Speaking Test 3", submissions.get(result.id()).testTitle());
+    }
+
+    @Test
+    void aContentThatSendsNoTitleLeavesTheSubmissionWithoutOne() {
+        SpeakingSubmissionResult result = open(UUID.randomUUID());
+
+        assertEquals(SpeakingSubmissionStatus.UPLOADING, result.status());
+        assertNull(submissions.get(result.id()).testTitle());
+    }
+
+    @Test
+    void aLessonAnswerKeepsTheTitleOfItsPracticeSet() {
+        UUID version = UUID.randomUUID();
+        when(content.getPackageVersion(version)).thenReturn(new PackageVersion(version, UUID.randomUUID(), "PRACTICE_SET",
+                null, Map.of(), List.of(section(PART_1, 1, new Item(Q1, 1, "Describe your weekend.", List.of(),
+                Map.of("type", "SPEAKING"), null, BigDecimal.ONE, List.of()))), null, "Weekend practice set"));
+
+        SpeakingSubmissionResult result = create.executeForAttempt(USER, UUID.randomUUID(), version, UUID.randomUUID(),
+                UUID.randomUUID(), true);
+
+        assertEquals("Weekend practice set", submissions.get(result.id()).testTitle());
     }
 
     @Test

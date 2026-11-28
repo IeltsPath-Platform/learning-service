@@ -113,6 +113,25 @@ class SubmissionHistoryControllerTest {
     }
 
     @Test
+    void aSpeakingLineIsNamedByItsTestAndSaysWhichPartsWereRecorded() throws Exception {
+        UUID spoken = UUID.randomUUID();
+        when(currentUser.requireUserId()).thenReturn(learner);
+        when(history.execute(learner, Scope.FREE, "SPEAKING", 0, 20)).thenReturn(new ListSubmissionHistoryUseCase.Page(List.of(
+                new Entry("SPEAKING", spoken, Instant.parse("2026-11-14T10:00:00Z"), "SPEAKING", "PART", "Speaking Test 3",
+                        new BigDecimal("6.0"), null, null, null, null, "GRADED", null, null, null, null, UUID.randomUUID(),
+                        null, null, null, null, List.of(2))), 0, 20, false));
+
+        mvc.perform(get("/api/learning/submission-history").param("scope", "FREE").param("skill", "SPEAKING")
+                        .with(user("learner").roles("CUSTOMER")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].promptPreview").value("Speaking Test 3"))
+                .andExpect(jsonPath("$.items[0].task").value("PART"))
+                .andExpect(jsonPath("$.items[0].band").value(6.0))
+                .andExpect(jsonPath("$.items[0].partNos[0]").value(2))
+                .andExpect(jsonPath("$.items[0].partNos.length()").value(1));
+    }
+
+    @Test
     void freePracticePassesTheSkillAndPage() throws Exception {
         when(currentUser.requireUserId()).thenReturn(learner);
         when(history.execute(learner, Scope.FREE, "SPEAKING", 2, 5))

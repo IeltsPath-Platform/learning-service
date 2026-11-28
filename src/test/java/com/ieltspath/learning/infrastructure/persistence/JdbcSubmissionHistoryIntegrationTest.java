@@ -1,6 +1,9 @@
 package com.ieltspath.learning.infrastructure.persistence;
 
+import com.ieltspath.learning.domain.aggregate.SpeakingSubmission;
 import com.ieltspath.learning.domain.repository.SubmissionHistoryRepository.Entry;
+import com.ieltspath.learning.domain.vo.SpeakingRecording;
+import com.ieltspath.learning.domain.vo.SpeakingScope;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -132,6 +135,69 @@ class JdbcSubmissionHistoryIntegrationTest {
     }
 
     @Test
+    void aFreeSpeakingLineIsNamedByTheTitleKeptWhenItWasOpenedAndListsItsParts() {
+        UUID learner = UUID.randomUUID();
+        SpeakingSubmission opened = SpeakingSubmission.start(UUID.randomUUID(), learner, UUID.randomUUID(), UUID.randomUUID(),
+                SpeakingScope.PART, 5, java.time.Instant.now(), List.of(
+                        SpeakingRecording.expected(UUID.randomUUID(), UUID.randomUUID(), 2, 1, "Describe a place."),
+                        SpeakingRecording.expected(UUID.randomUUID(), UUID.randomUUID(), 3, 1, "Why do people travel?")),
+                java.time.Instant.now().minusSeconds(60)).withTestTitle("Speaking Test 3");
+        new JdbcSpeakingSubmissionRepository(jdbc).save(opened);
+        jdbc.update("UPDATE speaking_submissions SET status = 'NEEDS_EXAMINER' WHERE id = ?", opened.id());
+        // Old submission: opened before titles were kept, so it has no snapshot but still has its recordings.
+        UUID old = insertSpeaking(learner, 3, false, "QUEUED");
+        insertRecording(old, 1);
+
+        List<Entry> speaking = repository.findFree(learner, "SPEAKING", 20, 0);
+
+        assertEquals(List.of(opened.id(), old), speaking.stream().map(Entry::id).toList());
+        Entry kept = speaking.getFirst();
+        assertEquals("Speaking Test 3", kept.stem());
+        assertEquals("PART", kept.task());
+        assertEquals(List.of(2, 3), kept.partNos());
+        Entry before = speaking.getLast();
+        assertNull(before.stem());
+        assertEquals("FULL", before.task());
+        assertEquals(List.of(1), before.partNos());
+        assertNull(before.band(), "a submission still waiting for its grade has no band");
+        assertEquals("Speaking Test 3",
+                new JdbcSpeakingSubmissionRepository(jdbc).findById(opened.id()).orElseThrow().testTitle());
+    }
+
+    @Test
+    void aSpeakingBandIsShownOnlyOnceGradedAndAPartIsGivenTheMeanOfItsCriteria() {
+        UUID learner = UUID.randomUUID();
+        UUID fullTest = insertSpeaking(learner, 4, false, "GRADED");
+        // One part: no overall band, so the mean of 6.0, 6.5, 6.5 and 6.0 (6.25) rounds up to 6.5, as the result page shows.
+        UUID onePart = insertSpeaking(learner, 3, false, "GRADED");
+        jdbc.update("""
+                UPDATE speaking_submissions SET overall_band = NULL, result = CAST(? AS jsonb) WHERE id = ?
+                """, """
+                {"display": {"criteria": [{"code": "FC", "band": 6.0}, {"code": "LR", "band": 6.5},
+                                          {"code": "GRA", "band": 6.5}, {"code": "PR", "band": 6.0}]}}
+                """, onePart);
+        UUID unpaid = insertSpeaking(learner, 2, false, "PAYMENT_PENDING");
+        UUID examiner = insertSpeaking(learner, 1, false, "NEEDS_EXAMINER");
+        UUID lesson = insertSpeaking(learner, 0, true, "GRADED");
+        jdbc.update("UPDATE speaking_submissions SET prompt_snapshot = CAST(? AS jsonb) WHERE id = ?",
+                "{\"title\": \"Weekend practice set\"}", lesson);
+
+        var bands = new java.util.HashMap<UUID, BigDecimal>();
+        repository.findFree(learner, "SPEAKING", 20, 0).forEach(entry -> bands.put(entry.id(), entry.band()));
+
+        assertEquals(new BigDecimal("6.0"), bands.get(fullTest));
+        assertEquals(new BigDecimal("6.5"), bands.get(onePart));
+        assertTrue(bands.containsKey(unpaid) && bands.get(unpaid) == null, "the grade is not shown before it is paid for");
+        assertTrue(bands.containsKey(examiner) && bands.get(examiner) == null);
+        Entry inLesson = repository.findCourse(learner, 20, 0).getFirst();
+        assertEquals(lesson, inLesson.id());
+        assertEquals("Weekend practice set", inLesson.stem());
+        assertEquals(new BigDecimal("6.0"), inLesson.band());
+        assertNull(inLesson.partNos(), "a lesson's practice set is not a part of a test");
+        assertNull(inLesson.task());
+    }
+
+    @Test
     void knowledgePracticeHoldsTheLearnersSubmittedFreeSetsNewestFirst() {
         UUID learner = UUID.randomUUID();
         UUID point = UUID.randomUUID();
@@ -237,7 +303,10 @@ class JdbcSubmissionHistoryIntegrationTest {
         return id;
     }
 
-    /** A speaking submission; a lesson one names a lesson and a Practice attempt together. */
+    /**
+     * A speaking submission of a full test with an overall band of 6.0 and no title kept; a lesson one names a lesson and a
+     * Practice attempt together. A graded or unpaid submission holds a result.
+     */
     private static UUID insertSpeaking(UUID learner, int daysAgo, boolean inLesson, String status) {
         UUID id = UUID.randomUUID();
         jdbc.update("""
@@ -245,10 +314,18 @@ class JdbcSubmissionHistoryIntegrationTest {
                     consent_at, created_at, updated_at, lesson_id, practice_attempt_id, overall_band, result,
                     debit_ledger_entry_id)
                 VALUES (?, ?, ?, ?, 'FULL', ?, 5, now(), now() - make_interval(days => ?), now(), ?, ?, 6.0,
-                    CASE WHEN ? = 'GRADED' THEN CAST('{}' AS jsonb) END, CASE WHEN ? = 'GRADED' THEN ? END)
+                    CASE WHEN ? IN ('GRADED', 'PAYMENT_PENDING') THEN CAST('{}' AS jsonb) END,
+                    CASE WHEN ? = 'GRADED' THEN ? END)
                 """, id, learner, UUID.randomUUID(), UUID.randomUUID(), status, daysAgo,
                 inLesson ? UUID.randomUUID() : null, inLesson ? UUID.randomUUID() : null, status, status, UUID.randomUUID());
         return id;
+    }
+
+    private static void insertRecording(UUID submission, int partNo) {
+        jdbc.update("""
+                INSERT INTO speaking_recordings (submission_id, question_version_id, section_id, part_no, question_no)
+                VALUES (?, ?, ?, ?, 1)
+                """, submission, UUID.randomUUID(), UUID.randomUUID(), partNo);
     }
 
     private static UUID insertTopicTest(UUID learner, int daysAgo) {

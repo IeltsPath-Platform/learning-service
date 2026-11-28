@@ -489,11 +489,17 @@ public interface LearningContentClient {
         public record LessonSets(UUID lessonId, List<LessonPracticeSet> practiceSets) {}
     }
 
+    /** {@code title} is the package's title; null from a Content that does not send it. */
     record PackageVersion(UUID packageVersionId, UUID packageId, String packageType, UUID topicId,
-                          Map<String, Object> rules, List<Section> sections, String requiredFeatureKey) {
+                          Map<String, Object> rules, List<Section> sections, String requiredFeatureKey, String title) {
+        public PackageVersion(UUID packageVersionId, UUID packageId, String packageType, UUID topicId,
+                              Map<String, Object> rules, List<Section> sections, String requiredFeatureKey) {
+            this(packageVersionId, packageId, packageType, topicId, rules, sections, requiredFeatureKey, null);
+        }
+
         public PackageVersion(UUID packageVersionId, UUID packageId, String packageType, UUID topicId,
                               Map<String, Object> rules, List<Section> sections) {
-            this(packageVersionId, packageId, packageType, topicId, rules, sections, null);
+            this(packageVersionId, packageId, packageType, topicId, rules, sections, null, null);
         }
     }
 
