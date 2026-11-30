@@ -14,7 +14,12 @@
 
 CREATE TEMP TABLE IF NOT EXISTS demo_user (id uuid);
 TRUNCATE demo_user;
-INSERT INTO demo_user SELECT '${demoUserId}'::uuid WHERE '${demoData}' = 'true';
+-- A learner who has other study history but none of this story was reset and filled again on purpose (see
+-- scripts/demo-learner-state): the story is not mixed into it. The marker is the story's first IELTS 5.0 lesson.
+INSERT INTO demo_user SELECT '${demoUserId}'::uuid WHERE '${demoData}' = 'true'
+    AND (NOT EXISTS (SELECT 1 FROM kp_evidence e WHERE e.user_id = '${demoUserId}'::uuid)
+         OR EXISTS (SELECT 1 FROM lesson_progress p WHERE p.user_id = '${demoUserId}'::uuid
+                    AND p.lesson_id = 'c5030000-0000-4000-8000-000000000001'::uuid));
 
 CREATE TEMP TABLE IF NOT EXISTS demo_lessons (n int, lesson_id uuid, topic_id uuid, so int, skill text, kps uuid[],
     ex_block uuid, qvs uuid[], pkg uuid, pkg_ver uuid);

@@ -16,8 +16,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Runs Flyway with the demo callback the way the service does at startup. With demo data on, the demo learner gets the
- * IELTS 5.0 story (progress, every review case, mastery in all tiers, gamification); a second run changes nothing; with
- * demo data off nothing is written.
+ * IELTS 5.0 story (progress, every review case, mastery in all tiers, gamification); a second run changes nothing; a
+ * learner with another study history is left alone; with demo data off nothing is written.
  */
 @Testcontainers(disabledWithoutDocker = true)
 class DemoDataCallbackIntegrationTest {
@@ -29,6 +29,14 @@ class DemoDataCallbackIntegrationTest {
     private static void migrate(String database, boolean demoData, String learner) {
         new JdbcTemplate(new DriverManagerDataSource(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword()))
                 .execute("CREATE DATABASE " + database);
+        runFlyway(database, demoData, learner);
+    }
+
+    private static void runCallbackWithDemoData(String database) {
+        runFlyway(database, true, LEARNER);
+    }
+
+    private static void runFlyway(String database, boolean demoData, String learner) {
         String url = POSTGRES.getJdbcUrl().replaceFirst("/[^/?]+(\\?|$)", "/" + database + "$1");
         Flyway.configure().dataSource(url, POSTGRES.getUsername(), POSTGRES.getPassword())
                 .locations("classpath:db/migration", "classpath:db/callback")
@@ -101,12 +109,33 @@ class DemoDataCallbackIntegrationTest {
         JdbcTemplate db = jdbc("demo_on");
         int evidence = count(db, "SELECT count(*) FROM kp_evidence");
         int xp = count(db, "SELECT total_xp FROM learner_xp");
-        Flyway.configure().dataSource(POSTGRES.getJdbcUrl().replaceFirst("/[^/?]+(\\?|$)", "/demo_on$1"),
-                        POSTGRES.getUsername(), POSTGRES.getPassword())
-                .locations("classpath:db/migration", "classpath:db/callback")
-                .placeholders(Map.of("demoData", "true", "demoUserId", LEARNER)).load().migrate();
+        runCallbackWithDemoData("demo_on");
         assertEquals(evidence, count(db, "SELECT count(*) FROM kp_evidence"));
         assertEquals(xp, count(db, "SELECT total_xp FROM learner_xp"));
+    }
+
+    @Test
+    void aLearnerFilledAgainOnPurposeDoesNotGetTheStoryMixedIn() {
+        // With demo data off only the schema is built, which leaves room to give the learner another history first.
+        migrate("demo_refilled", false, LEARNER);
+        JdbcTemplate db = jdbc("demo_refilled");
+        db.update("INSERT INTO kp_evidence (id, user_id, kp_id, correct, source, source_reference_id) "
+                + "VALUES (gen_random_uuid(), ?::uuid, gen_random_uuid(), true, 'lesson_exercise', gen_random_uuid())", LEARNER);
+
+        runCallbackWithDemoData("demo_refilled");
+
+        assertEquals(1, count(db, "SELECT count(*) FROM kp_evidence"));
+        assertEquals(0, count(db, "SELECT count(*) FROM lesson_progress"));
+        assertEquals(0, count(db, "SELECT count(*) FROM review_items"));
+        assertEquals(0, count(db, "SELECT count(*) FROM learner_xp"));
+        assertEquals(0, count(db, "SELECT count(*) FROM league_members"));
+
+        // Without that history the same run writes the story, so it was the history that held it back.
+        db.update("DELETE FROM kp_evidence WHERE user_id = ?::uuid", LEARNER);
+        runCallbackWithDemoData("demo_refilled");
+
+        assertEquals(12, count(db, "SELECT count(*) FROM lesson_progress"));
+        assertEquals(9, count(db, "SELECT count(*) FROM review_items"));
     }
 
     @Test
