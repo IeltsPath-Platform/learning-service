@@ -320,7 +320,7 @@ class AiResultReportFlowIntegrationTest {
     }
 
     private ResolveAiResultReportUseCase resolver() {
-        var subjects = new AiResultSubjects(writing, speaking, essays, JSON);
+        var subjects = new AiResultSubjects(writing, speaking, essays, new JdbcPlacementSpeakingJobStore(jdbc), JSON);
         return new ResolveAiResultReportUseCase(userId -> { }, reports, subjects,
                 new AiResultEvidenceDrop(evidence, attempts, speaking, essays),
                 new AiResultReviewEffects(reviews, attempts, events, mock(com.ieltspath.learning.application.service.ErrorTrapCatalog.class)), profiles, grants, staff, outbox, JSON);

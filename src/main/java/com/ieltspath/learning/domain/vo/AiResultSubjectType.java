@@ -7,5 +7,7 @@ public enum AiResultSubjectType {
     /** A free or Practice Speaking submission: {@code speaking_submissions.id}. */
     SPEAKING_SUBMISSION,
     /** An essay Learning graded for an Assessment test: the attempt item id. */
-    ASSESSMENT_ESSAY
+    ASSESSMENT_ESSAY,
+    /** The Speaking part of a placement test Learning graded for Assessment: the placement attempt id. */
+    PLACEMENT_SPEAKING
 }

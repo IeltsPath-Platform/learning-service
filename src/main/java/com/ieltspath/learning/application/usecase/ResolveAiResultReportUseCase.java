@@ -106,7 +106,9 @@ public class ResolveAiResultReportUseCase {
         // The graded submission may be gone (retention); the refund and the event need only what the report kept, and the
         // Assessment attempt of an essay is read from where Learning stored it.
         boolean takesBackScore = report.fault() == AiResultReportFault.SCORE;
-        Optional<ReportedResult> reported = takesBackScore || report.subjectType() == AiResultSubjectType.ASSESSMENT_ESSAY
+        boolean namesAttempt = report.subjectType() == AiResultSubjectType.ASSESSMENT_ESSAY
+                || report.subjectType() == AiResultSubjectType.PLACEMENT_SPEAKING;
+        Optional<ReportedResult> reported = takesBackScore || namesAttempt
                 ? subjects.find(learnerId, report.subjectType(), report.subjectId()) : Optional.empty();
         if (takesBackScore) reported.ifPresent(result -> takeBackScore(learnerId, result));
         if (report.refundedPoints() > 0) {

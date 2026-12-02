@@ -95,11 +95,14 @@ public class JdbcAiResultReportRepository implements AiResultReportRepository {
                         FROM essay_grading_jobs j
                         CROSS JOIN LATERAL jsonb_array_elements(j.payload -> 'data' -> 'items') AS i(item)
                         WHERE j.user_id = r.user_id AND i.item ->> 'attempt_item_id' = r.subject_id::text LIMIT 1)
+                    WHEN 'PLACEMENT_SPEAKING' THEN (SELECT left(j.payload -> 'data' -> 'items' -> 0 ->> 'question', 200)
+                        FROM placement_speaking_jobs j WHERE j.attempt_id = r.subject_id AND j.user_id = r.user_id)
                 END AS prompt_preview,
                 CASE subject_type WHEN 'ASSESSMENT_ESSAY' THEN (SELECT j.attempt_id
                         FROM essay_grading_jobs j
                         CROSS JOIN LATERAL jsonb_array_elements(j.payload -> 'data' -> 'items') AS i(item)
                         WHERE j.user_id = r.user_id AND i.item ->> 'attempt_item_id' = r.subject_id::text LIMIT 1)
+                    WHEN 'PLACEMENT_SPEAKING' THEN r.subject_id
                 END AS attempt_id
                 FROM ai_result_reports r WHERE user_id = :userId
                 ORDER BY created_at DESC, id LIMIT :limit OFFSET :offset
