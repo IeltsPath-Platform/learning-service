@@ -56,6 +56,8 @@ public class AiResultEvidenceDrop {
             case ReportedResult.Writing writing -> ofEssay(userId, writing.submission());
             case ReportedResult.Speaking spoken -> ofSpeaking(userId, spoken.submission());
             case ReportedResult.AssessmentEssay essay -> ofAssessmentEssay(userId, essay.record());
+            // The placement test writes no learning evidence.
+            case ReportedResult.PlacementSpeaking ignored -> Set.of();
         };
     }
 

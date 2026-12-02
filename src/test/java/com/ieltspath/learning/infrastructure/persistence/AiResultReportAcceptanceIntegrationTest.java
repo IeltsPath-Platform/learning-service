@@ -131,7 +131,7 @@ class AiResultReportAcceptanceIntegrationTest {
     }
 
     private ResolveAiResultReportUseCase resolver(boolean realLock) {
-        var subjects = new AiResultSubjects(writing, speaking, essays, JSON);
+        var subjects = new AiResultSubjects(writing, speaking, essays, new JdbcPlacementSpeakingJobStore(jdbc), JSON);
         return new ResolveAiResultReportUseCase(realLock ? new JdbcLearnerLock(jdbc) : userId -> { }, reports, subjects,
                 new AiResultEvidenceDrop(evidence, attempts, speaking, essays),
                 new AiResultReviewEffects(reviews, attempts, events, traps), profiles, grants, staff, outbox, JSON);
@@ -480,7 +480,7 @@ class AiResultReportAcceptanceIntegrationTest {
     @Test
     void anAssessmentEssayGradedByLearningCanBeReportedByItsOwnerOnly() throws Exception {
         AssessmentSeed seed = seedAssessment();
-        var create = new CreateAiResultReportUseCase(userId -> { }, new AiResultSubjects(writing, speaking, essays, JSON),
+        var create = new CreateAiResultReportUseCase(userId -> { }, new AiResultSubjects(writing, speaking, essays, new JdbcPlacementSpeakingJobStore(jdbc), JSON),
                 reports, staff, outbox, JSON, AiResultReportSettings.defaults());
 
         var view = create.execute(seed.user(), AiResultSubjectType.ASSESSMENT_ESSAY, seed.attemptItemId(),

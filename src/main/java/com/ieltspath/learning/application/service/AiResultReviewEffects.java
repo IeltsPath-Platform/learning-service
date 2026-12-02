@@ -55,6 +55,7 @@ public class AiResultReviewEffects {
                 cancelErrorPatternReviews(userId, spoken.submission().practiceAttemptId(), lostPoints);
             }
             case ReportedResult.AssessmentEssay ignored -> { }
+            case ReportedResult.PlacementSpeaking ignored -> { }
         }
     }
 

@@ -451,7 +451,7 @@ class AiResultReportIntegrationTest {
     }
 
     private AiResultSubjects subjects() {
-        return new AiResultSubjects(writing, speaking, essays, JSON);
+        return new AiResultSubjects(writing, speaking, essays, new JdbcPlacementSpeakingJobStore(jdbc), JSON);
     }
 
     @Test
@@ -512,6 +512,73 @@ class AiResultReportIntegrationTest {
                 .orElseThrow();
 
         assertThat(waiting.reportable()).isFalse();
+    }
+
+    // ---- placement Speaking ----------------------------------------------------------------------------------------
+
+    private UUID placementSpeakingJob(UUID user, String status, String resultJson) throws Exception {
+        UUID attemptId = UUID.randomUUID();
+        String payload = JSON.writeValueAsString(java.util.Map.of("data", java.util.Map.of("items", List.of(
+                java.util.Map.of("part_no", 1, "question_no", 1, "question", "Describe your hometown.")))));
+        jdbc.update("INSERT INTO placement_speaking_jobs (event_id, attempt_id, user_id, payload, status, result, completed_at) "
+                        + "VALUES (?, ?, ?, CAST(? AS jsonb), ?, CAST(? AS jsonb), ?)",
+                UUID.randomUUID(), attemptId, user, payload, status, resultJson,
+                resultJson == null ? null : java.sql.Timestamp.from(java.time.Instant.now()));
+        return attemptId;
+    }
+
+    @Test
+    void thePlacementSpeakingOfALearnerIsReportableOnceGraded() throws Exception {
+        UUID user = UUID.randomUUID();
+        UUID attempt = placementSpeakingJob(user, "GRADED",
+                "{\"overallBand\":6.0,\"criteria\":[],\"transcripts\":[{\"partNo\":1,\"questionNo\":1,"
+                        + "\"question\":\"Describe your hometown.\",\"transcript\":\"I live in a small town.\"}]}");
+
+        ReportedResult found = subjects().find(user, AiResultSubjectType.PLACEMENT_SPEAKING, attempt).orElseThrow();
+
+        assertThat(found.reportable()).isTrue();
+        assertThat(found.pointCost()).isZero();
+        assertThat(found.debitLedgerEntryId()).isNull();
+        assertThat(found.attemptId()).isEqualTo(attempt);
+        assertThat(found.gradedAt()).isNotNull();
+        assertThat(found.display().overallBand()).isEqualByComparingTo("6.0");
+        assertThat(found.display().text()).contains("Describe your hometown.").contains("I live in a small town.");
+    }
+
+    @Test
+    void thePlacementSpeakingIsFoundOnlyForItsLearnerAndNotReportableUntilGraded() throws Exception {
+        UUID user = UUID.randomUUID();
+        UUID graded = placementSpeakingJob(user, "GRADED", "{\"overallBand\":5.5}");
+        UUID failed = placementSpeakingJob(user, "FAILED", null);
+        UUID waiting = placementSpeakingJob(user, "PENDING", null);
+
+        assertThat(subjects().find(UUID.randomUUID(), AiResultSubjectType.PLACEMENT_SPEAKING, graded)).isEmpty();
+        assertThat(subjects().find(user, AiResultSubjectType.PLACEMENT_SPEAKING, UUID.randomUUID())).isEmpty();
+        assertThat(subjects().find(user, AiResultSubjectType.PLACEMENT_SPEAKING, failed).orElseThrow().reportable())
+                .isFalse();
+        assertThat(subjects().find(user, AiResultSubjectType.PLACEMENT_SPEAKING, waiting).orElseThrow().reportable())
+                .isFalse();
+    }
+
+    @Test
+    void thePlacementSpeakingWritesNoEvidenceSoNothingIsDropped() throws Exception {
+        UUID user = UUID.randomUUID();
+        UUID attempt = placementSpeakingJob(user, "GRADED", "{\"overallBand\":5.0}");
+        ReportedResult found = subjects().find(user, AiResultSubjectType.PLACEMENT_SPEAKING, attempt).orElseThrow();
+
+        assertThat(drop.drop(user, found)).isEmpty();
+    }
+
+    @Test
+    void aReportOfThePlacementSpeakingIsStoredOncePerAttempt() {
+        UUID user = UUID.randomUUID();
+        UUID attempt = UUID.randomUUID();
+        String insert = "INSERT INTO ai_result_reports (id, user_id, subject_type, subject_id, reason, point_cost, due_at) "
+                + "VALUES (?, ?, 'PLACEMENT_SPEAKING', ?, 'WRONG_SCORE', 0, CURRENT_TIMESTAMP + INTERVAL '72 hours')";
+        jdbc.update(insert, UUID.randomUUID(), user, attempt);
+
+        org.junit.jupiter.api.Assertions.assertThrows(DataIntegrityViolationException.class,
+                () -> jdbc.update(insert, UUID.randomUUID(), user, attempt));
     }
 
     // ---- reviews ---------------------------------------------------------------------------------------------------

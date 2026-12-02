@@ -16,7 +16,8 @@ import java.util.UUID;
 /**
  * The AI grading result a report is about, read from where Learning keeps it. A result is reportable only when it is
  * graded and visible to the learner: a Writing or Speaking submission in status GRADED (a submission sent to an
- * examiner never is), or an Assessment essay whose grading job finished with a grade for it.
+ * examiner never is), an Assessment essay whose grading job finished with a grade for it, or the Speaking part of a
+ * placement test whose grading job finished with a result.
  */
 public sealed interface ReportedResult {
     boolean reportable();
@@ -69,7 +70,7 @@ public sealed interface ReportedResult {
             return stored != null && stored.get("display") instanceof Map<?, ?> map ? (Map<String, Object>) map : null;
         }
 
-        private static String transcripts(Map<String, Object> shown) {
+        static String transcripts(Map<String, Object> shown) {
             if (!(shown.get("transcripts") instanceof List<?> parts)) return null;
             StringBuilder text = new StringBuilder();
             for (Object part : parts) {
@@ -79,6 +80,26 @@ public sealed interface ReportedResult {
                         .append("] ").append(answer.get("question")).append('\n').append(answer.get("transcript"));
             }
             return text.toString();
+        }
+    }
+
+    /**
+     * The Speaking part of a placement test; {@code shown} is what the learner reads (the same display as Speaking
+     * practice), null while the job has not graded it. Free, and it writes no learning evidence.
+     */
+    record PlacementSpeaking(UUID placementAttemptId, String status, Map<String, Object> shown, Instant completedAt)
+            implements ReportedResult {
+        @Override public boolean reportable() { return "GRADED".equals(status) && shown != null; }
+        @Override public int pointCost() { return 0; }
+        @Override public UUID debitLedgerEntryId() { return null; }
+        @Override public Instant gradedAt() { return completedAt; }
+        @Override public UUID attemptId() { return placementAttemptId; }
+
+        @Override
+        public Display display() {
+            BigDecimal band = shown != null && shown.get("overallBand") instanceof Number number
+                    ? new BigDecimal(number.toString()) : null;
+            return new Display(null, shown == null ? null : Speaking.transcripts(shown), band, shown);
         }
     }
 
