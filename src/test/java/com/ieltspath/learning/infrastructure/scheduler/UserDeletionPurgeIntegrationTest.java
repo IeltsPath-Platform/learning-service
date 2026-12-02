@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ieltspath.commonstorage.ObjectStorage;
 import com.ieltspath.events.assessment.SpeakingGradingCompletedV1;
+import com.ieltspath.events.learning.AiResultReportResolvedV1;
 import com.ieltspath.learning.application.service.SpeakingPracticeSettings;
 import com.ieltspath.learning.infrastructure.persistence.JdbcDeletedUserRepository;
 import org.flywaydb.core.Flyway;
@@ -113,9 +114,9 @@ class UserDeletionPurgeIntegrationTest {
         // Matches the ID anywhere in the payload, so the check does not share the purge's field path.
         String placementResults = "SELECT count(*) FROM placement_speaking_outbox WHERE payload::text LIKE '%' || ? || '%'";
         assertThat(jdbc.queryForObject(placementResults, Integer.class, learner.toString()))
-                .as("placement Speaking results of the deleted learner").isZero();
+                .as("placement Speaking results and report decisions of the deleted learner").isZero();
         assertThat(jdbc.queryForObject(placementResults, Integer.class, other.toString()))
-                .as("another learner's placement Speaking result").isEqualTo(1);
+                .as("another learner's placement Speaking result and report decision").isEqualTo(2);
         verify(storage).delete("speaking-recordings", "practice/" + learner + "/answer.wav");
         assertThat(jdbc.queryForObject("SELECT count(*) FROM speaking_recordings r JOIN speaking_submissions s ON s.id = r.submission_id",
                 Integer.class)).isEqualTo(1);
@@ -155,6 +156,19 @@ class UserDeletionPurgeIntegrationTest {
         seeder.insert("work_items", Map.of("subject_user_id", learner));
         seeder.insert("placement_speaking_outbox", Map.of("event_type", SpeakingGradingCompletedV1.EVENT_TYPE,
                 "payload", placementResultPayload(learner)));
+        // The decision on a report of an AI result names the learner at the top and carries the examiner's note to them.
+        seeder.insert("placement_speaking_outbox", Map.of("event_type", AiResultReportResolvedV1.EVENT_TYPE,
+                "payload", reportDecisionPayload(learner)));
+    }
+
+    private static String reportDecisionPayload(UUID learner) {
+        var event = new AiResultReportResolvedV1(UUID.randomUUID(), UUID.randomUUID(), learner, "WRITING_SUBMISSION",
+                UUID.randomUUID(), null, "ACCEPTED", "SCORE", 3, "Đã xem lại", Instant.now());
+        try {
+            return new ObjectMapper().findAndRegisterModules().writeValueAsString(event);
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     /** Serialised from the event record, so the stored field names are the ones the real publisher writes. */

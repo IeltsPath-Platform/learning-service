@@ -14,7 +14,7 @@ class LearnerOnlyControllerCoverageTest {
                 HeartsController.class, LearnerTreeController.class, LearningActivityController.class,
                 LearningGoalController.class, LessonLearningController.class, LessonResourceController.class,
                 PracticeController.class, ReviewController.class, StreakController.class, StudySessionController.class,
-                WritingController.class))
+                WritingController.class, AiResultReportController.class))
                 .allSatisfy(controller -> assertThat(controller.isAnnotationPresent(LearnerOnly.class))
                         .as("%s should require CUSTOMER", controller.getSimpleName()).isTrue());
     }

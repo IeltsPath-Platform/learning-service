@@ -18,7 +18,8 @@ import java.util.UUID;
  * makes it DONE. A failed set keeps it PENDING and the learner gets a new set until one is passed; the first and third
  * failed sets send the learner back to THEORY. After the configured failure limit, a blocking review becomes optional.
  * The review is SKIPPED only when no
- * unrevealed package is left, so the learner is never stuck. DONE and SKIPPED are final.
+ * unrevealed package is left, so the learner is never stuck. It is CANCELLED, outside this aggregate, when the grading
+ * that raised it is withdrawn. DONE, SKIPPED and CANCELLED are final.
  *
  * <p>An optional review ({@code blocking = false}, picked from the review basket or created from a free practice test)
  * never blocks anything and has no theory step: it is one set, DONE when passed and SKIPPED when failed. A suggestion
@@ -173,15 +174,24 @@ public final class ReviewItem {
                             : (double) correct / total < ReviewRule.LOW_SCORE ? TheoryReason.LOW_SCORE
                             : TheoryReason.SECOND_FAIL;
                 } else if (failedSets >= unblockAfterFailedSets) {
-                    blocking = false;
-                    unblocked = true;
-                    justUnblocked = true;
-                    stage = ReviewStage.PRACTICE;
-                    theoryReason = null;
+                    release();
                 }
             }
         }
         return status;
+    }
+
+    /**
+     * A blocking review stops blocking and stays PENDING as an unblocked optional review, back at the practice stage.
+     * This is what the failed-set limit does to a review, and what a withdrawn cause does to the blocking review it raised.
+     */
+    public void release() {
+        requirePending();
+        blocking = false;
+        unblocked = true;
+        justUnblocked = true;
+        stage = ReviewStage.PRACTICE;
+        theoryReason = null;
     }
 
     /** The learner read the theory and answered the quick check (right or wrong): back to practice. */

@@ -52,6 +52,13 @@ public interface ReviewItemRepository {
     void insertPending(UUID userId, List<ReviewCandidate> candidates, boolean blocking, String triggerKind);
 
     /**
+     * As {@link #insertPending(UUID, List, boolean, String)}, remembering the Practice attempt whose answers raised the
+     * reviews, so a report of one of those answers can find them again.
+     */
+    void insertPending(UUID userId, List<ReviewCandidate> candidates, boolean blocking, String triggerKind,
+                       UUID sourceAttemptId);
+
+    /**
      * Makes the learner's optional PENDING reviews of these knowledge points blocking, with the new trigger. A
      * knowledge point can hold only one PENDING review, so a wrong answer in the main flow upgrades the optional one.
      */
@@ -77,6 +84,33 @@ public interface ReviewItemRepository {
      * the criterion at or above the pass band, so the review is no longer needed. Blocking reviews are not closed.
      */
     void closeOptionalCriterionReviews(UUID userId, Collection<UUID> knowledgePointIds);
+
+    /**
+     * Cancels the learner's optional PENDING criterion reviews ({@code WRITING_CRITERION} or {@code SPEAKING_CRITERION})
+     * that the grade of this submission raised: the grade was reported and accepted as wrong. A blocking review, a
+     * review another submission raised, and one finished already stay as they are.
+     *
+     * @return how many reviews were cancelled
+     */
+    int cancelOptionalCriterionReviewsFrom(UUID userId, UUID submissionId);
+
+    /**
+     * Cancels the learner's optional PENDING {@code ERROR_PATTERN} reviews that the Practice attempt raised for these
+     * parent knowledge points, because the trap evidence that raised them was taken back. Reviews of other attempts, and
+     * reviews raised before attempts were remembered, stay.
+     *
+     * @return how many reviews were cancelled
+     */
+    int cancelOptionalErrorPatternReviewsFrom(UUID userId, UUID practiceAttemptId, Collection<UUID> parentKnowledgePointIds);
+
+    /**
+     * Releases the learner's blocking PENDING Practice reviews that the practice attempt raised for these knowledge
+     * points, the way the failed-set limit releases a review ({@link ReviewItem#release()}): each stays PENDING as an
+     * unblocked optional review.
+     *
+     * @return the ids of the reviews released
+     */
+    List<UUID> releaseBlockingPracticeReviews(UUID userId, UUID practiceAttemptId, Collection<UUID> knowledgePointIds);
 
     /**
      * Starts optional PENDING criterion reviews (trigger {@code WRITING_CRITERION} or {@code SPEAKING_CRITERION}), each

@@ -25,6 +25,12 @@ public interface RewardGrantRepository {
     void enqueue(UUID userId, String reason, String referenceId, int amount);
 
     /**
+     * Queues a grant under a grant id the caller chose, so a repeat of the same decision names the same grant. A grant
+     * already queued under that id, or for the same reason and reference, is not added again.
+     */
+    void enqueue(UUID grantId, UUID userId, String reason, String referenceId, int amount);
+
+    /**
      * Locks up to {@code limit} pending grants that are due: never sent, or last sent before {@code resendBefore}.
      * Rows another instance has locked are skipped.
      */

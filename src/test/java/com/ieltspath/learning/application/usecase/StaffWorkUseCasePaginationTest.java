@@ -9,11 +9,13 @@ import com.ieltspath.learning.domain.vo.StaffRecords.WorkKind;
 import org.junit.jupiter.api.Test;
 
 import java.util.EnumSet;
+import java.util.UUID;
 import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -40,6 +42,42 @@ class StaffWorkUseCasePaginationTest {
         assertEquals(51, result.totalElements());
         assertEquals(3, result.totalPages());
         verify(sync).sync();
+    }
+
+    @Test
+    void anAiResultReportCannotBeMarkedDoneWithoutDecidingIt() {
+        UUID id = UUID.randomUUID();
+        var item = new com.ieltspath.learning.domain.vo.StaffRecords.WorkItem(id, Queue.EXAMINER,
+                WorkKind.AI_RESULT_REPORT, UUID.randomUUID(), UUID.randomUUID(), "{}",
+                com.ieltspath.learning.domain.vo.StaffRecords.WorkStatus.OPEN, null, null, null, null, false,
+                java.time.Instant.now(), java.time.Instant.now());
+        when(repository.findWorkItem(id)).thenReturn(java.util.Optional.of(item));
+
+        LearningRequestException error = assertThrows(LearningRequestException.class, () -> useCase.update(
+                EnumSet.of(Queue.EXAMINER), UUID.randomUUID(), id, new StaffWorkUseCase.UpdateWork(
+                        com.ieltspath.learning.domain.vo.StaffRecords.WorkStatus.DONE, null, null, null, null)));
+
+        assertEquals(409, error.getStatus());
+        assertEquals("AI_RESULT_REPORT_NOT_DECIDED", error.getCode());
+        org.mockito.Mockito.verify(repository, org.mockito.Mockito.never()).updateWorkItem(any(), any(), any(), any(),
+                any(), any(), org.mockito.ArgumentMatchers.anyBoolean());
+    }
+
+    @Test
+    void anAiResultReportCanBeTakenByAnExaminer() {
+        UUID id = UUID.randomUUID();
+        var item = new com.ieltspath.learning.domain.vo.StaffRecords.WorkItem(id, Queue.EXAMINER,
+                WorkKind.AI_RESULT_REPORT, UUID.randomUUID(), UUID.randomUUID(), "{}",
+                com.ieltspath.learning.domain.vo.StaffRecords.WorkStatus.OPEN, null, null, null, null, false,
+                java.time.Instant.now(), java.time.Instant.now());
+        when(repository.findWorkItem(id)).thenReturn(java.util.Optional.of(item));
+        UUID examiner = UUID.randomUUID();
+
+        useCase.update(EnumSet.of(Queue.EXAMINER), examiner, id, new StaffWorkUseCase.UpdateWork(
+                com.ieltspath.learning.domain.vo.StaffRecords.WorkStatus.IN_PROGRESS, null, null, null, null));
+
+        verify(repository).updateWorkItem(id, com.ieltspath.learning.domain.vo.StaffRecords.WorkStatus.IN_PROGRESS,
+                examiner, null, null, null, false);
     }
 
     @Test

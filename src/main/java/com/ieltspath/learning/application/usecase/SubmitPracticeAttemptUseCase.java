@@ -90,6 +90,7 @@ public class SubmitPracticeAttemptUseCase {
     private final SpeakingSubmissionRepository speaking;
     private final SpeakingPracticeSettings speakingSettings;
     private final HumanReviewOutcomeRepository outcomes;
+    private com.ieltspath.learning.domain.repository.AiResultReportRepository aiReports;
     private final ItemGrading grading = new ItemGrading();
     private final LessonHintPolicy hints = new LessonHintPolicy();
     private final PracticeReviewRule reviewRule = new PracticeReviewRule();
@@ -161,6 +162,15 @@ public class SubmitPracticeAttemptUseCase {
         recordedByQuestion.forEach((question, answer) ->
                 essayPassed.put(question, recordedPassed(itemsByQuestion.get(question), answer)));
         var graded = grading.grade(version, command.answers(), "Bộ bài luyện tập", essayPassed);
+        // A grading whose score an examiner found wrong (an accepted report) still decides the pass, but is no evidence
+        // and raises no review: the learner may submit the set after the report was decided.
+        Set<UUID> gradingIds = new HashSet<>();
+        essaysByQuestion.values().forEach(essay -> {
+            if (essay.submission() != null && essay.submission().id() != null) gradingIds.add(essay.submission().id());
+        });
+        recordedByQuestion.values().forEach(recording -> { if (recording.id() != null) gradingIds.add(recording.id()); });
+        Set<UUID> discreditedGradings = aiReports == null || gradingIds.isEmpty()
+                ? Set.of() : aiReports.acceptedForScore(userId, gradingIds);
         Set<UUID> revealed = attempts.revealedPackageIds(userId);
         boolean counted = !revealed.contains(attempt.packageId());
         List<KnowledgeEvidence> firstAnswers = new ArrayList<>();
@@ -188,10 +198,15 @@ public class SubmitPracticeAttemptUseCase {
             for (var mapping : item.knowledgePointMappings()) kps.add(mapping.knowledgePointId());
             var outcome = new PracticeReviewRule.ItemOutcome(kps, grade.correct());
             SpeakingSubmission recorded = recordedByQuestion.get(item.questionVersionId());
+            GradedEssay reportedEssay = essaysByQuestion.get(item.questionVersionId());
+            boolean discredited = (reportedEssay != null && !reportedEssay.byExaminer() && reportedEssay.submission() != null
+                    && reportedEssay.submission().id() != null
+                    && discreditedGradings.contains(reportedEssay.submission().id()))
+                    || (recorded != null && recorded.id() != null && discreditedGradings.contains(recorded.id()));
             // A recorded answer weighs on mastery only: its points are not sent to review when it falls short.
-            if (recorded == null) outcomes.add(outcome);
+            if (recorded == null && !discredited) outcomes.add(outcome);
             LearningSkill itemSkill = graded.itemSkills().get(index);
-            if (itemSkill != null && recorded == null) {
+            if (itemSkill != null && recorded == null && !discredited) {
                 outcomesBySkill.computeIfAbsent(itemSkill, ignored -> new ArrayList<>()).add(outcome);
             }
             itemKps.addAll(kps);
@@ -204,6 +219,8 @@ public class SubmitPracticeAttemptUseCase {
                 // The examiner's criterion evidence and reviews were written when the examiner graded the essay. Here only the
                 // question's own points count, on the examiner's pass.
                 for (UUID kp : kps) evidenceByKp.put(kp, grade.correct());
+            } else if (discredited) {
+                // The examiner found this AI score wrong: nothing from it reaches mastery or reviews.
             } else if (essay != null) {
                 var essayOutcome = writingEvidence.derive(kps, essay.prompt().passBand(), grade.correct(), essay.grade());
                 evidenceByKp.putAll(essayOutcome.correctByKnowledgePoint());
@@ -220,7 +237,10 @@ public class SubmitPracticeAttemptUseCase {
                     evidenceByKp.putAll(spoken.correctByKnowledgePoint());
                     criterionOnly.addAll(spoken.criterionKnowledgePoints());
                     spokenTraps = spoken.trapKnowledgePoints();
-                    if (counted) failedSpeaking.addAll(spoken.failedCriteria());
+                    // The review remembers the recording whose grade found the criterion weak, so a report of that
+                    // grading can find it again.
+                    if (counted) spoken.failedCriteria().forEach(criterion ->
+                            failedSpeaking.add(criterion.fromSubmission(recorded.id())));
                 }
             } else {
                 for (UUID kp : kps) evidenceByKp.put(kp, grade.correct());
@@ -237,7 +257,7 @@ public class SubmitPracticeAttemptUseCase {
                         .forQuestion(item.questionVersionId()));
                 criterionOnly.add(trap);
             }
-            if (counted && recorded == null) errorTrapEvidence.append(firstAnswers, criterionOnly,
+            if (counted && recorded == null && !discredited) errorTrapEvidence.append(firstAnswers, criterionOnly,
                     item.answerSpec(), grade.correct(), errorCode, item.questionVersionId(),
                     kp -> LessonEvidenceReference.forPracticeSet(command.requestId(), item.questionVersionId(), kp),
                     trapCatalog);
@@ -310,7 +330,7 @@ public class SubmitPracticeAttemptUseCase {
         questionEvents.append(events);
         evidence.append(userId, firstAnswers);
         masteryProfiles.recordEvidence(userId, firstAnswers, criterionOnly);
-        if (counted) errorTrapEvidence.createReviews(userId, attempt.lessonId(), firstAnswers);
+        if (counted) errorTrapEvidence.createReviews(userId, attempt.lessonId(), firstAnswers, attempt.id());
         reviews.insertPracticePending(userId, candidates);
         if (counted) criterionReviews.create(userId, attempt.lessonId(), failedCriteria);
         if (counted) criterionReviews.createForSpeaking(userId, attempt.lessonId(), failedSpeaking);
@@ -319,6 +339,11 @@ public class SubmitPracticeAttemptUseCase {
     }
 
     /** An essay the attempt counts: its submission, whether it passed, and whether an examiner (not the AI) graded it. */
+    @Autowired(required = false)
+    void setAiReports(com.ieltspath.learning.domain.repository.AiResultReportRepository aiReports) {
+        this.aiReports = aiReports;
+    }
+
     private record GradedEssay(WritingSubmission submission, boolean passed, boolean byExaminer) { }
 
     /**

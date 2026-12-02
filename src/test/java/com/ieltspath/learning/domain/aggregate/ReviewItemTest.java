@@ -229,6 +229,30 @@ class ReviewItemTest {
     }
 
     @Test
+    void releasingABlockingReviewKeepsItPendingAsAnUnblockedOptionalReviewBackAtPractice() {
+        ReviewItem review = ReviewItem.restore(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
+                UUID.randomUUID(), ReviewStatus.PENDING, null, 1, LearningSkill.WRITING, ReviewStage.THEORY,
+                TheoryReason.SECOND_FAIL, 0, "PRACTICE", true, false);
+
+        review.release();
+
+        assertThat(review.status()).isEqualTo(ReviewStatus.PENDING);
+        assertThat(review.blocking()).isFalse();
+        assertThat(review.unblocked()).isTrue();
+        assertThat(review.justUnblocked()).isTrue();
+        assertThat(review.stage()).isEqualTo(ReviewStage.PRACTICE);
+        assertThat(review.theoryReason()).isNull();
+    }
+
+    @Test
+    void aFinishedReviewCannotBeReleased() {
+        ReviewItem review = pending(0);
+        review.skip();
+
+        assertThatThrownBy(review::release).isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
     void finishedReviewsAreFinal() {
         ReviewItem review = pending(0);
         review.skip();

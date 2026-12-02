@@ -88,6 +88,45 @@ public class JdbcKnowledgeEvidenceRepository implements KnowledgeEvidenceReposit
     }
 
     @Override
+    public List<StoredEvidence> findByQuestionVersions(UUID userId, Collection<UUID> questionVersionIds,
+                                                       Collection<EvidenceSource> sources) {
+        if (questionVersionIds.isEmpty() || sources.isEmpty()) return List.of();
+        return jdbc.query("""
+                SELECT kp_id, source, source_reference_id, question_version_id FROM kp_evidence
+                WHERE user_id = ? AND question_version_id = ANY (?) AND source = ANY (?)
+                """, statement -> {
+            statement.setObject(1, userId);
+            statement.setArray(2, uuidArray(statement.getConnection(), questionVersionIds));
+            statement.setArray(3, sourceArray(statement.getConnection(), sources));
+        }, (rows, index) -> new StoredEvidence(rows.getObject("kp_id", UUID.class),
+                EvidenceSource.fromValue(rows.getString("source")), rows.getObject("source_reference_id", UUID.class),
+                rows.getObject("question_version_id", UUID.class)));
+    }
+
+    @Override
+    public Set<UUID> removeBySourceReferences(UUID userId, Collection<EvidenceSource> sources,
+                                              Collection<UUID> sourceReferenceIds) {
+        if (sources.isEmpty() || sourceReferenceIds.isEmpty()) return Set.of();
+        Set<UUID> lost = new HashSet<>();
+        jdbc.query("""
+                DELETE FROM kp_evidence WHERE user_id = ? AND source = ANY (?) AND source_reference_id = ANY (?)
+                RETURNING kp_id
+                """, statement -> {
+            statement.setObject(1, userId);
+            statement.setArray(2, sourceArray(statement.getConnection(), sources));
+            statement.setArray(3, uuidArray(statement.getConnection(), sourceReferenceIds));
+        }, rows -> {
+            lost.add(rows.getObject("kp_id", UUID.class));
+        });
+        return lost;
+    }
+
+    private static java.sql.Array sourceArray(java.sql.Connection connection, Collection<EvidenceSource> sources)
+            throws java.sql.SQLException {
+        return connection.createArrayOf("text", sources.stream().map(EvidenceSource::value).toArray());
+    }
+
+    @Override
     public List<MasteryHistory> findMasteryHistories(UUID userId) {
         return histories(userId, null);
     }

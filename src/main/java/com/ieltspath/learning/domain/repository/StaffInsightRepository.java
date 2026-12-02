@@ -76,6 +76,12 @@ public interface StaffInsightRepository {
     void updateWorkItem(UUID id, WorkStatus status, UUID assignee, String action, String result, String note,
                         boolean noteVisibleToLearner);
 
+    /**
+     * Marks the item of this kind and subject DONE with {@code result}. The staff member becomes its assignee unless
+     * someone already is; false when there is no such item.
+     */
+    boolean completeWorkItem(WorkKind kind, UUID subjectRef, UUID staffId, String result);
+
     // --- sources the work items are made from
     /** Open remediation flags: (flag id, learner, course, topic or null, kind). */
     List<OpenRemediation> openRemediation();

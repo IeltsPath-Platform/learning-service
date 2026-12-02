@@ -14,10 +14,10 @@ import java.util.UUID;
  * Inserts test rows into real tables: the caller names the columns that matter and every other NOT NULL column
  * without a default gets a plain value of its type. Used to seed data for account-deletion tests across the schema.
  */
-final class RowSeeder {
+public final class RowSeeder {
     private final JdbcTemplate jdbc;
 
-    RowSeeder(JdbcTemplate jdbc) {
+    public RowSeeder(JdbcTemplate jdbc) {
         this.jdbc = jdbc;
     }
 
@@ -33,7 +33,7 @@ final class RowSeeder {
     }
 
     /** Inserts one row and returns the value written to {@code id} when the table has one. */
-    UUID insert(String table, Map<String, Object> given) {
+    public UUID insert(String table, Map<String, Object> given) {
         Map<String, Object> values = new LinkedHashMap<>(given);
         Map<String, String> types = new LinkedHashMap<>();
         UUID id = null;

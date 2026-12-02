@@ -48,10 +48,17 @@ public class ErrorTrapEvidence {
 
     /** Trigger parent reviews only after the caller has stored evidence and refreshed mastery. */
     public void createReviews(UUID userId, UUID submissionLessonId, List<KnowledgeEvidence> evidence) {
+        createReviews(userId, submissionLessonId, evidence, null);
+    }
+
+    /** As above; {@code sourceAttemptId} is the Practice attempt the evidence comes from, null for any other source. */
+    public void createReviews(UUID userId, UUID submissionLessonId, List<KnowledgeEvidence> evidence,
+                              UUID sourceAttemptId) {
         if (evidence == null || evidence.isEmpty()) return;
         Set<UUID> trapKps = evidence.stream().filter(answer -> answer.source() == EvidenceSource.ERROR_TRAP)
                 .map(KnowledgeEvidence::knowledgePointId).collect(Collectors.toSet());
-        reviews.create(userId, submissionLessonId, trapKps);
+        if (sourceAttemptId == null) reviews.create(userId, submissionLessonId, trapKps);
+        else reviews.create(userId, submissionLessonId, trapKps, sourceAttemptId);
     }
 
     /** Resolves all learner-facing labels with one Content lookup for a submission. */

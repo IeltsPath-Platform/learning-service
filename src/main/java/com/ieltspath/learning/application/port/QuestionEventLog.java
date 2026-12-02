@@ -20,6 +20,18 @@ public interface QuestionEventLog {
     void removeAssessmentEvents(UUID userId, UUID attemptId);
 
     /**
+     * The answers one Practice attempt was submitted with (events of the submit request), one per question, each with the
+     * knowledge points the question tests and whether it was answered right ({@code null} when it was not judged).
+     */
+    List<PracticeAnswer> practiceAnswersOf(UUID userId, UUID submitRequestId);
+
+    record PracticeAnswer(UUID questionVersionId, List<UUID> knowledgePointIds, Boolean correct) {
+        public PracticeAnswer {
+            knowledgePointIds = List.copyOf(knowledgePointIds);
+        }
+    }
+
+    /**
      * Time and error statistics per knowledge point from the events since {@code since}. A point without events is
      * absent. The median ignores events without a reported duration.
      */

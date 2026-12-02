@@ -247,6 +247,15 @@ public class JdbcStaffInsightRepository implements StaffInsightRepository {
     }
 
     @Override
+    public boolean completeWorkItem(WorkKind kind, UUID subjectRef, UUID staffId, String result) {
+        return jdbc.update("""
+                UPDATE work_items SET status = 'DONE', assignee_id = COALESCE(assignee_id, :staff), result = :result,
+                updated_at = clock_timestamp() WHERE kind = :kind AND subject_ref = :ref
+                """, params("kind", kind.name()).addValue("ref", subjectRef).addValue("staff", staffId)
+                .addValue("result", result)) == 1;
+    }
+
+    @Override
     public List<OpenRemediation> openRemediation() {
         return jdbc.query("""
                 SELECT f.id, f.user_id, f.course_id, f.topic_id, f.kind FROM remediation_flags f

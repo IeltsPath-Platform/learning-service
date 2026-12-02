@@ -86,6 +86,11 @@ public class StaffWorkUseCase {
         WorkItem item = insight.findWorkItem(itemId).filter(found -> allowed.contains(found.queue()))
                 .orElseThrow(() -> new LearningRequestException(404, "NOT_FOUND", "Không tìm thấy đầu việc."));
         WorkStatus status = change.status() == null ? item.status() : change.status();
+        // A report is finished by deciding it, which also tells the learner; marking the item done would leave it pending.
+        if (item.kind() == WorkKind.AI_RESULT_REPORT && status == WorkStatus.DONE && item.status() != WorkStatus.DONE) {
+            throw new LearningRequestException(409, "AI_RESULT_REPORT_NOT_DECIDED",
+                    "Hãy chấp nhận hoặc từ chối báo cáo để hoàn tất đầu việc này.");
+        }
         UUID assignee = status == WorkStatus.OPEN ? null : item.assigneeId() != null ? item.assigneeId() : staffId;
         boolean visible = change.noteVisibleToLearner() == null ? item.noteVisibleToLearner()
                 : change.noteVisibleToLearner();

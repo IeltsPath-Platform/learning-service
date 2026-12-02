@@ -43,8 +43,13 @@ public class WorkItemSubjectResolver {
         Set<UUID> questions = new LinkedHashSet<>();
         Set<UUID> gaps = new LinkedHashSet<>();
         Map<UUID, UUID[]> edges = new LinkedHashMap<>();
+        Map<UUID, Map<String, Object>> subjects = new LinkedHashMap<>();
         for (WorkItem item : items) {
             switch (item.kind()) {
+                case AI_RESULT_REPORT -> {
+                    Map<String, Object> report = aiResultReport(item);
+                    if (report != null) subjects.put(item.id(), report);
+                }
                 case CONTENT_GAP -> {
                     knowledgePoints.add(item.subjectRef());
                     gaps.add(item.subjectRef());
@@ -62,7 +67,7 @@ public class WorkItemSubjectResolver {
             }
         }
         if (knowledgePoints.isEmpty() && questions.isEmpty()) {
-            return Map.of();
+            return subjects;
         }
 
         LearningContentClient.WorkItemSubjects names;
@@ -70,11 +75,10 @@ public class WorkItemSubjectResolver {
             names = content.workItemSubjects(knowledgePoints, questions);
         } catch (RuntimeException unavailable) {
             log.warn("Work item subjects not resolved: content did not answer");
-            return Map.of();
+            return subjects;
         }
         Map<UUID, Integer> occurrences = insight.contentGapOccurrences(gaps);
 
-        Map<UUID, Map<String, Object>> subjects = new LinkedHashMap<>();
         for (WorkItem item : items) {
             Map<String, Object> subject = switch (item.kind()) {
                 case CONTENT_GAP -> knowledgePoint(names, item.subjectRef(), occurrences.get(item.subjectRef()));
@@ -85,6 +89,23 @@ public class WorkItemSubjectResolver {
             if (subject != null) subjects.put(item.id(), subject);
         }
         return subjects;
+    }
+
+    /** A report names its result kind and reason in the item's detail; nothing is read from Content for it. */
+    private Map<String, Object> aiResultReport(WorkItem item) {
+        try {
+            JsonNode detail = json.readTree(item.detail());
+            Map<String, Object> subject = new LinkedHashMap<>();
+            subject.put("type", "AI_RESULT_REPORT");
+            subject.put("id", item.subjectRef());
+            subject.put("subjectType", detail.path("subjectType").asText(null));
+            subject.put("reason", detail.path("reason").asText(null));
+            // Items made before reports had a deadline carry none.
+            subject.put("dueAt", detail.path("dueAt").asText(null));
+            return subject;
+        } catch (Exception malformed) {
+            return null;
+        }
     }
 
     private static Map<String, Object> knowledgePoint(LearningContentClient.WorkItemSubjects names, UUID id,

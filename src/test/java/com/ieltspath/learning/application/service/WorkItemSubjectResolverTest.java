@@ -133,6 +133,36 @@ class WorkItemSubjectResolverTest {
     }
 
     @Test
+    void anAiResultReportNamesItsResultKindAndReasonWithoutCallingContent() {
+        UUID report = UUID.randomUUID();
+        WorkItem reported = item(WorkKind.AI_RESULT_REPORT, report,
+                "{\"subjectType\":\"SPEAKING_SUBMISSION\",\"reason\":\"WRONG_SCORE\",\"dueAt\":\"2026-12-05T08:00:00Z\"}");
+
+        Map<String, Object> subject = resolver.resolve(List.of(reported)).get(reported.id());
+
+        assertEquals("AI_RESULT_REPORT", subject.get("type"));
+        assertEquals(report, subject.get("id"));
+        assertEquals("SPEAKING_SUBMISSION", subject.get("subjectType"));
+        assertEquals("WRONG_SCORE", subject.get("reason"));
+        assertEquals("2026-12-05T08:00:00Z", subject.get("dueAt"));
+        verify(content, never()).workItemSubjects(any(), any());
+    }
+
+    @Test
+    void aReportKeepsItsSubjectWhenContentCannotNameTheOtherItems() {
+        when(content.workItemSubjects(any(), any())).thenThrow(new IllegalStateException("down"));
+        WorkItem reported = item(WorkKind.AI_RESULT_REPORT, UUID.randomUUID(), "{\"subjectType\":\"WRITING_SUBMISSION\"}");
+        WorkItem gap = item(WorkKind.CONTENT_GAP, kp, "{}");
+
+        Map<UUID, Map<String, Object>> subjects = resolver.resolve(List.of(reported, gap));
+
+        assertEquals("AI_RESULT_REPORT", subjects.get(reported.id()).get("type"));
+        // An item made before reports had a deadline carries none.
+        assertNull(subjects.get(reported.id()).get("dueAt"));
+        assertNull(subjects.get(gap.id()));
+    }
+
+    @Test
     void anEdgeWithUnreadableDetailHasNoSubjectButTheListStillResolves() {
         contentKnows();
         when(insight.contentGapOccurrences(any())).thenReturn(Map.of());

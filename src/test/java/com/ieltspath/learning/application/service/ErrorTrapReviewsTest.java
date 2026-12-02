@@ -65,6 +65,18 @@ class ErrorTrapReviewsTest {
     }
 
     @Test
+    void aReviewMadeFromAPracticeAttemptRemembersTheAttemptSoAReportCanFindIt() {
+        UUID attempt = UUID.randomUUID();
+
+        subject.create(user, null, List.of(trap), attempt);
+
+        verify(reviews).insertPending(user, List.of(new ReviewCandidate(parent, lesson, null)), false, "ERROR_PATTERN",
+                attempt);
+        verify(reviews, org.mockito.Mockito.never()).insertPending(user, List.of(new ReviewCandidate(parent, lesson, null)),
+                false, "ERROR_PATTERN");
+    }
+
+    @Test
     void skipsWhenParentAlreadyHasPendingReview() {
         when(reviews.findPending(user)).thenReturn(List.of(pending(parent)));
         subject.create(user, null, List.of(trap));

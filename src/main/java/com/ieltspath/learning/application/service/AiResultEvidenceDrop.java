@@ -1,0 +1,120 @@
+package com.ieltspath.learning.application.service;
+
+import com.ieltspath.learning.application.port.AssessmentEssayLookup;
+import com.ieltspath.learning.domain.aggregate.PracticeAttempt;
+import com.ieltspath.learning.domain.aggregate.SpeakingSubmission;
+import com.ieltspath.learning.domain.aggregate.WritingSubmission;
+import com.ieltspath.learning.domain.repository.KnowledgeEvidenceRepository;
+import com.ieltspath.learning.domain.repository.KnowledgeEvidenceRepository.StoredEvidence;
+import com.ieltspath.learning.domain.repository.PracticeAttemptRepository;
+import com.ieltspath.learning.domain.repository.SpeakingSubmissionRepository;
+import com.ieltspath.learning.domain.service.WritingEvidenceRule;
+import com.ieltspath.learning.domain.vo.EvidenceSource;
+import org.springframework.stereotype.Component;
+
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.EnumSet;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+import java.util.function.BiFunction;
+
+/**
+ * Takes back the mastery evidence one AI grading wrote, and nothing else. Evidence is stored under a reference hashed
+ * from the answer that wrote it, so each kind of result recomputes the references of its own rows: a lesson essay by its
+ * submission, a Practice answer by the attempt's submit request and its question, an Assessment essay by the result
+ * version and item. A free Writing or Speaking submission wrote no evidence. Runs inside the learner's lock; the caller
+ * rebuilds the mastery profiles of the knowledge points returned.
+ */
+@Component
+public class AiResultEvidenceDrop {
+    private static final Set<EvidenceSource> LESSON_ESSAY_SOURCES = EnumSet.of(EvidenceSource.LESSON_WRITING);
+    private static final Set<EvidenceSource> PRACTICE_ESSAY_SOURCES =
+            EnumSet.of(EvidenceSource.PRACTICE_SET, EvidenceSource.ERROR_TRAP);
+    private static final Set<EvidenceSource> PRACTICE_SPEAKING_SOURCES =
+            EnumSet.of(EvidenceSource.LESSON_SPEAKING, EvidenceSource.ERROR_TRAP);
+    private static final Set<EvidenceSource> ASSESSMENT_SOURCES = EnumSet.of(EvidenceSource.ASSESSMENT);
+
+    private final KnowledgeEvidenceRepository evidence;
+    private final PracticeAttemptRepository attempts;
+    private final SpeakingSubmissionRepository speaking;
+    private final AssessmentEssayLookup assessmentEssays;
+    private final WritingEvidenceRule writingEvidence = new WritingEvidenceRule();
+
+    public AiResultEvidenceDrop(KnowledgeEvidenceRepository evidence, PracticeAttemptRepository attempts,
+                                SpeakingSubmissionRepository speaking, AssessmentEssayLookup assessmentEssays) {
+        this.evidence = evidence;
+        this.attempts = attempts;
+        this.speaking = speaking;
+        this.assessmentEssays = assessmentEssays;
+    }
+
+    /** @return the knowledge points that lost evidence; empty when the result wrote none */
+    public Set<UUID> drop(UUID userId, ReportedResult reported) {
+        return switch (reported) {
+            case ReportedResult.Writing writing -> ofEssay(userId, writing.submission());
+            case ReportedResult.Speaking spoken -> ofSpeaking(userId, spoken.submission());
+            case ReportedResult.AssessmentEssay essay -> ofAssessmentEssay(userId, essay.record());
+        };
+    }
+
+    private Set<UUID> ofEssay(UUID userId, WritingSubmission essay) {
+        if (essay.isFree()) return Set.of();
+        if (essay.practiceAttemptId() == null) {
+            // A lesson essay or revision wrote one row per knowledge point its grade decided, keyed by the submission.
+            List<UUID> questionPoints = essay.prompt().knowledgePointIds() == null ? List.of()
+                    : essay.prompt().knowledgePointIds();
+            Set<UUID> points = writingEvidence.derive(questionPoints, essay.prompt().passBand(),
+                    Boolean.TRUE.equals(essay.passed()), essay.grade()).correctByKnowledgePoint().keySet();
+            List<UUID> references = points.stream()
+                    .map(point -> LessonEvidenceReference.forWriting(essay.id(), point)).toList();
+            return evidence.removeBySourceReferences(userId, LESSON_ESSAY_SOURCES, references);
+        }
+        UUID question = essay.prompt().questionVersionId();
+        return ofPracticeAnswers(userId, essay.practiceAttemptId(), List.of(question), PRACTICE_ESSAY_SOURCES);
+    }
+
+    private Set<UUID> ofSpeaking(UUID userId, SpeakingSubmission recorded) {
+        if (recorded.practiceAttemptId() == null) return Set.of();
+        // The attempt took its evidence from the newest submission only; an older one wrote none.
+        boolean newest = speaking.findLatestForAttempt(userId, recorded.practiceAttemptId())
+                .map(latest -> latest.id().equals(recorded.id())).orElse(false);
+        if (!newest) return Set.of();
+        List<UUID> questions = recorded.recordings().stream().map(recording -> recording.questionVersionId()).toList();
+        return ofPracticeAnswers(userId, recorded.practiceAttemptId(), questions, PRACTICE_SPEAKING_SOURCES);
+    }
+
+    /**
+     * Practice evidence is keyed by the request that submitted the attempt. Only rows of the given questions whose
+     * reference matches that request are taken, so another attempt's evidence for the same point stays.
+     */
+    private Set<UUID> ofPracticeAnswers(UUID userId, UUID attemptId, Collection<UUID> questions,
+                                        Set<EvidenceSource> sources) {
+        UUID submitRequest = attempts.findOwned(userId, attemptId).map(PracticeAttempt::requestId).orElse(null);
+        if (submitRequest == null) return Set.of();
+        return removeMatching(userId, questions, sources, (question, point) ->
+                LessonEvidenceReference.forPracticeSet(submitRequest, question, point));
+    }
+
+    private Set<UUID> removeMatching(UUID userId, Collection<UUID> questions, Set<EvidenceSource> sources,
+                                     BiFunction<UUID, UUID, UUID> expectedReference) {
+        List<UUID> references = new ArrayList<>();
+        for (StoredEvidence row : evidence.findByQuestionVersions(userId, questions, sources)) {
+            UUID expected = expectedReference.apply(row.questionVersionId(), row.knowledgePointId());
+            if (expected.equals(row.sourceReferenceId())) references.add(row.sourceReferenceId());
+        }
+        return evidence.removeBySourceReferences(userId, sources, references);
+    }
+
+    private Set<UUID> ofAssessmentEssay(UUID userId, AssessmentEssayLookup.EssayRecord essay) {
+        // The result version and item that applied the essay's test result name its evidence rows. A result applied
+        // before Learning kept the result id cannot be told apart from the other items of its test.
+        return assessmentEssays.findEvidenceKey(userId, essay.attemptId(), essay.questionVersionId())
+                .filter(key -> key.resultId() != null)
+                .map(key -> evidence.removeBySourceReferences(userId, ASSESSMENT_SOURCES,
+                        key.knowledgePointIds().stream().map(point -> LessonEvidenceReference.forAssessment(
+                                key.resultId(), key.resultVersion(), key.itemResultId(), point)).toList()))
+                .orElse(Set.of());
+    }
+}

@@ -359,7 +359,7 @@ class SubmitPracticeAttemptSpeakingTest {
         var traps = appended().stream().filter(row -> row.source() == EvidenceSource.ERROR_TRAP).toList();
         assertThat(traps).extracting(KnowledgeEvidence::knowledgePointId).containsExactlyInAnyOrder(trapKp, other);
         assertThat(traps).allSatisfy(row -> assertThat(row.correct()).isFalse());
-        verify(errorTraps).createReviews(eq(userId), eq(lessonId), anyList());
+        verify(errorTraps).createReviews(eq(userId), eq(lessonId), anyList(), eq(attemptId));
     }
 
     @Test

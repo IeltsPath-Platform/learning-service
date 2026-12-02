@@ -19,7 +19,9 @@ public final class StaffRecords {
 
     public enum WorkKind {
         MID_COURSE_REMEDIATION, POST_COURSE_REMEDIATION, LEARNER_FLAG, CONTENT_GAP, QUESTION_TOO_EASY,
-        QUESTION_TOO_HARD, EDGE_SUSPECT
+        QUESTION_TOO_HARD, EDGE_SUSPECT,
+        /** A learner's report of an AI grading result; the subject is the report. */
+        AI_RESULT_REPORT
     }
 
     public enum WorkStatus { OPEN, IN_PROGRESS, DONE }
