@@ -51,6 +51,16 @@ class StreakRulesTest {
     }
 
     @Test
+    void aFreezeStoredWithoutItsPurchaseDayCoversTheNextEmptyDayInsteadOfFailingTheRead() {
+        StreakState stored = new StreakState(11, 11, MON, MON.minusDays(10), MON, true, null, null, 0, 0);
+
+        StreakState read = StreakRules.forRead(stored, MON.plusDays(2));
+
+        assertThat(read.currentDays()).as("the freeze covers the one empty day").isEqualTo(11);
+        assertThat(read.freezeAvailable()).isFalse();
+    }
+
+    @Test
     void aFreezeBoughtTodayCoversTomorrowAndTheStreakCarriesOn() {
         StreakState state = answerEachDay(MON, 5);
         StreakState bought = StreakRules.buyFreeze(state, MON.plusDays(4));
