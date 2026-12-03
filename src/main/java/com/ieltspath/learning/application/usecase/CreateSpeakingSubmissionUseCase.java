@@ -11,6 +11,7 @@ import com.ieltspath.learning.application.service.SpeakingTestQuestions;
 import com.ieltspath.learning.application.service.SpeakingTestQuestions.Resolved;
 import com.ieltspath.learning.domain.aggregate.SpeakingSubmission;
 import com.ieltspath.learning.domain.repository.SpeakingSubmissionRepository;
+import com.ieltspath.learning.domain.vo.SpeakingGradingMode;
 import com.ieltspath.learning.domain.vo.SpeakingSubmissionStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -36,12 +37,13 @@ public class CreateSpeakingSubmissionUseCase {
     private final LearnerLock lock;
     private final SpeakingPracticeSettings settings;
     private final SpeakingAvailability availability;
+    private final SpeakingExaminerReviewUseCase examinerReviews;
     private final TransactionTemplate transaction;
     private final Clock clock = Clock.systemUTC();
 
     public CreateSpeakingSubmissionUseCase(SpeakingSubmissionRepository submissions, SpeakingTestQuestions questions,
                                            AccessClient points, LearnerLock lock, SpeakingPracticeSettings settings,
-                                           SpeakingAvailability availability,
+                                           SpeakingAvailability availability, SpeakingExaminerReviewUseCase examinerReviews,
                                            PlatformTransactionManager transactionManager) {
         this.submissions = submissions;
         this.questions = questions;
@@ -49,18 +51,37 @@ public class CreateSpeakingSubmissionUseCase {
         this.lock = lock;
         this.settings = settings;
         this.availability = availability;
+        this.examinerReviews = examinerReviews;
         this.transaction = new TransactionTemplate(transactionManager);
     }
 
     public SpeakingSubmissionResult execute(UUID userId, UUID requestId, UUID packageVersionId,
                                             List<UUID> partSectionIds, boolean consent) {
-        requireAvailable(consent);
+        return execute(userId, requestId, packageVersionId, partSectionIds, consent, SpeakingGradingMode.AI);
+    }
+
+    /**
+     * With {@code EXAMINER} the answer is graded by the examiner the learner will choose after recording: it needs Premium
+     * (403 {@code PREMIUM_REQUIRED}, checked now so nobody records for nothing), costs no points and does not depend on
+     * the AI being switched on.
+     */
+    public SpeakingSubmissionResult execute(UUID userId, UUID requestId, UUID packageVersionId,
+                                            List<UUID> partSectionIds, boolean consent, SpeakingGradingMode mode) {
+        SpeakingGradingMode gradingMode = mode == null ? SpeakingGradingMode.AI : mode;
+        if (gradingMode == SpeakingGradingMode.AI) requireAvailable(consent); else requireConsent(consent);
         Optional<SpeakingSubmission> existing = submissions.findByRequestId(requestId);
-        if (existing.isPresent()) return SpeakingSubmissionResult.from(replay(existing.get(), userId, packageVersionId, null));
+        if (existing.isPresent()) {
+            return SpeakingSubmissionResult.from(replay(existing.get(), userId, packageVersionId, null, gradingMode));
+        }
         Resolved resolved = questions.resolve(packageVersionId, partSectionIds);
+        if (gradingMode == SpeakingGradingMode.EXAMINER) {
+            requirePremiumForExaminer();
+            examinerReviews.requireNoPending(userId, packageVersionId, partSectionIds);
+            return open(userId, requestId, packageVersionId, resolved, null, null, 0, gradingMode);
+        }
         boolean premium = premiumFor(resolved.requiredFeatureKey());
         requireBalance(premium);
-        return open(userId, requestId, packageVersionId, resolved, null, null, pointCost(premium));
+        return open(userId, requestId, packageVersionId, resolved, null, null, pointCost(premium), gradingMode);
     }
 
     /**
@@ -73,12 +94,14 @@ public class CreateSpeakingSubmissionUseCase {
         requireAvailable(consent);
         Optional<SpeakingSubmission> existing = submissions.findByRequestId(requestId);
         if (existing.isPresent()) {
-            return SpeakingSubmissionResult.from(replay(existing.get(), userId, packageVersionId, attemptId));
+            return SpeakingSubmissionResult.from(replay(existing.get(), userId, packageVersionId, attemptId,
+                    SpeakingGradingMode.AI));
         }
         Resolved resolved = questions.resolveSetItems(packageVersionId);
         boolean premium = premiumFor(resolved.requiredFeatureKey());
         requireBalance(premium);
-        return open(userId, requestId, packageVersionId, resolved, lessonId, attemptId, pointCost(premium));
+        return open(userId, requestId, packageVersionId, resolved, lessonId, attemptId, pointCost(premium),
+                SpeakingGradingMode.AI);
     }
 
     private void requireAvailable(boolean consent) {
@@ -86,23 +109,42 @@ public class CreateSpeakingSubmissionUseCase {
             throw new LearningRequestException(503, "SPEAKING_GRADING_DISABLED",
                     "Chức năng chấm bài Speaking bằng AI hiện chưa khả dụng.");
         }
+        requireConsent(consent);
+    }
+
+    private static void requireConsent(boolean consent) {
         if (!consent) {
             throw new LearningRequestException(422, "CONSENT_REQUIRED", "Cần đồng ý xử lý bản ghi âm để tiếp tục.");
         }
     }
 
+    /** Grading by an examiner is a Premium benefit; an unreadable subscription is not taken for "no Premium". */
+    private void requirePremiumForExaminer() {
+        final boolean premium;
+        try {
+            premium = points.premium();
+        } catch (AccessUnavailableException exception) {
+            throw new LearningRequestException(503, "ENTITLEMENT_UNAVAILABLE",
+                    "Chưa kiểm tra được gói Premium. Vui lòng thử lại sau.");
+        }
+        if (!premium) {
+            throw new LearningRequestException(403, "PREMIUM_REQUIRED",
+                    "Chấm bài bởi giám khảo dành cho tài khoản Premium. Nâng cấp để gửi bài cho giám khảo.");
+        }
+    }
+
     private SpeakingSubmissionResult open(UUID userId, UUID requestId, UUID packageVersionId, Resolved resolved,
-                                          UUID lessonId, UUID attemptId, int pointCost) {
+                                          UUID lessonId, UUID attemptId, int pointCost, SpeakingGradingMode mode) {
         SpeakingSubmission created = transaction.execute(status -> start(userId, requestId, packageVersionId, resolved,
-                lessonId, attemptId, pointCost));
+                lessonId, attemptId, pointCost, mode));
         return SpeakingSubmissionResult.from(created);
     }
 
     private SpeakingSubmission start(UUID userId, UUID requestId, UUID packageVersionId, Resolved resolved,
-                                     UUID lessonId, UUID attemptId, int pointCost) {
+                                     UUID lessonId, UUID attemptId, int pointCost, SpeakingGradingMode mode) {
         lock.lock(userId);
         Optional<SpeakingSubmission> existing = submissions.findByRequestId(requestId);
-        if (existing.isPresent()) return replay(existing.get(), userId, packageVersionId, attemptId);
+        if (existing.isPresent()) return replay(existing.get(), userId, packageVersionId, attemptId, mode);
 
         Instant now = clock.instant();
         Instant cutoff = now.minusSeconds(settings.uploadStaleSeconds());
@@ -120,16 +162,18 @@ public class CreateSpeakingSubmissionUseCase {
             }
         }
         SpeakingSubmission submission = SpeakingSubmission.start(UUID.randomUUID(), userId, requestId, packageVersionId,
-                resolved.scope(), pointCost, now, resolved.questions(), now).withTestTitle(resolved.title());
+                resolved.scope(), pointCost, now, resolved.questions(), now).withTestTitle(resolved.title())
+                .withGradingMode(mode);
         if (attemptId != null) submission.forPracticeAttempt(lessonId, attemptId);
         submissions.save(submission);
         return submission;
     }
 
     private static SpeakingSubmission replay(SpeakingSubmission existing, UUID userId, UUID packageVersionId,
-                                             UUID attemptId) {
+                                             UUID attemptId, SpeakingGradingMode mode) {
         if (!existing.userId().equals(userId) || !existing.packageVersionId().equals(packageVersionId)
-                || !java.util.Objects.equals(existing.practiceAttemptId(), attemptId)) {
+                || !java.util.Objects.equals(existing.practiceAttemptId(), attemptId)
+                || existing.gradingMode() != mode) {
             throw new LearningRequestException(409, "REQUEST_CONFLICT", "Mã yêu cầu này đã được sử dụng cho một bài nộp khác.");
         }
         return existing;

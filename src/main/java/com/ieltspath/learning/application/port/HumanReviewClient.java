@@ -27,8 +27,22 @@ public interface HumanReviewClient {
      */
     UUID createReview(CreateReview request);
 
+    /**
+     * Same contract as {@link #createReview}, for a Speaking answer: Assessment keeps the recordings (by storage key, never
+     * shown to the examiner) and the examiner grades the four Speaking criteria.
+     */
+    UUID createSpeakingReview(CreateSpeakingReview request);
+
     /** The review as the learner may see it; grade fields are null while it is PENDING or CANCELLED. */
     Review fetchReview(UUID reviewSubmissionId, UUID learnerId);
+
+    /**
+     * A short-lived address to listen to the examiner's recorded model answer for one question of the learner's own finished
+     * review. Fails with {@code 404} when the examiner recorded none for that question or the file is past its retention.
+     */
+    AudioUrl modelAnswerUrl(UUID reviewSubmissionId, int index);
+
+    record AudioUrl(String url, int expiresInSeconds) {}
 
     /**
      * Gives up a late review whose examiner can no longer be changed; idempotent. Fails with {@code
@@ -51,11 +65,33 @@ public interface HumanReviewClient {
         }
     }
 
+    /** {@code promptStem} names the test and the parts; {@code recordings} are in the order the answers were given. */
+    record CreateSpeakingReview(UUID requestId, UUID learnerId, UUID sourceSubmissionId, String promptStem,
+                                List<SpeakingRecording> recordings, String rubricCode, Integer rubricVersion,
+                                UUID examinerId) {
+        public CreateSpeakingReview {
+            recordings = recordings == null ? List.of() : List.copyOf(recordings);
+        }
+    }
+
+    record SpeakingRecording(int partNo, int questionNo, String question, String objectKey, long durationMs) {}
+
     record PromptImage(String url, String altText) {}
 
-    /** {@code examinerId} is who the learner chose; the learner looks the examiner's profile up in User Service. */
+    /**
+     * {@code examinerId} is who the learner chose; the learner looks the examiner's profile up in User Service.
+     * {@code speakingDetail} is what a Speaking examiner added to the bands (notes pinned to a moment of a recording, a comment
+     * and a better way to say it for each question, a structured summary), passed on as Assessment sent it; null otherwise.
+     */
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
     record Review(UUID reviewSubmissionId, String status, BigDecimal band, List<Criterion> criteria,
-                  List<String> errorCodes, String feedback, List<Annotation> annotations, UUID examinerId) {}
+                  List<String> errorCodes, String feedback, List<Annotation> annotations, UUID examinerId,
+                  com.fasterxml.jackson.databind.JsonNode speakingDetail) {
+        public Review(UUID reviewSubmissionId, String status, BigDecimal band, List<Criterion> criteria,
+                      List<String> errorCodes, String feedback, List<Annotation> annotations, UUID examinerId) {
+            this(reviewSubmissionId, status, band, criteria, errorCodes, feedback, annotations, examinerId, null);
+        }
+    }
 
     record Criterion(String criterion, BigDecimal band, String comment) {}
 

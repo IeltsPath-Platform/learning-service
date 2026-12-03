@@ -18,6 +18,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.function.Supplier;
 
 /**
  * A learner with a human-grading credit asks a Mentor to review a lesson or Practice essay, graded by the AI or sent straight
@@ -140,18 +141,22 @@ public class HumanReviewUseCase {
         }
     }
 
-    /** Asks once more after a failure that may have left the review behind; the request id makes the repeat safe. */
     private UUID createReview(CreateReview request) {
+        return createWithRetry(() -> client.createReview(request));
+    }
+
+    /** Asks once more after a failure that may have left the review behind; the request id makes the repeat safe. */
+    static UUID createWithRetry(Supplier<UUID> create) {
         try {
-            return client.createReview(request);
+            return create.get();
         } catch (LearningRequestException failure) {
             if (refused(failure) || failure.getStatus() == 401) throw failure;
-            return client.createReview(request);
+            return create.get();
         }
     }
 
     /** Assessment answered that it did not create the review. */
-    private static boolean refused(LearningRequestException failure) {
+    static boolean refused(LearningRequestException failure) {
         return "HUMAN_GRADING_CONFLICT".equals(failure.getCode()) || "HUMAN_REVIEW_REJECTED".equals(failure.getCode())
                 || "EXAMINER_UNAVAILABLE".equals(failure.getCode());
     }
@@ -170,7 +175,7 @@ public class HumanReviewUseCase {
     }
 
     /** The same essay always makes the same request, so Assessment creates its review once. */
-    private static UUID requestId(UUID submissionId) {
+    static UUID requestId(UUID submissionId) {
         return UUID.nameUUIDFromBytes(("human-review:" + submissionId).getBytes(StandardCharsets.UTF_8));
     }
 }

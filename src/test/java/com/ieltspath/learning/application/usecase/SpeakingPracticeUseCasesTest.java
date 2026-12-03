@@ -84,7 +84,8 @@ class SpeakingPracticeUseCasesTest {
                 new StoredObject(call.getArgument(0), call.getArgument(1), call.getArgument(3),
                         ((byte[]) call.getArgument(2)).length));
         create = new CreateSpeakingSubmissionUseCase(submissions, new SpeakingTestQuestions(content), points, userId -> { },
-                SETTINGS, new SpeakingAvailability(SETTINGS, speech, grader), transactions);
+                SETTINGS, new SpeakingAvailability(SETTINGS, speech, grader), mock(SpeakingExaminerReviewUseCase.class),
+                transactions);
         upload = new UploadSpeakingRecordingUseCase(submissions, storage, userId -> { }, SETTINGS, transactions);
         complete = new CompleteSpeakingSubmissionUseCase(submissions, userId -> { }, transactions);
     }
@@ -522,6 +523,13 @@ class SpeakingPracticeUseCasesTest {
         @Override
         public Optional<SpeakingSubmission> findForUpdate(UUID id) {
             return Optional.ofNullable(byId.get(id));
+        }
+
+        @Override
+        public List<SpeakingSubmission> findAwaitingExaminer(UUID userId, UUID packageVersionId) {
+            return byId.values().stream().filter(found -> found.userId().equals(userId)
+                    && found.packageVersionId().equals(packageVersionId)
+                    && found.status() == SpeakingSubmissionStatus.AWAITING_EXAMINER).toList();
         }
 
         @Override

@@ -2,6 +2,7 @@ package com.ieltspath.learning.infrastructure.persistence;
 
 import com.ieltspath.learning.domain.aggregate.SpeakingSubmission;
 import com.ieltspath.learning.domain.repository.SpeakingSubmissionRepository;
+import com.ieltspath.learning.domain.vo.SpeakingGradingMode;
 import com.ieltspath.learning.domain.vo.SpeakingRecording;
 import com.ieltspath.learning.domain.vo.SpeakingScope;
 import com.ieltspath.learning.domain.vo.SpeakingSubmissionStatus;
@@ -29,10 +30,13 @@ public class JdbcSpeakingSubmissionRepository implements SpeakingSubmissionRepos
             created_at, updated_at, queued_at, result::text AS result_json, overall_band, debit_ledger_entry_id,
             rubric_code, rubric_version, prompt_checksum, prompt_version, grading_attempts, grading_started_at,
             graded_at, rubric_snapshot::text AS rubric_snapshot_json, lesson_id, practice_attempt_id,
-            prompt_snapshot->>'title' AS test_title""";
+            prompt_snapshot->>'title' AS test_title, grading_mode""";
     private static final String RECORDING_COLUMNS = """
             submission_id, question_version_id, section_id, part_no, question_no, attempt, object_key, content_type,
             size_bytes, duration_ms, uploaded_at, question_text""";
+
+    /** How much longer than the retention window an answer waiting for its examiner is kept. */
+    private static final java.time.Duration EXAMINER_GRACE = java.time.Duration.ofDays(30);
 
     private final JdbcTemplate jdbc;
     private static final ObjectMapper JSON = new ObjectMapper();
@@ -54,6 +58,12 @@ public class JdbcSpeakingSubmissionRepository implements SpeakingSubmissionRepos
     @Override
     public Optional<SpeakingSubmission> findOwned(UUID id, UUID userId) {
         return load("WHERE id = ? AND user_id = ?", id, userId).stream().findFirst();
+    }
+
+    @Override
+    public List<SpeakingSubmission> findAwaitingExaminer(UUID userId, UUID packageVersionId) {
+        return load("WHERE user_id = ? AND package_version_id = ? AND status = 'AWAITING_EXAMINER' ORDER BY created_at DESC",
+                userId, packageVersionId);
     }
 
     @Override
@@ -140,7 +150,10 @@ public class JdbcSpeakingSubmissionRepository implements SpeakingSubmissionRepos
 
     @Override
     public List<SpeakingSubmission> findExpiredBefore(Instant cutoff, int limit) {
-        return load("WHERE created_at < ? ORDER BY created_at LIMIT ?", Timestamp.from(cutoff), limit);
+        // An answer waiting for its examiner is kept longer than the others: the examiner needs the recordings until the
+        // review is over.
+        return load("WHERE created_at < ? AND (status <> 'AWAITING_EXAMINER' OR created_at < ?) ORDER BY created_at LIMIT ?",
+                Timestamp.from(cutoff), Timestamp.from(cutoff.minus(EXAMINER_GRACE)), limit);
     }
 
     @Override
@@ -181,14 +194,15 @@ public class JdbcSpeakingSubmissionRepository implements SpeakingSubmissionRepos
         jdbc.update("""
                 INSERT INTO speaking_submissions (id, user_id, request_id, package_version_id, scope, status,
                     point_cost, consent_at, failure_code, created_at, updated_at, queued_at, lesson_id,
-                    practice_attempt_id, prompt_snapshot)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CAST(? AS JSONB))
+                    practice_attempt_id, prompt_snapshot, grading_mode)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CAST(? AS JSONB), ?)
                 """, submission.id(), submission.userId(), submission.requestId(), submission.packageVersionId(),
                 submission.scope().name(), submission.status().name(), submission.pointCost(),
                 Timestamp.from(submission.consentAt()), submission.failureCode(),
                 Timestamp.from(submission.createdAt()), Timestamp.from(submission.updatedAt()),
                 timestamp(submission.queuedAt()), submission.lessonId(), submission.practiceAttemptId(),
-                submission.testTitle() == null ? null : json(Map.of("title", submission.testTitle())));
+                submission.testTitle() == null ? null : json(Map.of("title", submission.testTitle())),
+                submission.gradingMode().name());
         jdbc.batchUpdate("""
                 INSERT INTO speaking_recordings (submission_id, question_version_id, section_id, part_no, question_no,
                     attempt, object_key, content_type, size_bytes, duration_ms, uploaded_at, question_text)
@@ -273,7 +287,8 @@ public class JdbcSpeakingSubmissionRepository implements SpeakingSubmissionRepos
                 resultSet.getString("prompt_version"), resultSet.getInt("grading_attempts"),
                 instant(resultSet, "grading_started_at"), instant(resultSet, "graded_at"),
                 readJson(resultSet.getString("rubric_snapshot_json")), resultSet.getObject("lesson_id", UUID.class),
-                resultSet.getObject("practice_attempt_id", UUID.class), resultSet.getString("test_title"));
+                resultSet.getObject("practice_attempt_id", UUID.class), resultSet.getString("test_title"),
+                SpeakingGradingMode.valueOf(resultSet.getString("grading_mode")));
     }
 
     private static SpeakingRecording recording(ResultSet resultSet) throws SQLException {
@@ -294,13 +309,13 @@ public class JdbcSpeakingSubmissionRepository implements SpeakingSubmissionRepos
                                  String rubricCode, Integer rubricVersion, String promptChecksum, String promptVersion,
                                  int gradingAttempts, Instant gradingStartedAt, Instant gradedAt,
                                  Map<String, Object> rubricSnapshot, UUID lessonId, UUID practiceAttemptId,
-                                 String testTitle) {
+                                 String testTitle, SpeakingGradingMode gradingMode) {
         SpeakingSubmission toAggregate(List<SpeakingRecording> recordings) {
             return SpeakingSubmission.restore(id, userId, requestId, packageVersionId, scope, status, pointCost,
                     consentAt, failureCode, createdAt, updatedAt, queuedAt, recordings, result, overallBand,
                     debitLedgerEntryId, rubricCode, rubricVersion, promptChecksum, promptVersion, gradingAttempts,
                     gradingStartedAt, gradedAt, rubricSnapshot).withCourseContext(lessonId, practiceAttemptId)
-                    .withTestTitle(testTitle);
+                    .withTestTitle(testTitle).withGradingMode(gradingMode);
         }
     }
 }

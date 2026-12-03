@@ -2,6 +2,7 @@ package com.ieltspath.learning.application.usecase;
 
 import com.ieltspath.learning.domain.repository.HumanReviewRequestRepository;
 import com.ieltspath.learning.domain.repository.HumanReviewRequestRepository.Requested;
+import com.ieltspath.learning.domain.repository.SpeakingHumanReviewRequestRepository;
 import org.junit.jupiter.api.Test;
 
 import java.time.Instant;
@@ -18,12 +19,13 @@ import static org.mockito.Mockito.when;
 
 class ListExaminerReviewsUseCaseTest {
     private final HumanReviewRequestRepository requests = mock(HumanReviewRequestRepository.class);
-    private final ListExaminerReviewsUseCase useCase = new ListExaminerReviewsUseCase(requests);
+    private final SpeakingHumanReviewRequestRepository speaking = mock(SpeakingHumanReviewRequestRepository.class);
+    private final ListExaminerReviewsUseCase useCase = new ListExaminerReviewsUseCase(requests, speaking);
     private final UUID user = UUID.randomUUID();
 
     private static List<Requested> rows(int count) {
         return IntStream.range(0, count).mapToObj(index -> new Requested(UUID.randomUUID(), UUID.randomUUID(),
-                "FREE_WRITING", "TASK_2", "stem " + index, 250, Instant.parse("2026-10-26T10:00:00Z"))).toList();
+                "FREE_WRITING", "TASK_2", "stem " + index, 250, Instant.parse("2026-10-26T10:00:00Z").minusSeconds(index))).toList();
     }
 
     @Test
@@ -39,7 +41,7 @@ class ListExaminerReviewsUseCaseTest {
 
     @Test
     void theLastPageHasNoNext() {
-        when(requests.findByUser(user, 4, 3)).thenReturn(rows(2));
+        when(requests.findByUser(user, 7, 0)).thenReturn(rows(5));
 
         var page = useCase.execute(user, 1, 3);
 
@@ -56,5 +58,25 @@ class ListExaminerReviewsUseCaseTest {
         useCase.execute(user, 0, 0);
 
         verify(requests).findByUser(user, 2, 0);
+        verify(speaking).findByUser(user, 2, 0);
+    }
+
+    @Test
+    void mergesEssaysAndSpeakingAnswersNewestFirst() {
+        UUID essayId = UUID.randomUUID();
+        UUID answerId = UUID.randomUUID();
+        when(requests.findByUser(user, 3, 0)).thenReturn(List.of(new Requested(essayId, UUID.randomUUID(), "FREE_WRITING",
+                "TASK_2", "An essay", 250, Instant.parse("2026-12-01T10:00:00Z"))));
+        when(speaking.findByUser(user, 3, 0)).thenReturn(List.of(new SpeakingHumanReviewRequestRepository.Requested(answerId,
+                UUID.randomUUID(), "PART", "Part 1: Hometown", 4, Instant.parse("2026-12-02T10:00:00Z"))));
+
+        var page = useCase.execute(user, 0, 2);
+
+        assertEquals(List.of(answerId, essayId), page.items().stream().map(ListExaminerReviewsUseCase.Row::submissionId).toList());
+        assertEquals(List.of("SPEAKING", "WRITING"), page.items().stream().map(ListExaminerReviewsUseCase.Row::skill).toList());
+        assertEquals("SPEAKING_PRACTICE", page.items().getFirst().source());
+        assertEquals("PART", page.items().getFirst().task());
+        assertEquals(0, page.items().getFirst().wordCount());
+        assertFalse(page.hasNext());
     }
 }

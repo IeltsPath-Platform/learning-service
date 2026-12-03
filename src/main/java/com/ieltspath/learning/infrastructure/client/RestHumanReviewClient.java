@@ -11,6 +11,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
+import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
@@ -79,15 +80,53 @@ public class RestHumanReviewClient implements HumanReviewClient {
     }
 
     @Override
+    public UUID createSpeakingReview(CreateSpeakingReview request) {
+        Created created = call(() -> assessment.post().uri("/internal/assessments/human-reviews")
+                .headers(this::forward).body(body(request)).retrieve().body(Created.class),
+                "assessment", CallKind.WRITE, true);
+        if (created.reviewSubmissionId() == null) throw unavailable();
+        return created.reviewSubmissionId();
+    }
+
+    @Override
     public Review fetchReview(UUID reviewSubmissionId, UUID learnerId) {
         return call(() -> assessment.get().uri("/internal/assessments/human-reviews/{id}", reviewSubmissionId)
                 .headers(this::forward).retrieve().body(Review.class), "assessment", CallKind.READ, false);
     }
 
     @Override
+    public AudioUrl modelAnswerUrl(UUID reviewSubmissionId, int index) {
+        return call(() -> {
+            try {
+                return assessment.get().uri("/internal/assessments/human-reviews/{id}/model-answers/{index}/url", reviewSubmissionId, index)
+                        .headers(this::forward).retrieve().body(AudioUrl.class);
+            } catch (HttpClientErrorException.NotFound none) {
+                // Nothing recorded for this question, or the file is past its retention: the learner simply has nothing to play.
+                throw new LearningRequestException(404, "MODEL_ANSWER_NOT_FOUND", "Giám khảo chưa thu giọng mẫu cho câu này, hoặc giọng mẫu đã hết thời gian lưu.");
+            }
+        }, "assessment", CallKind.READ, false);
+    }
+
+    @Override
     public Review cancelReview(UUID reviewSubmissionId) {
         return call(() -> assessment.post().uri("/internal/assessments/human-reviews/{id}/cancel", reviewSubmissionId)
                 .headers(this::forward).retrieve().body(Review.class), "assessment", CallKind.WRITE, false);
+    }
+
+    /** The rubric criteria are left to Assessment: a Speaking review is always graded on FC, LR, GRA and PR. */
+    private static Map<String, Object> body(CreateSpeakingReview request) {
+        Map<String, Object> rubric = new java.util.LinkedHashMap<>();
+        rubric.put("code", request.rubricCode());
+        rubric.put("version", request.rubricVersion());
+        rubric.put("criteria", java.util.List.of());
+        return Map.of("requestId", request.requestId(), "learnerId", request.learnerId(),
+                "sourceSubmissionId", request.sourceSubmissionId(), "source", "PRACTICE", "skill", "SPEAKING",
+                "promptSnapshot", Map.of("stem", request.promptStem()), "rubric", rubric,
+                "recordings", request.recordings().stream().map(recording -> Map.of(
+                        "partNo", recording.partNo(), "questionNo", recording.questionNo(),
+                        "question", recording.question(), "objectKey", recording.objectKey(),
+                        "durationMs", recording.durationMs())).toList(),
+                "examinerId", request.examinerId());
     }
 
     private static Map<String, Object> body(CreateReview request) {
