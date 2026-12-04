@@ -26,7 +26,7 @@ class OutboxSharedRelayMigrationTest {
     @Test
     void waitingEventsAreStillClaimedAndPublishedOnesAreNot() {
         var dataSource = new DriverManagerDataSource(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
-        Flyway.configure().dataSource(dataSource).locations("classpath:db/migration").target("73").load().migrate();
+        Flyway.configure().dataSource(dataSource).locations("classpath:db/migration").target("74").load().migrate();
         JdbcTemplate jdbc = new JdbcTemplate(dataSource);
         UUID waiting = row(jdbc, false);
         UUID published = row(jdbc, true);
