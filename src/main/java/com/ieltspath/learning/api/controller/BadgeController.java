@@ -1,8 +1,8 @@
 package com.ieltspath.learning.api.controller;
 
 import com.ieltspath.commonsecurity.currentuser.CurrentUserProvider;
+import com.ieltspath.learning.api.dto.response.BadgeResponse;
 import com.ieltspath.learning.application.usecase.BadgesUseCase;
-import com.ieltspath.learning.domain.repository.BadgeRepository.Badge;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import lombok.RequiredArgsConstructor;
@@ -33,8 +33,8 @@ public class BadgeController {
     /** Switches a badge on or off. A switched-off badge is no longer awarded; held badges are kept. */
     @PatchMapping("/admin/badges/{code}")
     @PreAuthorize("hasRole('CONTENT_AUTHOR')")
-    public Badge setActive(@PathVariable("code") String code, @Valid @RequestBody ActiveRequest request) {
-        return badges.setActive(code, request.active());
+    public BadgeResponse setActive(@PathVariable("code") String code, @Valid @RequestBody ActiveRequest request) {
+        return BadgeResponse.from(badges.setActive(code, request.active()));
     }
 
     public record ActiveRequest(@NotNull Boolean active) {}
