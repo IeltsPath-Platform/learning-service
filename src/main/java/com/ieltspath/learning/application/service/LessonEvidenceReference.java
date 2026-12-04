@@ -1,13 +1,9 @@
 package com.ieltspath.learning.application.service;
 
-import java.nio.ByteBuffer;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.UUID;
 
 public final class LessonEvidenceReference {
-    private static final UUID DNS_NAMESPACE = UUID.fromString("6ba7b810-9dad-11d1-80b4-00c04fd430c8");
+    private static final UUID DNS_NAMESPACE = NameUuid.DNS_NAMESPACE;
     private static final UUID LESSON_NAMESPACE = uuid5(DNS_NAMESPACE, "ielts-path:lesson_exercise");
     private static final UUID REVIEW_NAMESPACE = uuid5(DNS_NAMESPACE, "ielts-path:review_set");
     private static final UUID PRACTICE_NAMESPACE = uuid5(DNS_NAMESPACE, "ielts-path:practice_set");
@@ -61,17 +57,6 @@ public final class LessonEvidenceReference {
     }
 
     private static UUID uuid5(UUID namespace, String name) {
-        try {
-            MessageDigest digest = MessageDigest.getInstance("SHA-1");
-            digest.update(ByteBuffer.allocate(16).putLong(namespace.getMostSignificantBits())
-                    .putLong(namespace.getLeastSignificantBits()).array());
-            byte[] bytes = digest.digest(name.getBytes(StandardCharsets.UTF_8));
-            bytes[6] = (byte) ((bytes[6] & 0x0f) | 0x50);
-            bytes[8] = (byte) ((bytes[8] & 0x3f) | 0x80);
-            ByteBuffer buffer = ByteBuffer.wrap(bytes);
-            return new UUID(buffer.getLong(), buffer.getLong());
-        } catch (NoSuchAlgorithmException exception) {
-            throw new IllegalStateException("SHA-1 is required for UUIDv5", exception);
-        }
+        return NameUuid.v5(namespace, name);
     }
 }

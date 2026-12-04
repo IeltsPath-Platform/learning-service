@@ -75,6 +75,22 @@ public class JdbcQuestionEventLog implements QuestionEventLog {
     }
 
     @Override
+    public List<PracticeAnswer> practiceAnswersOf(UUID userId, UUID submitRequestId) {
+        return jdbc.query("""
+                SELECT question_version_id, knowledge_point_ids, correct FROM question_attempt_events
+                WHERE user_id = ? AND source = ? AND source_reference_id = ?
+                """, (row, index) -> {
+            boolean correct = row.getBoolean("correct");
+            Boolean judged = row.wasNull() ? null : correct;
+            List<UUID> points = new ArrayList<>();
+            for (Object point : (Object[]) row.getArray("knowledge_point_ids").getArray()) {
+                points.add(UUID.fromString(point.toString()));
+            }
+            return new PracticeAnswer(row.getObject("question_version_id", UUID.class), points, judged);
+        }, userId, QuestionEventSource.PRACTICE_SET.value(), submitRequestId);
+    }
+
+    @Override
     public Map<UUID, EventStats> statsByKnowledgePoint(UUID userId, Collection<UUID> knowledgePointIds, Instant since) {
         if (knowledgePointIds.isEmpty()) return Map.of();
         Map<UUID, Long> medians = new HashMap<>();

@@ -50,7 +50,7 @@ class ApplyPlacementResultUseCaseTest {
         var order = inOrder(lock, results, placements);
         order.verify(lock).lock(user);
         order.verify(results).appliedVersion(user, event.attemptId());
-        order.verify(results).recordVersion(user, event.attemptId(), 1);
+        order.verify(results).recordVersion(user, event.attemptId(), 1, event.resultId());
         order.verify(placements).find(user);
         order.verify(placements).save(any());
         var saved = org.mockito.ArgumentCaptor.forClass(LearnerPlacement.class);
@@ -82,7 +82,7 @@ class ApplyPlacementResultUseCaseTest {
         when(results.appliedVersion(user, replay.attemptId())).thenReturn(Optional.of(2));
         useCase.execute(replay);
         verifyNoInteractions(placements, evidence, curricula, assignments, reviews, courseProgress, courseAssignments);
-        verify(results, never()).recordVersion(user, replay.attemptId(), 2);
+        verify(results, never()).recordVersion(user, replay.attemptId(), 2, replay.resultId());
     }
 
     @Test

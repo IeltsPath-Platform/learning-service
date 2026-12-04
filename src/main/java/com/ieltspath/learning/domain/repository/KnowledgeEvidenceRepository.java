@@ -1,6 +1,7 @@
 package com.ieltspath.learning.domain.repository;
 
 import com.ieltspath.learning.domain.vo.EvidencePoint;
+import com.ieltspath.learning.domain.vo.EvidenceSource;
 import com.ieltspath.learning.domain.vo.KnowledgeEvidence;
 import com.ieltspath.learning.domain.vo.MasteryHistory;
 
@@ -44,4 +45,24 @@ public interface KnowledgeEvidenceRepository {
 
     /** When each of the given knowledge points last received evidence; points without evidence are absent. */
     Map<UUID, Instant> lastEvidenceAt(UUID userId, Collection<UUID> knowledgePointIds);
+
+    /** An evidence row with what is needed to tell which answer wrote it. */
+    record StoredEvidence(UUID knowledgePointId, EvidenceSource source, UUID sourceReferenceId,
+                          UUID questionVersionId) {}
+
+    /**
+     * The learner's evidence of the given sources that was written for one of the question versions. Only rows that
+     * carry their question version (Practice and Speaking Practice answers) are found.
+     */
+    List<StoredEvidence> findByQuestionVersions(UUID userId, Collection<UUID> questionVersionIds,
+                                                Collection<EvidenceSource> sources);
+
+    /**
+     * Removes the learner's evidence of the given sources whose source reference is one of {@code sourceReferenceIds},
+     * so an answer's evidence can be taken back without touching any other row, even one for the same knowledge point.
+     *
+     * @return the knowledge points that lost evidence, so their profiles can be rebuilt
+     */
+    Set<UUID> removeBySourceReferences(UUID userId, Collection<EvidenceSource> sources,
+                                       Collection<UUID> sourceReferenceIds);
 }

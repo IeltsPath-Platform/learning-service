@@ -4,6 +4,8 @@ import com.ieltspath.commonobservability.Correlation;
 import com.ieltspath.commonobservability.OutboxTraceContext;
 import com.ieltspath.events.assessment.AssessmentMessaging;
 import com.ieltspath.events.assessment.SpeakingGradingCompletedV1;
+import com.ieltspath.events.learning.AiResultReportResolvedV1;
+import com.ieltspath.events.learning.LearningMessaging;
 import com.ieltspath.learning.application.port.PlacementSpeakingJobStore;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -25,7 +27,10 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
-/** Relays committed grade events with broker confirmation; retries retain the same event id. */
+/**
+ * Relays Learning's committed events with broker confirmation; retries retain the same event id. Grade results go to
+ * Assessment, and the decision on an AI result report goes to Notification.
+ */
 @Component
 public class PlacementSpeakingOutboxRelay {
     private static final Logger log=LoggerFactory.getLogger(PlacementSpeakingOutboxRelay.class);
@@ -40,18 +45,28 @@ public class PlacementSpeakingOutboxRelay {
         this.jobs=jobs;this.rabbit=rabbit;this.traceContext=traceContext;this.timeout=timeout;
     }
 
+    /** Where an event of a type goes: grade results to Assessment, a new or decided AI result report to Notification. */
+    record Route(String exchange,String routingKey) { }
+
+    static Route route(String eventType) {
+        if(SpeakingGradingCompletedV1.EVENT_TYPE.equals(eventType))
+            return new Route(AssessmentMessaging.EXCHANGE,AssessmentMessaging.SPEAKING_GRADING_COMPLETED_ROUTING_KEY);
+        if(com.ieltspath.events.assessment.EssayGradingCompletedV1.EVENT_TYPE.equals(eventType))
+            return new Route(AssessmentMessaging.EXCHANGE,AssessmentMessaging.ESSAY_GRADING_COMPLETED_ROUTING_KEY);
+        if(AiResultReportResolvedV1.EVENT_TYPE.equals(eventType))
+            return new Route(LearningMessaging.EXCHANGE,LearningMessaging.AI_RESULT_REPORT_RESOLVED_ROUTING_KEY);
+        if(com.ieltspath.events.learning.AiResultReportCreatedV1.EVENT_TYPE.equals(eventType))
+            return new Route(LearningMessaging.EXCHANGE,LearningMessaging.AI_RESULT_REPORT_CREATED_ROUTING_KEY);
+        throw new IllegalStateException("Unknown Learning outbox event type");
+    }
+
     @Scheduled(fixedDelayString="${learning.speaking-grading.outbox-poll-ms:1000}")
     @Transactional
     public void publishPending() {
         for(var event:jobs.claimOutbox(50)) {
             OutboxTraceContext.Scope scope=traceContext.openRelay(event.traceContext());
             try {
-                // Essay grading results leave through the same outbox.
-                String routingKey=SpeakingGradingCompletedV1.EVENT_TYPE.equals(event.eventType())
-                        ? AssessmentMessaging.SPEAKING_GRADING_COMPLETED_ROUTING_KEY
-                        : com.ieltspath.events.assessment.EssayGradingCompletedV1.EVENT_TYPE.equals(event.eventType())
-                        ? AssessmentMessaging.ESSAY_GRADING_COMPLETED_ROUTING_KEY : null;
-                if(routingKey==null)throw new IllegalStateException("Unknown placement Speaking event type");
+                Route route=route(event.eventType());
                 var builder=MessageBuilder.withBody(event.payload().getBytes(StandardCharsets.UTF_8))
                         .setContentType(MessageProperties.CONTENT_TYPE_JSON).setContentEncoding("UTF-8")
                         .setDeliveryMode(MessageDeliveryMode.PERSISTENT).setMessageId(event.id().toString())
@@ -59,9 +74,9 @@ public class PlacementSpeakingOutboxRelay {
                 if(event.correlationId()!=null)builder.setHeader(Correlation.HEADER,event.correlationId());
                 Message message=builder.build();
                 CorrelationData confirmation=new CorrelationData(event.id().toString());
-                rabbit.send(AssessmentMessaging.EXCHANGE,routingKey,message,confirmation);
+                rabbit.send(route.exchange(),route.routingKey(),message,confirmation);
                 CorrelationData.Confirm confirm=confirmation.getFuture().get(timeout.toMillis(),TimeUnit.MILLISECONDS);
-                if(!confirm.isAck()||confirmation.getReturned()!=null)throw new IllegalStateException("Broker did not route placement Speaking event");
+                if(!confirm.isAck()||confirmation.getReturned()!=null)throw new IllegalStateException("Broker did not route Learning event");
                 jobs.markPublished(event.id());
             } catch(InterruptedException interrupted) {
                 Thread.currentThread().interrupt(); jobs.recordPublishFailure(event.id(),"interrupted");

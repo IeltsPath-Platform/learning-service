@@ -125,12 +125,12 @@ class RestLearningContentClientTest {
 
     @Test
     void oldRubricJsonWithoutSubKnowledgePointsReadsAsEmpty() {
-        server.expect(requestTo(INTERNAL_PATH + "/rubrics/IELTS_WRITING/1"))
+        server.expect(requestTo(INTERNAL_PATH + "/rubrics/active?task=TASK_2"))
                 .andRespond(withSuccess("""
                         {"code":"IELTS_WRITING","task":"TASK_2","version":1,"sourceNote":"source",
                          "criteria":[{"code":"CC","name":"CC","description":"","sortOrder":1}],"examples":[]}
                         """, MediaType.APPLICATION_JSON));
-        assertEquals(List.of(), client.getRubricVersion("IELTS_WRITING", 1).criteria().getFirst().subKnowledgePoints());
+        assertEquals(List.of(), client.getActiveRubric("TASK_2").criteria().getFirst().subKnowledgePoints());
     }
 
     @Test
@@ -147,15 +147,6 @@ class RestLearningContentClientTest {
     }
     private static final String BASE_URL = "http://content.test";
 
-    @Test
-    void readsThePublishedHistoricalRubricForAnActivatedPrompt() {
-        server.expect(requestTo(INTERNAL_PATH + "/rubrics/IELTS_WRITING/1"))
-                .andRespond(withSuccess("""
-                        {"code":"IELTS_WRITING","task":"TASK_2","version":1,"sourceNote":"source",
-                         "criteria":[],"examples":[]}
-                        """, MediaType.APPLICATION_JSON));
-        assertEquals(1, client.getRubricVersion("IELTS_WRITING", 1).version());
-    }
     private static final String INTERNAL_PATH = BASE_URL + "/internal/learning-content";
     private static final UUID TOPIC_ID = UUID.fromString("10000000-0000-4000-8000-000000000001");
     private static final UUID KP_ID = UUID.fromString("20000000-0000-4000-8000-000000000003");

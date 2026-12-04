@@ -58,6 +58,7 @@ public class UserDeletionJobWorker {
             "learner_settings",
             "llm_daily_usage",
             "reward_grants",
+            "ai_result_reports",
             "learner_weekly_snapshots",
             "learner_monthly_snapshots",
             "league_members",

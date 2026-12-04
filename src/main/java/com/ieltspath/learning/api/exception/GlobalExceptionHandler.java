@@ -6,6 +6,7 @@ import com.ieltspath.commonsecurity.error.VietnameseErrorMessages;
 import com.ieltspath.events.messaging.InvalidDeadLetterBatchException;
 import com.ieltspath.events.messaging.UnknownDeadLetterQueueException;
 import com.ieltspath.learning.application.exception.AccessUnavailableException;
+import com.ieltspath.learning.application.exception.AiResultReportException;
 import com.ieltspath.learning.application.exception.InsufficientPointsException;
 import com.ieltspath.learning.application.exception.LearningRequestException;
 import com.ieltspath.learning.domain.exception.HeartsDepletedException;
@@ -110,6 +111,12 @@ public class GlobalExceptionHandler {
                 ? Map.of("code", exception.getCode()) : null;
         return response.body(new LearningErrorResponse(detail, exception.getCode(), null,
                 exception.getSubmissionId(), exception.getLessonIds(), null, null, details));
+    }
+
+    /** AI result reports: Vietnamese {@code message} and the stable {@code details.code}, as the contract lists them. */
+    @ExceptionHandler(AiResultReportException.class)
+    public ResponseEntity<ErrorResponse> aiResultReport(AiResultReportException exception, HttpServletRequest request) {
+        return build(HttpStatus.valueOf(exception.getStatus()), exception.getMessage(), request, exception.getDetails());
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)

@@ -49,7 +49,7 @@ class ErrorTrapEvidenceTest {
         assertTrue(withoutMilestone.isEmpty());
     }
 
-    private ErrorTrapCatalog.ErrorTraps catalog() {
-        return new ErrorTrapCatalog.ErrorTraps(Map.of("TFNG_NG_AS_FALSE", child), Map.of(), Map.of());
+    private com.ieltspath.learning.domain.vo.ErrorTraps catalog() {
+        return new com.ieltspath.learning.domain.vo.ErrorTraps(Map.of("TFNG_NG_AS_FALSE", child), Map.of(), Map.of());
     }
 }

@@ -247,17 +247,6 @@ public class RestLearningContentClient implements LearningContentClient {
     }
 
     @Override
-    public WorkItemSubjects workItemSubjects(java.util.Collection<UUID> knowledgePointIds,
-                                             java.util.Collection<UUID> questionVersionIds) {
-        if (knowledgePointIds.isEmpty() && questionVersionIds.isEmpty()) return new WorkItemSubjects(Map.of(), Map.of());
-        return response(CallKind.READ, () -> restClient.post()
-                .uri(INTERNAL_PATH + "/work-item-subjects")
-                .headers(this::forwardRequestHeaders)
-                .body(new WorkItemSubjectsRequest(List.copyOf(knowledgePointIds), List.copyOf(questionVersionIds)))
-                .retrieve().body(WorkItemSubjects.class));
-    }
-
-    @Override
     public SuggestionCandidates suggestionCandidates(List<UUID> knowledgePointIds, java.math.BigDecimal maxBand) {
         return response(CallKind.READ, () -> restClient.post()
                 .uri(INTERNAL_PATH + "/suggestions/candidates")
@@ -269,11 +258,6 @@ public class RestLearningContentClient implements LearningContentClient {
     @Override
     public Rubric getActiveRubric(String task) {
         return get("/rubrics/active?task={task}", new ParameterizedTypeReference<>() { }, task);
-    }
-
-    @Override
-    public Rubric getRubricVersion(String code, int version) {
-        return get("/rubrics/{code}/{version}", new ParameterizedTypeReference<>() { }, code, version);
     }
 
     @Override
@@ -336,7 +320,6 @@ public class RestLearningContentClient implements LearningContentClient {
     private record AvailabilityRequest(List<UUID> knowledgePointIds, List<UUID> excludePackageIds,
                                        int minQuestions) {}
     private record DifficultyRequest(List<UUID> questionVersionIds) {}
-    private record WorkItemSubjectsRequest(List<UUID> knowledgePointIds, List<UUID> questionVersionIds) {}
     private record Difficulties(Map<UUID, String> difficulties) {}
     private record SuggestionRequest(List<UUID> knowledgePointIds, java.math.BigDecimal maxBand) {}
     private record PrerequisitesRequest(List<UUID> ids) {}

@@ -106,7 +106,7 @@ class ApplyHumanReviewResultUseCaseTest {
                 new LearningContentClient.RubricCriterion("CC", "Coherence", "", 2, List.of(), CC)), List.of()));
         when(content.activeErrorTypes()).thenReturn(List.of(
                 new LearningContentClient.ErrorType("LINKER_MISUSE", "Linker", "COHERENCE", 1, "Use the right linker")));
-        when(traps.load()).thenReturn(new ErrorTrapCatalog.ErrorTraps(Map.of("LINKER_MISUSE", TRAP_LINKER),
+        when(traps.load()).thenReturn(new com.ieltspath.learning.domain.vo.ErrorTraps(Map.of("LINKER_MISUSE", TRAP_LINKER),
                 Map.of(TRAP_LINKER, PARENT_LINKER), Map.of()));
         when(access.knownKnowledgePoints(eq(LEARNER), anyCollection())).thenAnswer(invocation ->
                 new HashSet<UUID>(invocation.<Collection<UUID>>getArgument(1)));

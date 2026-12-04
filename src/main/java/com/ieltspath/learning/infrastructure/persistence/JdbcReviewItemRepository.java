@@ -208,11 +208,17 @@ public class JdbcReviewItemRepository implements ReviewItemRepository {
 
     @Override
     public void insertPending(UUID userId, List<ReviewCandidate> candidates, boolean blocking, String triggerKind) {
+        insertPending(userId, candidates, blocking, triggerKind, null);
+    }
+
+    @Override
+    public void insertPending(UUID userId, List<ReviewCandidate> candidates, boolean blocking, String triggerKind,
+                              UUID sourceAttemptId) {
         if (candidates.isEmpty()) return;
         jdbc.getJdbcOperations().batchUpdate("""
                 INSERT INTO review_items (id, user_id, knowledge_point_id, lesson_id, status, skill, trigger_kind,
-                                          blocking)
-                VALUES (?, ?, ?, ?, 'PENDING', ?, ?, ?)
+                                          blocking, source_attempt_id)
+                VALUES (?, ?, ?, ?, 'PENDING', ?, ?, ?, ?)
                 ON CONFLICT (user_id, knowledge_point_id) WHERE status = 'PENDING' DO NOTHING
                 """, candidates, candidates.size(), (statement, review) -> {
             statement.setObject(1, UUID.randomUUID());
@@ -222,6 +228,7 @@ public class JdbcReviewItemRepository implements ReviewItemRepository {
             statement.setString(5, review.skill() == null ? null : review.skill().name());
             statement.setString(6, triggerKind);
             statement.setBoolean(7, blocking);
+            statement.setObject(8, sourceAttemptId);
         });
     }
 
@@ -281,6 +288,57 @@ public class JdbcReviewItemRepository implements ReviewItemRepository {
                   AND trigger_kind = 'WRITING_CRITERION'
                   AND (knowledge_point_id IN (:kpIds) OR criterion_knowledge_point_id IN (:kpIds))
                 """, Map.of("userId", userId, "kpIds", knowledgePointIds));
+    }
+
+    @Override
+    public int cancelOptionalCriterionReviewsFrom(UUID userId, UUID submissionId) {
+        return jdbc.update("""
+                UPDATE review_items SET status = 'CANCELLED', done_at = clock_timestamp()
+                WHERE user_id = :userId AND status = 'PENDING' AND blocking = FALSE
+                  AND trigger_kind IN ('WRITING_CRITERION', 'SPEAKING_CRITERION')
+                  AND source_submission_id = :submissionId
+                """, Map.of("userId", userId, "submissionId", submissionId));
+    }
+
+    @Override
+    public int cancelOptionalErrorPatternReviewsFrom(UUID userId, UUID practiceAttemptId,
+                                                     Collection<UUID> parentKnowledgePointIds) {
+        if (parentKnowledgePointIds.isEmpty()) return 0;
+        return jdbc.update("""
+                UPDATE review_items SET status = 'CANCELLED', done_at = clock_timestamp()
+                WHERE user_id = :userId AND status = 'PENDING' AND blocking = FALSE AND trigger_kind = 'ERROR_PATTERN'
+                  AND source_attempt_id = :attemptId AND knowledge_point_id IN (:kpIds)
+                """, Map.of("userId", userId, "attemptId", practiceAttemptId, "kpIds", parentKnowledgePointIds));
+    }
+
+    @Override
+    public List<UUID> releaseBlockingPracticeReviews(UUID userId, UUID practiceAttemptId,
+                                                     Collection<UUID> knowledgePointIds) {
+        if (knowledgePointIds.isEmpty()) return List.of();
+        // The columns ReviewItem#release changes, written as save() writes them for a review that just became unblocked.
+        List<UUID> released = jdbc.queryForList("""
+                UPDATE review_items SET blocking = FALSE, unblocked_at = clock_timestamp(), stage = 'PRACTICE',
+                    theory_reason = NULL
+                WHERE user_id = :userId AND status = 'PENDING' AND blocking = TRUE AND trigger_kind = 'PRACTICE'
+                  AND source_attempt_id = :attemptId AND knowledge_point_id IN (:kpIds)
+                RETURNING id
+                """, Map.of("userId", userId, "attemptId", practiceAttemptId, "kpIds", knowledgePointIds), UUID.class);
+        releaseWaiting(released);
+        return released;
+    }
+
+    /** Reviews that waited for these (a diagnosis made the root wait for its prerequisites) no longer do. */
+    private void releaseWaiting(Collection<UUID> reviewIds) {
+        if (reviewIds.isEmpty()) return;
+        jdbc.getJdbcOperations().update("""
+                UPDATE review_items
+                SET waiting_on_review_ids = ARRAY(SELECT waited FROM unnest(waiting_on_review_ids) AS waited
+                                                  WHERE waited <> ALL (CAST(? AS uuid[])))
+                WHERE waiting_on_review_ids && CAST(? AS uuid[])
+                """, statement -> {
+            statement.setArray(1, JdbcKnowledgeEvidenceRepository.uuidArray(statement.getConnection(), reviewIds));
+            statement.setArray(2, JdbcKnowledgeEvidenceRepository.uuidArray(statement.getConnection(), reviewIds));
+        });
     }
 
     @Override
@@ -360,13 +418,7 @@ public class JdbcReviewItemRepository implements ReviewItemRepository {
                 done_at = CASE WHEN :status = 'PENDING' THEN NULL ELSE clock_timestamp() END
                 WHERE id = :reviewId AND status = 'PENDING'
                 """, state);
-        if (review.justUnblocked()) {
-            jdbc.update("""
-                    UPDATE review_items
-                    SET waiting_on_review_ids = array_remove(waiting_on_review_ids, :reviewId)
-                    WHERE :reviewId = ANY(waiting_on_review_ids)
-                    """, Map.of("reviewId", review.id()));
-        }
+        if (review.justUnblocked()) releaseWaiting(List.of(review.id()));
     }
 
     @Override

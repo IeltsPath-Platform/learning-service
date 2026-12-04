@@ -295,8 +295,8 @@ class DiagnosticIntegrationTest {
         ReviewResult skipped = getReview.execute(user, review);
         assertEquals("SKIPPED", skipped.reviewStatus());
         assertNotNull(skipped.diagnosticSessionId());
-        assertEquals(1, jdbc.queryForObject("SELECT occurrences FROM content_gap_signals WHERE kp_id = ?",
-                Integer.class, kpB));
+        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM content_gap_signals WHERE kp_id = ?",
+                Integer.class, kpB), "a missing set is no longer recorded");
 
         DiagnosticResult opened = getDiagnostic.execute(user, skipped.diagnosticSessionId());
         var concluded = submitProbe.execute(user, skipped.diagnosticSessionId(),
@@ -323,8 +323,8 @@ class DiagnosticIntegrationTest {
         assertEquals("INCONCLUSIVE", result.conclusionKind());
         assertTrue(result.conclusion().isEmpty());
         assertFalse(result.rootIsGap());
-        assertEquals(1, jdbc.queryForObject("SELECT occurrences FROM content_gap_signals WHERE kp_id = ?",
-                Integer.class, kpA));
+        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM content_gap_signals WHERE kp_id = ?",
+                Integer.class, kpA), "a missing set is no longer recorded");
         ReviewResult resumed = getReview.execute(user, review);
         assertEquals(sessionId, resumed.diagnosticSessionId());
         assertEquals(b3.packageId(), resumed.set().packageId());
@@ -546,8 +546,8 @@ class DiagnosticIntegrationTest {
         assertEquals("CONCLUDED", concluded.status());
         assertEquals("UNKNOWN", concluded.probes().getFirst().result());
         assertEquals("INCONCLUSIVE", concluded.conclusionKind());
-        assertEquals(1, jdbc.queryForObject("SELECT occurrences FROM content_gap_signals WHERE kp_id = ?",
-                Integer.class, kpA));
+        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM content_gap_signals WHERE kp_id = ?",
+                Integer.class, kpA), "a missing set is no longer recorded");
     }
 
     @Test

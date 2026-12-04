@@ -183,16 +183,6 @@ public class JdbcDiagnosticRepository implements DiagnosticRepository {
                 Map.of("id", reviewId, "ids", uuidArray(reviewIds)));
     }
 
-    @Override
-    public void recordContentGap(UUID knowledgePointId) {
-        jdbc.update("""
-                INSERT INTO content_gap_signals (kp_id, occurrences, first_detected_at, last_detected_at)
-                VALUES (:kpId, 1, clock_timestamp(), clock_timestamp())
-                ON CONFLICT (kp_id) DO UPDATE
-                SET occurrences = content_gap_signals.occurrences + 1, last_detected_at = clock_timestamp()
-                """, Map.of("kpId", knowledgePointId));
-    }
-
     private static String uuidArray(Collection<UUID> ids) {
         return ids.stream().map(UUID::toString).collect(Collectors.joining(",", "{", "}"));
     }

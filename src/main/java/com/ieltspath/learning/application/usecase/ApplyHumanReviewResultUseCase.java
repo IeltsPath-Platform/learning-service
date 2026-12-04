@@ -1,5 +1,6 @@
 package com.ieltspath.learning.application.usecase;
 
+import com.ieltspath.learning.domain.vo.ErrorTraps;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -133,7 +134,7 @@ public class ApplyHumanReviewResultUseCase {
 
     /** Everything the review needs from Content and the catalog, read before the lock and the transaction. */
     private record Reads(WritingSubmission essay, Outcome outcome, Set<UUID> known, List<FailedWritingCriterion> failed,
-                         ErrorTrapCatalog.ErrorTraps trapCatalog, Map<UUID, LearningContentClient.KnowledgePoint> details,
+                         ErrorTraps trapCatalog, Map<UUID, LearningContentClient.KnowledgePoint> details,
                          BigDecimal overallBand, boolean passed, Map<UUID, Integer> availability,
                          List<ErrorTrapReviews.PlannedTrap> trapPlan) { }
 
@@ -150,7 +151,7 @@ public class ApplyHumanReviewResultUseCase {
         }
         Set<String> approved = content.activeErrorTypes().stream().map(LearningContentClient.ErrorType::code)
                 .collect(Collectors.toSet());
-        ErrorTrapCatalog.ErrorTraps trapCatalog = traps.load();
+        ErrorTraps trapCatalog = traps.load();
         List<Mark> marks = result.criteria().stream().map(c -> new Mark(c.criterion(), c.band())).toList();
         List<ErrorMark> errors = result.errorCodes().stream().map(e -> new ErrorMark(e.code(), e.count())).toList();
         Outcome outcome = rule.derive(essay.prompt().task(), essay.prompt().passBand(), marks, pointByRubric, errors,

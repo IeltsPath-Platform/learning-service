@@ -1,5 +1,6 @@
 package com.ieltspath.learning.application.usecase;
 
+import com.ieltspath.learning.domain.vo.ErrorTraps;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ieltspath.learning.application.command.SubmitExerciseCommand;
@@ -115,7 +116,7 @@ public class SubmitDiagnosticProbeUseCase {
                 throw new LearningRequestException(409, "PROBE_CLOSED", "Câu hỏi kiểm tra chẩn đoán không còn khả dụng.");
             }
             var graded = grading.grade(version, command.answers(), "Bài kiểm tra chẩn đoán");
-            ErrorTrapCatalog.ErrorTraps trapCatalog = errorTrapEvidence.loadIfNeeded(
+            ErrorTraps trapCatalog = errorTrapEvidence.loadIfNeeded(
                     graded.items().stream().anyMatch(item -> item.answerSpec().get("distractors") instanceof Map<?, ?>));
             Map<String, com.ieltspath.learning.application.service.ErrorTypeTexts.Text> errorTexts =
                     errorTrapEvidence.errorTexts(graded.errorCodes());
@@ -131,7 +132,7 @@ public class SubmitDiagnosticProbeUseCase {
     private ProbeSubmissionRead submitUnderLock(UUID userId, UUID sessionId, UUID probeId,
                                                SubmitExerciseCommand command, DiagnosticProbe preparedProbe,
                                                PackageVersion version, ItemGrading.Graded graded,
-                                               ErrorTrapCatalog.ErrorTraps trapCatalog,
+                                               ErrorTraps trapCatalog,
                                                Map<String, com.ieltspath.learning.application.service.ErrorTypeTexts.Text> errorTexts,
                                                DiagnosticFlow.Prepared diagnosticData) {
         lock.lock(userId);
@@ -184,7 +185,7 @@ public class SubmitDiagnosticProbeUseCase {
     }
 
     private void record(UUID userId, DiagnosticProbe probe, SubmitExerciseCommand command, ItemGrading.Graded graded,
-                        ErrorTrapCatalog.ErrorTraps trapCatalog, DiagnosticFlow.Prepared diagnosticData) {
+                        ErrorTraps trapCatalog, DiagnosticFlow.Prepared diagnosticData) {
         UUID probedPoint = probe.knowledgePointId();
         Map<UUID, Long> durations = AnswerDurations.of(command.answers());
         List<KnowledgeEvidence> answers = new ArrayList<>();

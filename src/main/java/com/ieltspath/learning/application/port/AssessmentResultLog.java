@@ -7,6 +7,6 @@ import java.util.UUID;
 public interface AssessmentResultLog {
     Optional<Integer> appliedVersion(UUID userId, UUID attemptId);
 
-    /** Keeps the highest version. */
-    void recordVersion(UUID userId, UUID attemptId, int resultVersion);
+    /** Keeps the highest version, with the id of the result row that carried it. */
+    void recordVersion(UUID userId, UUID attemptId, int resultVersion, UUID resultId);
 }

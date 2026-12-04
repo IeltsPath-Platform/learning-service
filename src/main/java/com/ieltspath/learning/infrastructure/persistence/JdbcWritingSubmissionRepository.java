@@ -24,7 +24,7 @@ public class JdbcWritingSubmissionRepository implements WritingSubmissionReposit
             id, user_id, lesson_id, block_id, practice_attempt_id, request_id, essay_text, word_count,
             prompt_snapshot::text AS prompt,
             status, point_cost, debit_ledger_entry_id, failure_code, result::text AS result, overall_band, passed,
-            grading_started_at, prompt_version, previous_submission_id, revision_no""";
+            grading_started_at, graded_at, prompt_version, previous_submission_id, revision_no""";
 
     private final JdbcTemplate jdbc;
     private final ObjectMapper json;
@@ -242,6 +242,8 @@ public class JdbcWritingSubmissionRepository implements WritingSubmissionReposit
                         stored.taskKnowledgePointJudgments()),
                 row.getString("prompt_version"), (Boolean) row.getObject("passed"), row.getObject("debit_ledger_entry_id", UUID.class),
                 row.getTimestamp("grading_started_at").toInstant());
+        var gradedAt = row.getTimestamp("graded_at");
+        restored.gradedAt(gradedAt == null ? null : gradedAt.toInstant());
         return previous == null ? restored : restored.revising(previous, row.getInt("revision_no"));
     }
 

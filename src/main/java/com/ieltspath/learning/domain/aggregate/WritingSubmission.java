@@ -41,6 +41,7 @@ public final class WritingSubmission {
     private Boolean passed;
     private UUID ledgerEntryId;
     private Instant gradingStartedAt;
+    private Instant gradedAt;
     private UUID previousSubmissionId;
     private int revisionNo = 1;
 
@@ -260,6 +261,15 @@ public final class WritingSubmission {
     public Boolean passed() { return passed; }
     public UUID ledgerEntryId() { return ledgerEntryId; }
     public Instant gradingStartedAt() { return gradingStartedAt; }
+    /** Restores when a stored essay became GRADED; null while it is not. */
+    public WritingSubmission gradedAt(Instant gradedAt) {
+        this.gradedAt = gradedAt;
+        return this;
+    }
+
+    /** When the essay became GRADED; null before that, and for a submission not read from storage. */
+    public Instant gradedAt() { return gradedAt; }
+
     /** The graded essay this one revises; null for a first essay. */
     public UUID previousSubmissionId() { return previousSubmissionId; }
     public int revisionNo() { return revisionNo; }

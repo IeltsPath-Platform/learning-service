@@ -1,6 +1,7 @@
 package com.ieltspath.learning.infrastructure.persistence;
 
 import com.ieltspath.learning.application.port.AssessmentResultLog;
+import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
 
@@ -24,13 +25,15 @@ public class JdbcAssessmentResultLog implements AssessmentResultLog {
     }
 
     @Override
-    public void recordVersion(UUID userId, UUID attemptId, int resultVersion) {
+    public void recordVersion(UUID userId, UUID attemptId, int resultVersion, UUID resultId) {
         jdbc.update("""
-                INSERT INTO assessment_result_versions (user_id, attempt_id, result_version, processed_at)
-                VALUES (:userId, :attemptId, :version, clock_timestamp())
+                INSERT INTO assessment_result_versions (user_id, attempt_id, result_version, result_id, processed_at)
+                VALUES (:userId, :attemptId, :version, :resultId, clock_timestamp())
                 ON CONFLICT (user_id, attempt_id) DO UPDATE
-                SET result_version = EXCLUDED.result_version, processed_at = EXCLUDED.processed_at
+                SET result_version = EXCLUDED.result_version, result_id = EXCLUDED.result_id,
+                    processed_at = EXCLUDED.processed_at
                 WHERE assessment_result_versions.result_version < EXCLUDED.result_version
-                """, Map.of("userId", userId, "attemptId", attemptId, "version", resultVersion));
+                """, new MapSqlParameterSource().addValue("userId", userId).addValue("attemptId", attemptId)
+                .addValue("version", resultVersion).addValue("resultId", resultId));
     }
 }

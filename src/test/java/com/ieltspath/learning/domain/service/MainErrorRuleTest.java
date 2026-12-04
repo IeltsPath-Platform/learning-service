@@ -1,6 +1,6 @@
 package com.ieltspath.learning.domain.service;
 
-import com.ieltspath.learning.application.service.ErrorTrapCatalog.ErrorTraps;
+import com.ieltspath.learning.domain.vo.ErrorTraps;
 import com.ieltspath.learning.domain.aggregate.MasteryProfile;
 import com.ieltspath.learning.domain.vo.MasteryTier;
 import org.junit.jupiter.api.Test;

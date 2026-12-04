@@ -31,11 +31,17 @@ public class JdbcRewardGrantRepository implements RewardGrantRepository {
 
     @Override
     public void enqueue(UUID userId, String reason, String referenceId, int amount) {
+        enqueue(UUID.randomUUID(), userId, reason, referenceId, amount);
+    }
+
+    @Override
+    public void enqueue(UUID grantId, UUID userId, String reason, String referenceId, int amount) {
+        // No conflict target: the grant id and the (user, reason, reference) key both make a repeat a no-op.
         jdbc.update("""
                 INSERT INTO reward_grants (id, user_id, amount, reason, reference_id, correlation_id, trace_context)
                 VALUES (?, ?, ?, ?, ?, ?, ?)
-                ON CONFLICT (user_id, reason, reference_id) DO NOTHING
-                """, UUID.randomUUID(), userId, amount, reason, referenceId, Correlation.current(),
+                ON CONFLICT DO NOTHING
+                """, grantId, userId, amount, reason, referenceId, Correlation.current(),
                 traceContext == null ? null : traceContext.capture());
     }
 

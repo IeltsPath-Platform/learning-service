@@ -1,6 +1,9 @@
 package com.ieltspath.learning.infrastructure.persistence;
 
+import com.ieltspath.commonobservability.Correlation;
+import com.ieltspath.commonobservability.OutboxTraceContext;
 import com.ieltspath.learning.application.port.PlacementSpeakingJobStore;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Propagation;
@@ -15,7 +18,21 @@ import java.util.UUID;
 public class JdbcPlacementSpeakingJobStore implements PlacementSpeakingJobStore {
     private final JdbcTemplate jdbc;
 
+    @Autowired(required = false)
+    private OutboxTraceContext traceContext;
+
     public JdbcPlacementSpeakingJobStore(JdbcTemplate jdbc) { this.jdbc = jdbc; }
+
+    @Override
+    @Transactional
+    public void appendOutbox(UUID id, String eventType, String payload, Instant createdAt) {
+        jdbc.update("""
+                INSERT INTO placement_speaking_outbox(id,event_type,payload,correlation_id,trace_context,created_at)
+                VALUES (?,?,CAST(? AS JSONB),?,?,?)
+                ON CONFLICT (id) DO NOTHING
+                """, id, eventType, payload, Correlation.current(), traceContext == null ? null : traceContext.capture(),
+                Timestamp.from(createdAt));
+    }
 
     @Override
     @Transactional
@@ -72,8 +89,10 @@ public class JdbcPlacementSpeakingJobStore implements PlacementSpeakingJobStore 
 
     @Override
     public java.util.Optional<Stored> findOwned(UUID attemptId, UUID userId) {
-        return jdbc.query("SELECT status,result::text FROM placement_speaking_jobs WHERE attempt_id=? AND user_id=?",
-                (rs, row) -> new Stored(rs.getString("status"), rs.getString("result")), attemptId, userId)
+        return jdbc.query("SELECT status,result::text,completed_at FROM placement_speaking_jobs WHERE attempt_id=? AND user_id=?",
+                (rs, row) -> new Stored(rs.getString("status"), rs.getString("result"),
+                        rs.getTimestamp("completed_at") == null ? null : rs.getTimestamp("completed_at").toInstant()),
+                attemptId, userId)
                 .stream().findFirst();
     }
 

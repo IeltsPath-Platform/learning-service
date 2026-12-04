@@ -9,7 +9,6 @@ import com.ieltspath.learning.application.exception.LlmUnavailableException;
 import com.ieltspath.learning.application.exception.WritingGradingException;
 import com.ieltspath.learning.application.port.LearningContentClient;
 import com.ieltspath.learning.application.port.TopicCatalog;
-import com.ieltspath.learning.application.port.EssayPromptActivationProvider;
 import com.ieltspath.learning.application.port.LearningContentClient.ErrorType;
 import com.ieltspath.learning.application.port.LearningContentClient.Rubric;
 import com.ieltspath.learning.application.port.LearningContentClient.RubricCriterion;
@@ -62,7 +61,6 @@ public class EssayGrader {
     private final ObjectMapper json;
     private final LearningContentClient content;
     private final TopicCatalog topicCatalog;
-    private final EssayPromptActivationProvider activations;
     private final EssayKnowledgeJudge knowledgeJudge;
     private final String model;
     private final WritingSettings settings;
@@ -70,35 +68,32 @@ public class EssayGrader {
 
     @Autowired
     public EssayGrader(LlmClient llm, ObjectMapper json, LearningContentClient content,
-                       TopicCatalog topicCatalog, EssayPromptActivationProvider activations,
+                       TopicCatalog topicCatalog,
                        EssayKnowledgeJudge knowledgeJudge,
                        @Value("${learning.llm.model:}") String model, WritingSettings settings) {
         this.llm = llm;
         this.json = json;
         this.content = content;
         this.topicCatalog = topicCatalog;
-        this.activations = activations;
         this.knowledgeJudge = knowledgeJudge;
         this.model = model;
         this.settings = settings;
     }
 
     public EssayGrader(LlmClient llm, ObjectMapper json, LearningContentClient content,
-                       EssayPromptActivationProvider activations, EssayKnowledgeJudge knowledgeJudge) {
-        this(llm, json, content, TopicCatalog.direct(content), activations, knowledgeJudge, "", WritingSettings.defaults());
+                       EssayKnowledgeJudge knowledgeJudge) {
+        this(llm, json, content, TopicCatalog.direct(content), knowledgeJudge, "", WritingSettings.defaults());
     }
 
     /** Keeps the existing full constructor available to unit tests while Spring injects the display catalog. */
     public EssayGrader(LlmClient llm, ObjectMapper json, LearningContentClient content,
-                       EssayPromptActivationProvider activations, EssayKnowledgeJudge knowledgeJudge,
-                       String model, WritingSettings settings) {
-        this(llm, json, content, TopicCatalog.direct(content), activations, knowledgeJudge, model, settings);
+                       EssayKnowledgeJudge knowledgeJudge, String model, WritingSettings settings) {
+        this(llm, json, content, TopicCatalog.direct(content), knowledgeJudge, model, settings);
     }
 
     /** Kept for unit tests that construct the original grader directly. */
-    public EssayGrader(LlmClient llm, ObjectMapper json, LearningContentClient content,
-                       EssayPromptActivationProvider activations) {
-        this(llm, json, content, activations, new EssayKnowledgeJudge());
+    public EssayGrader(LlmClient llm, ObjectMapper json, LearningContentClient content) {
+        this(llm, json, content, new EssayKnowledgeJudge());
     }
 
     /** Optional: without a registry the grader still grades, it only stops counting missing evidence. */
@@ -115,10 +110,8 @@ public class EssayGrader {
         }
         Rubric rubric;
         List<ErrorType> errorTypes;
-        String expectedVersion;
         try {
-            expectedVersion = activations.activatedVersion(task.name());
-            rubric = resolveRubric(task, expectedVersion);
+            rubric = content.getActiveRubric(task.name());
             errorTypes = content.activeErrorTypes("WRITING");
         } catch (LearningRequestException exception) {
             throw new WritingGradingException("RUBRIC_UNAVAILABLE");
@@ -128,12 +121,9 @@ public class EssayGrader {
                 || errorTypes == null) {
             throw new WritingGradingException("RUBRIC_UNAVAILABLE");
         }
-        // The activated version names the template; with nothing activated the configured default template is used.
-        String templateVersion = expectedVersion == null ? settings.defaultTemplate() : templateVersionOf(expectedVersion);
+        // The rubric is always the one Content marks as active; the template is the configured default.
+        String templateVersion = settings.defaultTemplate();
         String promptVersion = rubric.code() + "@" + rubric.version() + "+tpl" + templateVersion;
-        if (expectedVersion != null && !expectedVersion.equals(promptVersion)) {
-            throw new WritingGradingException("PROMPT_VERSION_UNAVAILABLE");
-        }
 
         List<ErrorType> taskErrorTypes = appliesTo(errorTypes, task);
         Map<String, ErrorType> allowedCodes = taskErrorTypes.stream().filter(Objects::nonNull)
@@ -166,34 +156,9 @@ public class EssayGrader {
         return new GradedEssay(judged.withModel(model), promptVersion);
     }
 
-    private Rubric resolveRubric(WritingTask task, String expectedVersion) {
-        if (expectedVersion == null) return content.getActiveRubric(task.name());
-        String[] parts = expectedVersion.split("@|\\+tpl", -1);
-        if (parts.length != 3 || parts[0].isBlank() || !isKnownTemplate(parts[2])) {
-            throw new WritingGradingException("PROMPT_VERSION_UNAVAILABLE");
-        }
-        try {
-            int version = Integer.parseInt(parts[1]);
-            if (version < 1) throw new NumberFormatException();
-            return content.getRubricVersion(parts[0], version);
-        } catch (NumberFormatException exception) {
-            throw new WritingGradingException("PROMPT_VERSION_UNAVAILABLE");
-        }
-    }
-
-    private static boolean isKnownTemplate(String version) {
-        return TEMPLATE_VERSION.equals(version) || TEMPLATE_VERSION_2.equals(version) || TEMPLATE_VERSION_3.equals(version);
-    }
-
     /** Templates from the second on ask for taskChecks and the corrections with reasons and certainty. */
     private static boolean hasTaskChecks(String version) {
         return TEMPLATE_VERSION_2.equals(version) || TEMPLATE_VERSION_3.equals(version);
-    }
-
-    private static String templateVersionOf(String activatedVersion) {
-        String[] parts = activatedVersion.split("@|\\+tpl", -1);
-        if (parts.length != 3 || !isKnownTemplate(parts[2])) throw new WritingGradingException("PROMPT_VERSION_UNAVAILABLE");
-        return parts[2];
     }
 
     static String systemPrompt(WritingTask task, Rubric rubric, List<ErrorType> errorTypes) {

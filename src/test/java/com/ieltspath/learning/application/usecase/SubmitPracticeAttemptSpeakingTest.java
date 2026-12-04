@@ -321,7 +321,7 @@ class SubmitPracticeAttemptSpeakingTest {
     @Test
     void speechTheGraderCouldNotTrustGivesNeitherCriterionEvidenceNorReviewsNorTraps() {
         when(errorTraps.loadIfNeeded(anyBoolean())).thenReturn(
-                new ErrorTrapCatalog.ErrorTraps(Map.of("SPK_NO_REASON", trapKp), Map.of(), Map.of()));
+                new com.ieltspath.learning.domain.vo.ErrorTraps(Map.of("SPK_NO_REASON", trapKp), Map.of(), Map.of()));
         answerWithSignals(Map.of("FC", "4.0", "LR", "4.0", "GRA", "4.0", "PR", "4.0"), criterionPoints(),
                 List.of("SPK_NO_REASON"), false);
 
@@ -349,7 +349,7 @@ class SubmitPracticeAttemptSpeakingTest {
     @Test
     void eachMarkedErrorWithATrapPointIsEvidenceAgainstThatPointOnceAndTheRestAreIgnored() {
         UUID other = UUID.randomUUID();
-        when(errorTraps.loadIfNeeded(anyBoolean())).thenReturn(new ErrorTrapCatalog.ErrorTraps(
+        when(errorTraps.loadIfNeeded(anyBoolean())).thenReturn(new com.ieltspath.learning.domain.vo.ErrorTraps(
                 Map.of("SPK_NO_REASON", trapKp, "SPK_NO_LINKER", other), Map.of(), Map.of()));
         answerWithSignals(Map.of("FC", "6.0"), criterionPoints(),
                 List.of("SPK_NO_REASON", "SPK_NO_REASON", "SPK_UNKNOWN", "SPK_NO_LINKER"), true);
@@ -359,7 +359,7 @@ class SubmitPracticeAttemptSpeakingTest {
         var traps = appended().stream().filter(row -> row.source() == EvidenceSource.ERROR_TRAP).toList();
         assertThat(traps).extracting(KnowledgeEvidence::knowledgePointId).containsExactlyInAnyOrder(trapKp, other);
         assertThat(traps).allSatisfy(row -> assertThat(row.correct()).isFalse());
-        verify(errorTraps).createReviews(eq(userId), eq(lessonId), anyList());
+        verify(errorTraps).createReviews(eq(userId), eq(lessonId), anyList(), eq(attemptId));
     }
 
     @Test

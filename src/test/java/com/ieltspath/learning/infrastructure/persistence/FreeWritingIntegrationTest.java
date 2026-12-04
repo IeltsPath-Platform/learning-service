@@ -76,7 +76,6 @@ class FreeWritingIntegrationTest {
     @MockitoBean LearningContentClient content;
     @MockitoBean AccessClient access;
     @MockitoBean LlmClient llm;
-    @MockitoBean com.ieltspath.learning.application.port.EssayPromptActivationProvider promptActivations;
 
     @BeforeEach
     void setUp() {
@@ -92,7 +91,7 @@ class FreeWritingIntegrationTest {
                 new Item(OBJECTIVE, 2, "Pick", null, Map.of("type", "CHOICE", "correct", "A"), "Because",
                         BigDecimal.ONE, List.of()))))));
         when(llm.configured()).thenReturn(true);
-        // No prompt version has been activated yet, so the grader bootstraps from the active rubric of the task.
+        // The grader uses the active rubric of the task.
         when(content.getActiveRubric(anyString())).thenAnswer(invocation -> rubric(invocation.getArgument(0)));
         when(content.activeErrorTypes()).thenReturn(List.of());
         when(access.balance()).thenReturn(30L);

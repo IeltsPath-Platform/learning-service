@@ -1,5 +1,6 @@
 package com.ieltspath.learning.application.service;
 
+import com.ieltspath.learning.domain.vo.ErrorTraps;
 import com.ieltspath.learning.domain.service.TrapEvidenceRule;
 import com.ieltspath.learning.domain.vo.EvidenceSource;
 import com.ieltspath.learning.domain.vo.KnowledgeEvidence;
@@ -30,14 +31,14 @@ public class ErrorTrapEvidence {
         this.errorTypeTexts = errorTypeTexts;
     }
 
-    public ErrorTrapCatalog.ErrorTraps load() { return traps.load(); }
-    public ErrorTrapCatalog.ErrorTraps loadIfNeeded(boolean hasDistractors) {
+    public ErrorTraps load() { return traps.load(); }
+    public ErrorTraps loadIfNeeded(boolean hasDistractors) {
         return hasDistractors ? load() : null;
     }
 
     public void append(List<KnowledgeEvidence> evidence, Set<UUID> withoutMilestone, Map<String, Object> answerSpec,
                        boolean correct, String errorCode, UUID questionVersionId,
-                       Function<UUID, UUID> referenceId, ErrorTrapCatalog.ErrorTraps catalog) {
+                       Function<UUID, UUID> referenceId, ErrorTraps catalog) {
         if (answerSpec == null || !(answerSpec.get("distractors") instanceof Map<?, ?>) || catalog == null) return;
         for (var outcome : TrapEvidenceRule.outcomes(answerSpec, correct, errorCode, catalog.trapKpByCode())) {
             evidence.add(KnowledgeEvidence.of(outcome.trapKnowledgePointId(), outcome.correct(), EvidenceSource.ERROR_TRAP,
@@ -48,10 +49,17 @@ public class ErrorTrapEvidence {
 
     /** Trigger parent reviews only after the caller has stored evidence and refreshed mastery. */
     public void createReviews(UUID userId, UUID submissionLessonId, List<KnowledgeEvidence> evidence) {
+        createReviews(userId, submissionLessonId, evidence, null);
+    }
+
+    /** As above; {@code sourceAttemptId} is the Practice attempt the evidence comes from, null for any other source. */
+    public void createReviews(UUID userId, UUID submissionLessonId, List<KnowledgeEvidence> evidence,
+                              UUID sourceAttemptId) {
         if (evidence == null || evidence.isEmpty()) return;
         Set<UUID> trapKps = evidence.stream().filter(answer -> answer.source() == EvidenceSource.ERROR_TRAP)
                 .map(KnowledgeEvidence::knowledgePointId).collect(Collectors.toSet());
-        reviews.create(userId, submissionLessonId, trapKps);
+        if (sourceAttemptId == null) reviews.create(userId, submissionLessonId, trapKps);
+        else reviews.create(userId, submissionLessonId, trapKps, sourceAttemptId);
     }
 
     /** Resolves all learner-facing labels with one Content lookup for a submission. */

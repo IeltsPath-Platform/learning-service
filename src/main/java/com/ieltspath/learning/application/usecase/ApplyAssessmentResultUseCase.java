@@ -117,7 +117,7 @@ public class ApplyAssessmentResultUseCase {
             regradedKps = evidence.removeAssessmentEvidence(userId, result.attemptId());
             questionEvents.removeAssessmentEvents(userId, result.attemptId());
         }
-        results.recordVersion(userId, result.attemptId(), result.resultVersion());
+        results.recordVersion(userId, result.attemptId(), result.resultVersion(), result.resultId());
         // Every assessment type logs its items, placement included. An item the grader did not judge keeps a null correct.
         List<QuestionAttemptEvent> items = new ArrayList<>();
         for (ItemResult item : result.items()) {

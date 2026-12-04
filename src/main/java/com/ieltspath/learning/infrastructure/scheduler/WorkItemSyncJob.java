@@ -49,7 +49,7 @@ public class WorkItemSyncJob {
 
     /** One round; returns the number of items added, or -1 when another instance holds the lock. */
     public int runOnce() {
-        WorkItemSync.Loaded loaded = sync.loadFromContent();
+        WorkItemSync.Loaded loaded = sync.load();
         Integer added = transaction.execute(status -> {
             Boolean locked = jdbc.queryForObject("SELECT pg_try_advisory_xact_lock(hashtext(?))", Boolean.class,
                     LOCK_NAME);

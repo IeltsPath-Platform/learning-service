@@ -1,7 +1,6 @@
 package com.ieltspath.learning.application.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.ieltspath.learning.application.port.EssayPromptActivationProvider;
 import com.ieltspath.learning.application.port.LearningContentClient;
 import com.ieltspath.learning.domain.vo.EssayPrompt;
 import com.ieltspath.learning.domain.vo.WritingGrade;
@@ -28,16 +27,19 @@ class EssayGraderTaskChecksTest {
 
     private final EssayGraderTest.ScriptedLlm llm = new EssayGraderTest.ScriptedLlm();
     private final LearningContentClient content = mock(LearningContentClient.class);
-    private final EssayPromptActivationProvider activations = mock(EssayPromptActivationProvider.class);
-    private final EssayGrader grader = new EssayGrader(llm, new ObjectMapper(), content, activations);
+    private final EssayGrader grader = graderWith("v2");
 
     @BeforeEach
     void rubricAndCatalogAreAvailable() {
         when(content.activeErrorTypes("WRITING")).thenReturn(List.of(
                 new LearningContentClient.ErrorType("GRAMMAR", "Grammar", "GRAMMAR", 1, "Fix grammar"),
                 new LearningContentClient.ErrorType("T1_DATA_MISREPORTED", "Số liệu sai", "TASK", 3, "Đối chiếu bảng")));
-        when(activations.activatedVersion("TASK_1")).thenReturn("IELTS_ESSAY@1+tplv2");
-        when(activations.activatedVersion("TASK_2")).thenReturn("IELTS_ESSAY@1+tplv2");
+    }
+
+    private EssayGrader graderWith(String template) {
+        WritingSettings settings = new WritingSettings(3, 50, 1000, 10000, 20, 120, 10, "Asia/Ho_Chi_Minh", 2, false,
+                null, null, null, null, null, 30, template);
+        return new EssayGrader(llm, new ObjectMapper(), content, new EssayKnowledgeJudge(), "m", settings);
     }
 
     private static LearningContentClient.Rubric rubric(String task) {
@@ -52,7 +54,6 @@ class EssayGraderTaskChecksTest {
     private void rubricIs(String task) {
         LearningContentClient.Rubric rubric = rubric(task);
         when(content.getActiveRubric(anyString())).thenReturn(rubric);
-        when(content.getRubricVersion(anyString(), anyInt())).thenReturn(rubric);
     }
 
     private EssayPrompt task1() {
@@ -129,10 +130,9 @@ class EssayGraderTaskChecksTest {
 
     @Test
     void theThirdTemplateIsGradedWithItsOwnPromptVersion() {
-        when(activations.activatedVersion("TASK_1")).thenReturn("IELTS_ESSAY@1+tplv3");
         llm.reply(reply("TA", "\"corrections\":[],\"taskChecks\":{\"hasOverview\":false}"));
 
-        var graded = grader.grade(task1(), ESSAY_1);
+        var graded = graderWith("v3").grade(task1(), ESSAY_1);
 
         assertEquals("IELTS_ESSAY@1+tplv3", graded.promptVersion());
         assertEquals(Boolean.FALSE, graded.grade().task1Checks().hasOverview());
@@ -140,10 +140,9 @@ class EssayGraderTaskChecksTest {
 
     @Test
     void theFirstTemplateIgnoresTheChecks() {
-        when(activations.activatedVersion("TASK_1")).thenReturn(null);
         llm.reply(reply("TA", "\"corrections\":[],\"taskChecks\":{\"hasOverview\":false}"));
 
-        WritingGrade grade = grader.grade(task1(), ESSAY_1).grade();
+        WritingGrade grade = graderWith("v1").grade(task1(), ESSAY_1).grade();
 
         assertNull(grade.task1Checks());
         assertNull(grade.task2Checks());
@@ -223,8 +222,8 @@ class EssayGraderTaskChecksTest {
 
     private EssayGrader capped(BigDecimal noOverview, BigDecimal partial, BigDecimal noPosition) {
         WritingSettings settings = new WritingSettings(3, 50, 1000, 10000, 20, 120, 10, "Asia/Ho_Chi_Minh", 2, true,
-                null, null, noOverview, partial, noPosition, 30, "v1");
-        return new EssayGrader(llm, new ObjectMapper(), content, activations, new EssayKnowledgeJudge(), "m", settings);
+                null, null, noOverview, partial, noPosition, 30, "v2");
+        return new EssayGrader(llm, new ObjectMapper(), content, new EssayKnowledgeJudge(), "m", settings);
     }
 
     private static BigDecimal band(WritingGrade grade, String code) {
@@ -247,8 +246,8 @@ class EssayGraderTaskChecksTest {
         var density = new WritingSettings.Density(new BigDecimal("0.75"), new BigDecimal("0.5"), new BigDecimal("0.5"),
                 new BigDecimal("4.0"), null, null, null, null, null, null, null);
         var settings = new WritingSettings(3, 50, 1000, 10000, 20, 120, 10, 20, "Asia/Ho_Chi_Minh", 2, true,
-                null, null, null, null, null, 30, "v1", density);
-        var densityGrader = new EssayGrader(llm, new ObjectMapper(), content, activations, new EssayKnowledgeJudge(), "m", settings);
+                null, null, null, null, null, 30, "v2", density);
+        var densityGrader = new EssayGrader(llm, new ObjectMapper(), content, new EssayKnowledgeJudge(), "m", settings);
         llm.reply(reply("TA", "\"corrections\":["
                 + "{\"excerpt\":\"chart shows\",\"suggestion\":\"x\",\"errorCode\":\"GRAMMAR\",\"reason\":\"r\",\"certainty\":\"ERROR\"},"
                 + "{\"excerpt\":\"rose to 40\",\"suggestion\":\"x\",\"errorCode\":\"GRAMMAR\",\"reason\":\"r\",\"certainty\":\"ERROR\"},"
@@ -266,8 +265,8 @@ class EssayGraderTaskChecksTest {
         var density = new WritingSettings.Density(null, null, null, null, null, null, null, null, null,
                 new BigDecimal("0.5"), new BigDecimal("4.0"));
         var settings = new WritingSettings(3, 50, 1000, 10000, 20, 120, 10, 20, "Asia/Ho_Chi_Minh", 2, true,
-                null, null, null, null, null, 30, "v1", density);
-        return new EssayGrader(llm, new ObjectMapper(), content, activations, new EssayKnowledgeJudge(), "m", settings);
+                null, null, null, null, null, 30, "v2", density);
+        return new EssayGrader(llm, new ObjectMapper(), content, new EssayKnowledgeJudge(), "m", settings);
     }
 
     private static String threeGrammarCorrections(String impedesMeaning) {
@@ -327,8 +326,8 @@ class EssayGraderTaskChecksTest {
 
     private EssayGrader offTopicCapped() {
         WritingSettings settings = new WritingSettings(3, 50, 1000, 10000, 20, 120, 10, "Asia/Ho_Chi_Minh", 2, true,
-                null, new BigDecimal("4.0"), null, null, null, 30, "v1");
-        return new EssayGrader(llm, new ObjectMapper(), content, activations, new EssayKnowledgeJudge(), "m", settings);
+                null, new BigDecimal("4.0"), null, null, null, 30, "v2");
+        return new EssayGrader(llm, new ObjectMapper(), content, new EssayKnowledgeJudge(), "m", settings);
     }
 
     @Test

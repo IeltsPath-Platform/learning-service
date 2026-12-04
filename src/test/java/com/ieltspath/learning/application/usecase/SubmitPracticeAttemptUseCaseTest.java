@@ -82,6 +82,20 @@ class SubmitPracticeAttemptUseCaseTest {
         when(hearts.lose(userId, 0)).thenReturn(new HeartsService.Snapshot(5, 5, null, 5));
     }
 
+    @Test void anEssayWhoseScoreAnExaminerFoundWrongBeforeTheSetWasSubmittedIsNoEvidenceAndRaisesNoReview() {
+        AiResultReportRepository aiReports = mock(AiResultReportRepository.class);
+        when(aiReports.acceptedForScore(eq(userId), argThat(ids -> ids.contains(essayId)))).thenReturn(Set.of(essayId));
+        useCase.setAiReports(aiReports);
+
+        var result = useCase.execute(userId, attemptId, new SubmitExerciseCommand(UUID.randomUUID(), List.of()));
+
+        // The set is still graded on the essay as it stands; only what the wrong score would teach is left out.
+        assertTrue(result.countedAsEvidence());
+        verify(mastery).recordEvidence(eq(userId), argThat(List::isEmpty), anySet());
+        verify(reviews, never()).insertCriterionPending(any(), any(), any(), any(), argThat(criteria -> !criteria.isEmpty()));
+        verify(reviews, never()).insertPracticePending(any(), argThat(candidates -> !candidates.isEmpty()));
+    }
+
     @Test void countedEssayCreatesOnlyTheFailedCriteriaAsOptionalReviews() {
         var result = useCase.execute(userId, attemptId, new SubmitExerciseCommand(UUID.randomUUID(), List.of()));
         assertTrue(result.countedAsEvidence());

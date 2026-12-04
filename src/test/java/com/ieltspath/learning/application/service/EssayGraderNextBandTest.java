@@ -1,7 +1,6 @@
 package com.ieltspath.learning.application.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.ieltspath.learning.application.port.EssayPromptActivationProvider;
 import com.ieltspath.learning.application.port.LearningContentClient;
 import com.ieltspath.learning.domain.vo.EssayPrompt;
 import com.ieltspath.learning.domain.vo.WritingGrade;
@@ -24,7 +23,6 @@ class EssayGraderNextBandTest {
 
     private final EssayGraderTest.ScriptedLlm llm = new EssayGraderTest.ScriptedLlm();
     private final LearningContentClient content = mock(LearningContentClient.class);
-    private final EssayPromptActivationProvider activations = mock(EssayPromptActivationProvider.class);
 
     private static LearningContentClient.RubricBandDescriptor descriptor(String band) {
         return new LearningContentClient.RubricBandDescriptor(new BigDecimal(band), "Band " + band + " descriptor");
@@ -40,7 +38,6 @@ class EssayGraderNextBandTest {
                 new LearningContentClient.RubricCriterion("GRA", "GRA", "d", 4, List.of(descriptor("9.0"))));
         var rubric = new LearningContentClient.Rubric("IELTS_ESSAY", "TASK_2", 1, "source", criteria, List.of());
         when(content.getActiveRubric(anyString())).thenReturn(rubric);
-        when(content.getRubricVersion(anyString(), anyInt())).thenReturn(rubric);
         when(content.activeErrorTypes("WRITING")).thenReturn(List.of());
     }
 
@@ -63,7 +60,7 @@ class EssayGraderNextBandTest {
     void theNextBandIsTheLowestDescribedBandAboveTheCurrentOne() {
         replyWithBands("6", "5.5", "6", "6");
 
-        WritingGrade grade = new EssayGrader(llm, new ObjectMapper(), content, activations).grade(task2(), ESSAY).grade();
+        WritingGrade grade = new EssayGrader(llm, new ObjectMapper(), content).grade(task2(), ESSAY).grade();
 
         assertEquals(0, new BigDecimal("7.0").compareTo(criterion(grade, "TR").nextBand().band()));
         assertEquals("Band 7.0 descriptor", criterion(grade, "TR").nextBand().descriptor());
@@ -73,7 +70,7 @@ class EssayGraderNextBandTest {
     void aBandBetweenTwoDescribedBandsPointsAtTheNextDescribedOne() {
         replyWithBands("6.5", "6", "6", "6");
 
-        WritingGrade grade = new EssayGrader(llm, new ObjectMapper(), content, activations).grade(task2(), ESSAY).grade();
+        WritingGrade grade = new EssayGrader(llm, new ObjectMapper(), content).grade(task2(), ESSAY).grade();
 
         assertEquals(0, new BigDecimal("7.0").compareTo(criterion(grade, "TR").nextBand().band()));
     }
@@ -82,7 +79,7 @@ class EssayGraderNextBandTest {
     void thereIsNoNextBandAtTheTopOfTheRubricOrWhenNothingIsDescribed() {
         replyWithBands("8", "6", "6", "9");
 
-        WritingGrade grade = new EssayGrader(llm, new ObjectMapper(), content, activations).grade(task2(), ESSAY).grade();
+        WritingGrade grade = new EssayGrader(llm, new ObjectMapper(), content).grade(task2(), ESSAY).grade();
 
         assertNull(criterion(grade, "TR").nextBand(), "8.0 is the highest described band");
         assertNull(criterion(grade, "CC").nextBand(), "6.0 is the only described band");
@@ -98,7 +95,7 @@ class EssayGraderNextBandTest {
         WritingSettings withCap = new WritingSettings(3, 50, 1000, 10000, 20, 120, 10, "Asia/Ho_Chi_Minh", 2, true,
                 new BigDecimal("5.0"), null, null, null, null, 30, "v1");
 
-        WritingGrade grade = new EssayGrader(llm, new ObjectMapper(), content, activations, new EssayKnowledgeJudge(), "m",
+        WritingGrade grade = new EssayGrader(llm, new ObjectMapper(), content, new EssayKnowledgeJudge(), "m",
                 withCap).grade(tooShort, ESSAY).grade();
 
         assertEquals(0, new BigDecimal("5.0").compareTo(criterion(grade, "TR").band()));

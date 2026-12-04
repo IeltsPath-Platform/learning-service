@@ -4,7 +4,7 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.verifyNoInteractions;
 import com.ieltspath.learning.application.port.LearningContentClient;
-import com.ieltspath.learning.application.service.ErrorTrapCatalog.ErrorTraps;
+import com.ieltspath.learning.domain.vo.ErrorTraps;
 import com.ieltspath.learning.domain.aggregate.MasteryProfile;
 import com.ieltspath.learning.domain.repository.MasteryProfileRepository;
 import com.ieltspath.learning.domain.repository.KnowledgeEvidenceRepository;
@@ -62,6 +62,18 @@ class ErrorTrapReviewsTest {
 
         verify(reviews).insertPending(user, List.of(new ReviewCandidate(parent, lesson, null)), false, "ERROR_PATTERN");
         verify(content).searchPracticeSets(eq(parent), anyList(), eq(3), eq(1), eq(lesson), eq("TFNG_NG_AS_FALSE"));
+    }
+
+    @Test
+    void aReviewMadeFromAPracticeAttemptRemembersTheAttemptSoAReportCanFindIt() {
+        UUID attempt = UUID.randomUUID();
+
+        subject.create(user, null, List.of(trap), attempt);
+
+        verify(reviews).insertPending(user, List.of(new ReviewCandidate(parent, lesson, null)), false, "ERROR_PATTERN",
+                attempt);
+        verify(reviews, org.mockito.Mockito.never()).insertPending(user, List.of(new ReviewCandidate(parent, lesson, null)),
+                false, "ERROR_PATTERN");
     }
 
     @Test
