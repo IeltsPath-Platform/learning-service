@@ -2,12 +2,9 @@ package com.ieltspath.learning.infrastructure.persistence;
 
 import com.ieltspath.learning.domain.repository.StaffInsightRepository;
 import com.ieltspath.learning.domain.service.AnomalyRules;
-import com.ieltspath.learning.domain.vo.StaffRecords.EdgeStat;
 import com.ieltspath.learning.domain.vo.StaffRecords.FlagKind;
 import com.ieltspath.learning.domain.vo.StaffRecords.FlagStatus;
-import com.ieltspath.learning.domain.vo.StaffRecords.KnowledgePointStat;
 import com.ieltspath.learning.domain.vo.StaffRecords.LearnerFlag;
-import com.ieltspath.learning.domain.vo.StaffRecords.QuestionStat;
 import com.ieltspath.learning.domain.vo.StaffRecords.Queue;
 import com.ieltspath.learning.domain.vo.StaffRecords.WorkItem;
 import com.ieltspath.learning.domain.vo.StaffRecords.WorkKind;
@@ -17,11 +14,8 @@ import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
 
-import java.sql.Array;
-import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Instant;
-import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -179,7 +173,7 @@ public class JdbcStaffInsightRepository implements StaffInsightRepository {
 
     @Override
     public Optional<WorkItem> findWorkItem(UUID id) {
-        return jdbc.query("SELECT " + ITEM_COLUMNS + " FROM work_items WHERE id = :id", params("id", id), ITEM)
+        return jdbc.query("SELECT " + ITEM_COLUMNS + " FROM work_items WHERE id = :id AND queue = 'EXAMINER'", params("id", id), ITEM)
                 .stream().findFirst();
     }
 
@@ -225,13 +219,13 @@ public class JdbcStaffInsightRepository implements StaffInsightRepository {
     @Override
     public List<WorkItem> openWorkItemsOf(UUID userId) {
         return jdbc.query("SELECT " + ITEM_COLUMNS + " FROM work_items WHERE subject_user_id = :userId "
-                + "AND status <> 'DONE' ORDER BY created_at", params("userId", userId), ITEM);
+                + "AND queue = 'EXAMINER' AND status <> 'DONE' ORDER BY created_at", params("userId", userId), ITEM);
     }
 
     @Override
     public List<WorkItem> visibleNotes(UUID userId) {
         return jdbc.query("SELECT " + ITEM_COLUMNS + " FROM work_items WHERE subject_user_id = :userId "
-                + "AND note_visible_to_learner AND note IS NOT NULL ORDER BY updated_at DESC",
+                + "AND queue = 'EXAMINER' AND note_visible_to_learner AND note IS NOT NULL ORDER BY updated_at DESC",
                 params("userId", userId), ITEM);
     }
 
@@ -263,90 +257,5 @@ public class JdbcStaffInsightRepository implements StaffInsightRepository {
                 """, new MapSqlParameterSource(), (row, index) -> new OpenRemediation(row.getObject("id", UUID.class),
                 row.getObject("user_id", UUID.class), row.getObject("course_id", UUID.class),
                 row.getObject("topic_id", UUID.class), row.getString("kind")));
-    }
-
-    @Override
-    public List<UUID> contentGapKnowledgePoints() {
-        return jdbc.queryForList("SELECT kp_id FROM content_gap_signals ORDER BY last_detected_at DESC",
-                new MapSqlParameterSource(), UUID.class);
-    }
-
-    @Override
-    public java.util.Map<UUID, Integer> contentGapOccurrences(Collection<UUID> knowledgePointIds) {
-        java.util.Map<UUID, Integer> occurrences = new java.util.LinkedHashMap<>();
-        if (knowledgePointIds.isEmpty()) return occurrences;
-        jdbc.query("SELECT kp_id, occurrences FROM content_gap_signals WHERE kp_id IN (:ids)",
-                params("ids", List.copyOf(knowledgePointIds)),
-                row -> {
-                    occurrences.put(row.getObject("kp_id", UUID.class), row.getInt("occurrences"));
-                });
-        return occurrences;
-    }
-
-    @Override
-    public List<QuestionStat> questionStats(int minAttempts, int limit) {
-        return jdbc.query("""
-                SELECT question_version_id, count(*) AS attempts, count(*) FILTER (WHERE correct) AS right_count,
-                       percentile_cont(0.5) WITHIN GROUP (ORDER BY duration_ms) AS median_ms,
-                       (SELECT array_agg(code ORDER BY n DESC, code) FROM (
-                            SELECT e2.error_code AS code, count(*) AS n FROM question_attempt_events e2
-                            WHERE e2.question_version_id = e.question_version_id AND e2.first_submission
-                              AND e2.error_code IS NOT NULL GROUP BY e2.error_code ORDER BY n DESC, code LIMIT 3) top)
-                       AS top_errors
-                FROM question_attempt_events e
-                WHERE first_submission AND correct IS NOT NULL
-                GROUP BY question_version_id HAVING count(*) >= :min
-                ORDER BY count(*) DESC, question_version_id LIMIT :limit
-                """, params("min", minAttempts).addValue("limit", limit), (row, index) -> {
-            double median = row.getDouble("median_ms");
-            Long medianMs = row.wasNull() ? null : Math.round(median);
-            return new QuestionStat(row.getObject("question_version_id", UUID.class), row.getInt("attempts"),
-                    row.getInt("right_count"), medianMs, strings(row.getArray("top_errors")));
-        });
-    }
-
-    @Override
-    public List<EdgeStat> edgeStats() {
-        // Probe of prerequisite kp_id made while its parent_kp_id was failing; only concluded diagnoses count.
-        return jdbc.query("""
-                SELECT p.kp_id AS from_kp, p.parent_kp_id AS to_kp, count(*) AS probes,
-                       count(*) FILTER (WHERE p.passed) AS passed,
-                       count(*) FILTER (WHERE p.kp_id = ANY (s.conclusion_kp_ids)) AS as_root
-                FROM diagnostic_probes p JOIN diagnostic_sessions s ON s.id = p.session_id
-                WHERE s.status = 'CONCLUDED' AND p.status = 'ANSWERED'
-                  AND (s.conclusion_kind IS NULL OR s.conclusion_kind NOT IN ('INCONCLUSIVE', 'NO_PREREQUISITES'))
-                GROUP BY p.kp_id, p.parent_kp_id ORDER BY p.kp_id, p.parent_kp_id
-                """, new MapSqlParameterSource(), (row, index) -> new EdgeStat(row.getObject("from_kp", UUID.class),
-                row.getObject("to_kp", UUID.class), row.getInt("probes"), row.getInt("passed"),
-                row.getInt("as_root")));
-    }
-
-    @Override
-    public List<KnowledgePointStat> knowledgePointStats() {
-        return jdbc.query("""
-                SELECT m.knowledge_point_id AS kp, count(*) AS learners, avg(m.mastery) AS average,
-                       coalesce(max(r.times_root), 0) AS times_root, coalesce(max(r.probes), 0) AS probes,
-                       coalesce(max(r.failed), 0) AS failed
-                FROM kp_mastery_profiles m JOIN knowledge_point_catalog catalog
-                  ON catalog.kp_id = m.knowledge_point_id
-                LEFT JOIN (SELECT p.kp_id, count(*) FILTER (WHERE p.kp_id = ANY (s.conclusion_kp_ids)) AS times_root,
-                                  count(*) AS probes, count(*) FILTER (WHERE NOT p.passed) AS failed
-                           FROM diagnostic_probes p JOIN diagnostic_sessions s ON s.id = p.session_id
-                           WHERE s.status = 'CONCLUDED' AND p.status = 'ANSWERED' GROUP BY p.kp_id) r
-                       ON r.kp_id = m.knowledge_point_id
-                WHERE catalog.parent_kp_id IS NULL
-                GROUP BY m.knowledge_point_id ORDER BY m.knowledge_point_id
-                """, new MapSqlParameterSource(), (row, index) -> new KnowledgePointStat(row.getObject("kp", UUID.class),
-                row.getInt("learners"), row.getDouble("average"), row.getInt("times_root"), row.getInt("probes"),
-                row.getInt("failed")));
-    }
-
-    private static List<String> strings(Array array) throws SQLException {
-        if (array == null) return List.of();
-        try {
-            return Arrays.stream((Object[]) array.getArray()).map(Object::toString).toList();
-        } finally {
-            array.free();
-        }
     }
 }

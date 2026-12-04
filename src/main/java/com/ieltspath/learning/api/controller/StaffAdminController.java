@@ -1,11 +1,9 @@
 package com.ieltspath.learning.api.controller;
 
 import com.ieltspath.commonsecurity.currentuser.CurrentUserProvider;
-import com.ieltspath.learning.application.result.StaffInsightResults;
 import com.ieltspath.learning.application.result.WorkItemView;
 import com.ieltspath.learning.application.result.WorkItemPage;
 import com.ieltspath.learning.domain.vo.StaffRecords.WorkKind;
-import com.ieltspath.learning.application.usecase.StaffInsightUseCase;
 import com.ieltspath.learning.application.usecase.StaffWorkUseCase;
 import com.ieltspath.learning.domain.vo.StaffRecords.FlagStatus;
 import com.ieltspath.learning.domain.vo.StaffRecords.LearnerFlag;
@@ -29,24 +27,21 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * The staff area of Learning: anomaly flags, work queues, and statistics for content authors. Examiners work the
- * examiner queue, and content authors work the content queue.
+ * The staff area of Learning: anomaly flags and the Examiner work queue.
  */
 @RestController
 @RequestMapping("/api/learning")
 public class StaffAdminController {
     private final CurrentUserProvider currentUser;
-    private final StaffInsightUseCase insight;
     private final StaffWorkUseCase work;
 
-    public StaffAdminController(CurrentUserProvider currentUser, StaffInsightUseCase insight, StaffWorkUseCase work) {
+    public StaffAdminController(CurrentUserProvider currentUser, StaffWorkUseCase work) {
         this.currentUser = currentUser;
-        this.insight = insight;
         this.work = work;
     }
 
     @GetMapping("/admin/work-items")
-    @PreAuthorize("hasAnyRole('EXAMINER', 'CONTENT_AUTHOR')")
+    @PreAuthorize("hasRole('EXAMINER')")
     public WorkItemPageResponse workItems(@RequestParam(name = "queue", required = false) Queue queue,
                                           @RequestParam(name = "status", required = false) String status,
                                           @RequestParam(name = "kind", required = false) String kind,
@@ -78,7 +73,7 @@ public class StaffAdminController {
     }
 
     @PatchMapping("/admin/work-items/{id}")
-    @PreAuthorize("hasAnyRole('EXAMINER', 'CONTENT_AUTHOR')")
+    @PreAuthorize("hasRole('EXAMINER')")
     public WorkItem updateWorkItem(@PathVariable("id") UUID id, @RequestBody UpdateWorkItemRequest request,
                                    Authentication authentication) {
         return work.update(queues(authentication), currentUser.requireUserId(), id,
@@ -90,19 +85,6 @@ public class StaffAdminController {
     @PreAuthorize("hasRole('EXAMINER')")
     public LearnerFlag reviewFlag(@PathVariable("id") UUID id, @RequestBody ReviewFlagRequest request) {
         return work.reviewFlag(currentUser.requireUserId(), id, request.status(), request.note());
-    }
-
-    @GetMapping("/admin/question-stats")
-    @PreAuthorize("hasRole('CONTENT_AUTHOR')")
-    public StaffInsightResults.QuestionStats questionStats(
-            @RequestParam(name = "minAttempts", defaultValue = "20") int minAttempts) {
-        return insight.questionStats(minAttempts);
-    }
-
-    @GetMapping("/admin/tree-quality")
-    @PreAuthorize("hasRole('CONTENT_AUTHOR')")
-    public StaffInsightResults.TreeQuality treeQuality(@RequestParam(name = "courseId", required = false) UUID courseId) {
-        return insight.treeQuality(courseId);
     }
 
     /** Notes staff chose to show the learner. */
@@ -119,14 +101,13 @@ public class StaffAdminController {
         for (var authority : authentication.getAuthorities()) {
             switch (authority.getAuthority()) {
                 case "ROLE_EXAMINER" -> queues.add(Queue.EXAMINER);
-                case "ROLE_CONTENT_AUTHOR" -> queues.add(Queue.CONTENT_AUTHOR);
                 default -> { }
             }
         }
         return queues;
     }
 
-    /** A work item as before, plus {@code subject}: what a content item is about, or null. */
+    /** A work item plus {@code subject}: what the item is about, or null. */
     public record WorkItemResponse(UUID id, Queue queue, WorkKind kind, UUID subjectUserId, UUID subjectRef,
                                    String detail, WorkStatus status, UUID assigneeId, String action, String result,
                                    String note, boolean noteVisibleToLearner, java.time.Instant createdAt,
