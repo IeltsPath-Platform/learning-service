@@ -95,29 +95,4 @@ public class JdbcPlacementSpeakingJobStore implements PlacementSpeakingJobStore 
                 attemptId, userId)
                 .stream().findFirst();
     }
-
-    @Override
-    @Transactional
-    public List<OutboxEvent> claimOutbox(int limit) {
-        return jdbc.query("""
-                SELECT id,event_type,payload::text,created_at,correlation_id,trace_context
-                FROM placement_speaking_outbox WHERE published_at IS NULL
-                ORDER BY created_at LIMIT ? FOR UPDATE SKIP LOCKED
-                """, (rs, row) -> new OutboxEvent(rs.getObject("id",UUID.class),rs.getString("event_type"),
-                rs.getString("payload"),rs.getTimestamp("created_at").toInstant(),rs.getString("correlation_id"),
-                rs.getString("trace_context")), limit);
-    }
-
-    @Override
-    @Transactional
-    public void markPublished(UUID id) {
-        jdbc.update("UPDATE placement_speaking_outbox SET published_at=CURRENT_TIMESTAMP,retry_count=retry_count+1 WHERE id=?", id);
-    }
-
-    @Override
-    @Transactional
-    public void recordPublishFailure(UUID id, String message) {
-        String kept = message == null ? "unknown" : message.substring(0,Math.min(2000,message.length()));
-        jdbc.update("UPDATE placement_speaking_outbox SET retry_count=retry_count+1,last_error=? WHERE id=?", kept,id);
-    }
 }
