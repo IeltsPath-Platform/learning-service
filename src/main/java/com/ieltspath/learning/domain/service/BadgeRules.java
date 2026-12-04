@@ -14,10 +14,14 @@ public final class BadgeRules {
     public static final String COURSE_PASSED = "COURSE_PASSED";
 
     /** Badge code by the count it needs, for each countable family. */
-    public static final Map<String, Integer> STREAK = targets("STREAK_7", 7, "STREAK_30", 30, "STREAK_100", 100);
-    public static final Map<String, Integer> MAINTAINED = targets("KP_MAINTAIN_10", 10, "KP_MAINTAIN_50", 50);
-    public static final Map<String, Integer> LEVEL = targets("LEVEL_10", 10);
-    public static final Map<String, Integer> QUESTS = targets("QUESTS_30", 30);
+    public static final Map<String, Integer> STREAK = targets("STREAK_3", 3, "STREAK_7", 7, "STREAK_14", 14, "STREAK_30", 30,
+            "STREAK_60", 60, "STREAK_100", 100, "STREAK_200", 200, "STREAK_365", 365);
+    public static final Map<String, Integer> MAINTAINED = targets("KP_MAINTAIN_5", 5, "KP_MAINTAIN_10", 10,
+            "KP_MAINTAIN_25", 25, "KP_MAINTAIN_50", 50, "KP_MAINTAIN_100", 100, "KP_MAINTAIN_200", 200);
+    public static final Map<String, Integer> LEVEL = targets("LEVEL_5", 5, "LEVEL_10", 10, "LEVEL_20", 20, "LEVEL_30", 30,
+            "LEVEL_50", 50);
+    public static final Map<String, Integer> QUESTS = targets("QUESTS_10", 10, "QUESTS_30", 30, "QUESTS_100", 100,
+            "QUESTS_300", 300);
 
     private BadgeRules() {}
 
