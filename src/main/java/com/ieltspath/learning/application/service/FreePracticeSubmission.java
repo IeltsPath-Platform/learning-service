@@ -1,5 +1,6 @@
 package com.ieltspath.learning.application.service;
 
+import com.ieltspath.learning.domain.vo.ErrorTraps;
 import com.ieltspath.learning.application.command.SubmitExerciseCommand;
 import com.ieltspath.learning.application.exception.LearningRequestException;
 import com.ieltspath.learning.application.port.LearningContentClient;
@@ -75,7 +76,7 @@ public class FreePracticeSubmission {
         List<KnowledgeEvidence> firstAnswers = new ArrayList<>();
         List<QuestionAttemptEvent> events = new ArrayList<>();
         List<PracticeSubmission.Answer> results = new ArrayList<>();
-        ErrorTrapCatalog.ErrorTraps trapCatalog = errorTrapEvidence.loadIfNeeded(
+        ErrorTraps trapCatalog = errorTrapEvidence.loadIfNeeded(
                 graded.items().stream().anyMatch(item -> item.answerSpec().get("distractors") instanceof Map<?, ?>));
         Map<String, ErrorTypeTexts.Text> errorTexts = errorTrapEvidence.errorTexts(graded.errorCodes());
         Set<UUID> withoutMilestone = new java.util.HashSet<>();

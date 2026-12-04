@@ -152,7 +152,7 @@ class AiResultReviewEffectsTest {
 
     @Test
     void aPracticeEssaysLostTrapEvidenceCancelsTheOptionalErrorPatternReviewOfItsParentFromThatAttempt() {
-        when(traps.load()).thenReturn(new ErrorTrapCatalog.ErrorTraps(Map.of(), Map.of(trapPoint, parentPoint), Map.of()));
+        when(traps.load()).thenReturn(new com.ieltspath.learning.domain.vo.ErrorTraps(Map.of(), Map.of(trapPoint, parentPoint), Map.of()));
         attemptSubmitted(submitRequest);
         when(events.practiceAnswersOf(learner, submitRequest)).thenReturn(List.of());
 
@@ -164,7 +164,7 @@ class AiResultReviewEffectsTest {
 
     @Test
     void aPracticeSpeakingSubmissionsLostTrapEvidenceCancelsTheErrorPatternReviewOfItsParent() {
-        when(traps.load()).thenReturn(new ErrorTrapCatalog.ErrorTraps(Map.of(), Map.of(trapPoint, parentPoint), Map.of()));
+        when(traps.load()).thenReturn(new com.ieltspath.learning.domain.vo.ErrorTraps(Map.of(), Map.of(trapPoint, parentPoint), Map.of()));
         SpeakingSubmission submission = AiResultReportFixtures.speaking(learner, attemptId,
                 SpeakingSubmissionStatus.GRADED, 5, UUID.randomUUID(), essayQuestion);
 
@@ -176,7 +176,7 @@ class AiResultReviewEffectsTest {
 
     @Test
     void withoutAnyLostTrapPointOrWithoutAnAttemptNoErrorPatternReviewIsTouched() {
-        when(traps.load()).thenReturn(new ErrorTrapCatalog.ErrorTraps(Map.of(), Map.of(trapPoint, parentPoint), Map.of()));
+        when(traps.load()).thenReturn(new com.ieltspath.learning.domain.vo.ErrorTraps(Map.of(), Map.of(trapPoint, parentPoint), Map.of()));
         SpeakingSubmission free = AiResultReportFixtures.speaking(learner, null, SpeakingSubmissionStatus.GRADED, 5,
                 UUID.randomUUID(), essayQuestion);
         WritingSubmission lessonEssay = AiResultReportFixtures.lessonEssay(learner, prompt,

@@ -4,7 +4,7 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.verifyNoInteractions;
 import com.ieltspath.learning.application.port.LearningContentClient;
-import com.ieltspath.learning.application.service.ErrorTrapCatalog.ErrorTraps;
+import com.ieltspath.learning.domain.vo.ErrorTraps;
 import com.ieltspath.learning.domain.aggregate.MasteryProfile;
 import com.ieltspath.learning.domain.repository.MasteryProfileRepository;
 import com.ieltspath.learning.domain.repository.KnowledgeEvidenceRepository;

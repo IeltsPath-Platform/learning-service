@@ -1,5 +1,6 @@
 package com.ieltspath.learning.application.usecase;
 
+import com.ieltspath.learning.domain.vo.ErrorTraps;
 import com.ieltspath.learning.application.command.SubmitExerciseCommand;
 import com.ieltspath.learning.application.exception.LearningRequestException;
 import com.ieltspath.learning.application.port.LearnerLock;
@@ -185,7 +186,7 @@ public class SubmitPracticeAttemptUseCase {
         Set<UUID> criterionOnly = new HashSet<>();
         List<FailedWritingCriterion> failedCriteria = new ArrayList<>();
         List<FailedWritingCriterion> failedSpeaking = new ArrayList<>();
-        ErrorTrapCatalog.ErrorTraps trapCatalog = errorTrapEvidence.loadIfNeeded(graded.items().stream().anyMatch(
+        ErrorTraps trapCatalog = errorTrapEvidence.loadIfNeeded(graded.items().stream().anyMatch(
                 item -> item.answerSpec().get("distractors") instanceof Map<?, ?> || ItemGrading.isSpeaking(item)));
         List<String> feedbackCodes = graded.errorCodes().stream().filter(Objects::nonNull).toList();
         Map<String, com.ieltspath.learning.application.service.ErrorTypeTexts.Text> errorTexts =

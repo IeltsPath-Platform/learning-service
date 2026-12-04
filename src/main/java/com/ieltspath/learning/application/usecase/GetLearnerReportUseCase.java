@@ -1,5 +1,6 @@
 package com.ieltspath.learning.application.usecase;
 
+import com.ieltspath.learning.domain.vo.ErrorTraps;
 import com.ieltspath.learning.application.port.LearnerGoalClient;
 import com.ieltspath.learning.application.result.LearnerReportResult.EstimatedBand;
 import com.ieltspath.learning.application.result.LearnerReportResult.FocusPoint;
@@ -148,7 +149,7 @@ public class GetLearnerReportUseCase {
 
     private static List<ErrorEntry> mainErrorEntries(UUID parentId, EventStats stats,
                                                       List<MasteryProfile> trapProfiles,
-                                                      ErrorTrapCatalog.ErrorTraps catalog) {
+                                                      ErrorTraps catalog) {
         if (catalog == null) return stats == null ? List.of() : stats.errors().stream()
                 .map(error -> new ErrorEntry(error.code(), error.count())).toList();
         String main = MainErrorRule.mainErrorCode(parentId, trapProfiles, catalog).orElse(null);

@@ -1,5 +1,6 @@
 package com.ieltspath.learning.application.service;
 
+import com.ieltspath.learning.domain.vo.ErrorTraps;
 import com.ieltspath.learning.application.port.LearningContentClient;
 import com.ieltspath.learning.domain.aggregate.MasteryProfile;
 import com.ieltspath.learning.domain.repository.KnowledgeEvidenceRepository;
@@ -70,7 +71,7 @@ public class ErrorTrapReviews {
     public void create(UUID userId, UUID submissionLessonId, Collection<UUID> trapKpsWithNewEvidence,
                        UUID sourceAttemptId) {
         if (limit == 0 || trapKpsWithNewEvidence == null || trapKpsWithNewEvidence.isEmpty()) return;
-        ErrorTrapCatalog.ErrorTraps traps = catalog.load();
+        ErrorTraps traps = catalog.load();
         if (traps == null || traps.parentByTrapKp().isEmpty()) return;
 
         List<MasteryProfile> trapProfiles = profiles.findErrorTrapProfiles(userId);
@@ -132,7 +133,7 @@ public class ErrorTrapReviews {
      */
     public int createForMarkedCodes(UUID userId, UUID submissionLessonId, Collection<MarkedErrorTrap> marked, int maxReviews) {
         if (maxReviews <= 0 || marked == null || marked.isEmpty()) return 0;
-        ErrorTrapCatalog.ErrorTraps traps = catalog.load();
+        ErrorTraps traps = catalog.load();
         if (traps == null || traps.parentByTrapKp().isEmpty()) return 0;
 
         Set<UUID> pendingKps = reviews.findPending(userId).stream()
@@ -181,7 +182,7 @@ public class ErrorTrapReviews {
      */
     public List<PlannedTrap> plan(UUID userId, UUID submissionLessonId, Collection<MarkedErrorTrap> marked) {
         if (marked == null || marked.isEmpty()) return List.of();
-        ErrorTrapCatalog.ErrorTraps traps = catalog.load();
+        ErrorTraps traps = catalog.load();
         if (traps == null || traps.parentByTrapKp().isEmpty()) return List.of();
         Set<UUID> excluded = new HashSet<>(attempts.revealedPackageIds(userId));
         excluded.addAll(reviews.assignedPackageIds(userId));

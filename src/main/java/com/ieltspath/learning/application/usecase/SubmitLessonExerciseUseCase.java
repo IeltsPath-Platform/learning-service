@@ -1,5 +1,6 @@
 package com.ieltspath.learning.application.usecase;
 
+import com.ieltspath.learning.domain.vo.ErrorTraps;
 import com.ieltspath.learning.application.command.SubmitExerciseCommand;
 import com.ieltspath.learning.application.exception.LearningRequestException;
 import com.ieltspath.learning.application.port.ExerciseSubmissionLog;
@@ -144,7 +145,7 @@ public class SubmitLessonExerciseUseCase {
         if (firstSubmission) {
             List<KnowledgeEvidence> firstAnswers = new ArrayList<>();
             Set<UUID> withoutMilestone = new HashSet<>();
-            ErrorTrapCatalog.ErrorTraps trapCatalog = errorTrapEvidence.loadIfNeeded(
+            ErrorTraps trapCatalog = errorTrapEvidence.loadIfNeeded(
                     questions.stream().anyMatch(question -> question.answerSpec().get("distractors") instanceof Map<?, ?>));
             for (int index = 0; index < questions.size(); index++) {
                 Question question = questions.get(index);

@@ -263,7 +263,7 @@ class AiResultReportAcceptanceIntegrationTest {
         WritingSubmission essay = AiResultReportFixtures.practiceEssay(user, attempt, AiResultReportFixtures.prompt(
                 essayQuestion, List.of(essayOnly, shared)), AiResultReportFixtures.grade(), 3, ledger);
         when(writing.findOwned(essay.id(), user)).thenReturn(Optional.of(essay));
-        when(traps.load()).thenReturn(new ErrorTrapCatalog.ErrorTraps(Map.of(), Map.of(), Map.of()));
+        when(traps.load()).thenReturn(new com.ieltspath.learning.domain.vo.ErrorTraps(Map.of(), Map.of(), Map.of()));
         // The evidence the attempt wrote, and evidence that must stay.
         UUID ownPractice = LessonEvidenceReference.forPracticeSet(request, essayQuestion, essayOnly);
         UUID ownShared = LessonEvidenceReference.forPracticeSet(request, essayQuestion, shared);
@@ -375,7 +375,7 @@ class AiResultReportAcceptanceIntegrationTest {
                 ledger, question);
         when(speaking.findOwned(submission.id(), user)).thenReturn(Optional.of(submission));
         when(speaking.findLatestForAttempt(user, attempt)).thenReturn(Optional.of(submission));
-        when(traps.load()).thenReturn(new ErrorTrapCatalog.ErrorTraps(Map.of(),
+        when(traps.load()).thenReturn(new com.ieltspath.learning.domain.vo.ErrorTraps(Map.of(),
                 Map.of(trap, parent, legacyTrap, legacyParent), Map.of()));
         UUID spoken = LessonEvidenceReference.forPracticeSet(request, question, spokenPoint);
         UUID spokenTrap = LessonEvidenceReference.forPracticeSet(request, question, trap);

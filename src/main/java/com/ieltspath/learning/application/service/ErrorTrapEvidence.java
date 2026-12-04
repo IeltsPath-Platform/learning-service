@@ -1,5 +1,6 @@
 package com.ieltspath.learning.application.service;
 
+import com.ieltspath.learning.domain.vo.ErrorTraps;
 import com.ieltspath.learning.domain.service.TrapEvidenceRule;
 import com.ieltspath.learning.domain.vo.EvidenceSource;
 import com.ieltspath.learning.domain.vo.KnowledgeEvidence;
@@ -30,14 +31,14 @@ public class ErrorTrapEvidence {
         this.errorTypeTexts = errorTypeTexts;
     }
 
-    public ErrorTrapCatalog.ErrorTraps load() { return traps.load(); }
-    public ErrorTrapCatalog.ErrorTraps loadIfNeeded(boolean hasDistractors) {
+    public ErrorTraps load() { return traps.load(); }
+    public ErrorTraps loadIfNeeded(boolean hasDistractors) {
         return hasDistractors ? load() : null;
     }
 
     public void append(List<KnowledgeEvidence> evidence, Set<UUID> withoutMilestone, Map<String, Object> answerSpec,
                        boolean correct, String errorCode, UUID questionVersionId,
-                       Function<UUID, UUID> referenceId, ErrorTrapCatalog.ErrorTraps catalog) {
+                       Function<UUID, UUID> referenceId, ErrorTraps catalog) {
         if (answerSpec == null || !(answerSpec.get("distractors") instanceof Map<?, ?>) || catalog == null) return;
         for (var outcome : TrapEvidenceRule.outcomes(answerSpec, correct, errorCode, catalog.trapKpByCode())) {
             evidence.add(KnowledgeEvidence.of(outcome.trapKnowledgePointId(), outcome.correct(), EvidenceSource.ERROR_TRAP,

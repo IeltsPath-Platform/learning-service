@@ -1,5 +1,6 @@
 package com.ieltspath.learning.application.usecase;
 
+import com.ieltspath.learning.domain.vo.ErrorTraps;
 import com.ieltspath.learning.application.command.SubmitReviewCommand;
 import com.ieltspath.learning.application.exception.LearningRequestException;
 import com.ieltspath.learning.application.port.LearnerLock;
@@ -121,7 +122,7 @@ public class SubmitReviewUseCase {
             throw new LearningRequestException(409, "REVIEW_SET_CLOSED", "Bộ bài ôn tập không còn khả dụng.");
         }
         var graded = grading.grade(version, command.answers(), "Bộ bài ôn tập");
-        ErrorTrapCatalog.ErrorTraps trapCatalog = errorTrapEvidence.loadIfNeeded(
+        ErrorTraps trapCatalog = errorTrapEvidence.loadIfNeeded(
                 graded.items().stream().anyMatch(item -> item.answerSpec().get("distractors") instanceof Map<?, ?>));
         Map<String, com.ieltspath.learning.application.service.ErrorTypeTexts.Text> errorTexts =
                 errorTrapEvidence.errorTexts(graded.errorCodes());
@@ -138,7 +139,7 @@ public class SubmitReviewUseCase {
     private ReviewSubmissionResult submitWithinTransaction(UUID userId, UUID reviewId, SubmitReviewCommand command,
                                                             ReviewSet preparedSet, ItemGrading.Graded graded,
                                                             PackageVersion version,
-                                                            ErrorTrapCatalog.ErrorTraps trapCatalog,
+                                                            ErrorTraps trapCatalog,
                                                             Map<String, com.ieltspath.learning.application.service.ErrorTypeTexts.Text> errorTexts,
                                                             List<LessonPracticeSet> practiceSets) {
         lock.lock(userId);

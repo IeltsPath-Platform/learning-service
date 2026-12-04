@@ -1,6 +1,7 @@
 package com.ieltspath.learning.application.service;
 
 import com.ieltspath.learning.domain.repository.KnowledgePointCatalogRepository;
+import com.ieltspath.learning.domain.vo.ErrorTraps;
 import com.ieltspath.learning.domain.vo.KnowledgePointCatalogEntry;
 import org.springframework.stereotype.Component;
 
@@ -32,7 +33,4 @@ public class ErrorTrapCatalog {
         byParent.forEach((parent, children) -> immutable.put(parent, List.copyOf(children)));
         return new ErrorTraps(Map.copyOf(byCode), Map.copyOf(parentByTrap), Map.copyOf(immutable));
     }
-
-    public record ErrorTraps(Map<String, UUID> trapKpByCode, Map<UUID, UUID> parentByTrapKp,
-                             Map<UUID, List<UUID>> trapKpsByParent) {}
 }

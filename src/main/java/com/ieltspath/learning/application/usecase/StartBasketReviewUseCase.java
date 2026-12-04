@@ -1,5 +1,6 @@
 package com.ieltspath.learning.application.usecase;
 
+import com.ieltspath.learning.domain.vo.ErrorTraps;
 import com.ieltspath.learning.application.exception.LearningRequestException;
 import com.ieltspath.learning.application.exception.AccessUnavailableException;
 import com.ieltspath.learning.application.port.LearnerLock;
@@ -73,7 +74,7 @@ public class StartBasketReviewUseCase {
     }
 
     public ReviewResult execute(UUID userId, UUID knowledgePointId) {
-        ErrorTrapCatalog.ErrorTraps traps = errorTraps == null ? null : errorTraps.load();
+        ErrorTraps traps = errorTraps == null ? null : errorTraps.load();
         if (traps != null && traps.parentByTrapKp().containsKey(knowledgePointId)) {
             throw new LearningRequestException(409, "NOT_IN_REVIEW_BASKET",
                     "Điểm kiến thức này không nằm trong giỏ ôn tập.");
