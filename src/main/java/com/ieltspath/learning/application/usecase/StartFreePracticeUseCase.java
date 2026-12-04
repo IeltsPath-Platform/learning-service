@@ -13,6 +13,7 @@ import com.ieltspath.learning.application.service.ItemGrading;
 import com.ieltspath.learning.application.service.KnowledgePointDirectory;
 import com.ieltspath.learning.application.service.PaywallGate;
 import com.ieltspath.learning.application.service.PracticeAttemptViewAssembler;
+import com.ieltspath.learning.application.service.RemoteReads;
 import com.ieltspath.learning.domain.aggregate.PracticeAttempt;
 import com.ieltspath.learning.domain.exception.LearningGateException;
 import com.ieltspath.learning.domain.repository.LearnerCurriculumRepository;
@@ -78,15 +79,22 @@ public class StartFreePracticeUseCase {
         this.reserve = reserve;
     }
 
+    /**
+     * Plan maximum is read before the transaction. Everything else that other services answer (the topic sequence, the free
+     * courses, the unseen sets, the plan, each candidate's package) is asked outside the transaction: the first time a rule
+     * needs an answer it does not hold, the transaction rolls back, the call is made with nothing held, and the rules run again.
+     * A rule that refuses before a call is reached never makes it, and the calls are made in the order the rules reach them.
+     */
     public PracticeAttemptView execute(UUID userId, UUID knowledgePointId) {
         int heartsMax = hearts.planMax(userId); // Access answers before any transaction opens
-        return transaction.execute(status -> executeLocked(userId, knowledgePointId, heartsMax));
+        return RemoteReads.run(transaction, reads -> executeLocked(userId, knowledgePointId, heartsMax, reads));
     }
 
-    private PracticeAttemptView executeLocked(UUID userId, UUID knowledgePointId, int heartsMax) {
+    private PracticeAttemptView executeLocked(UUID userId, UUID knowledgePointId, int heartsMax, RemoteReads reads) {
         lock.lock(userId);
-        Topic topic = topicOf(knowledgePointId);
-        PaywallGate.Request paywallRequest = paywall.forLearner(userId);
+        Topic topic = topicOf(knowledgePointId, reads);
+        PaywallGate.Request paywallRequest = paywall.forLearner(userId,
+                () -> reads.get(RemoteReads.key("freeCourses"), () -> content.getFreeCourseIds()));
         paywallRequest.requireKnowledgePointOpen(topic, point(topic, knowledgePointId));
         requireOpenCourse(userId, topic);
         hearts.requireHearts(userId, heartsMax);
@@ -97,22 +105,29 @@ public class StartFreePracticeUseCase {
         Set<UUID> excluded = new HashSet<>(attempts.revealedPackageIds(userId));
         excluded.addAll(reviews.assignedPackageIds(userId));
         List<UUID> excludedList = excluded.stream().sorted(Comparator.comparing(UUID::toString)).toList();
-        int unseen = content.practiceSetAvailability(List.of(knowledgePointId), excludedList,
-                GetReviewBasketUseCase.MIN_SET_QUESTIONS).getOrDefault(knowledgePointId, 0);
+        List<UUID> points = List.of(knowledgePointId);
+        int unseen = reads.get(RemoteReads.key("practiceSetAvailability", points, excludedList,
+                        GetReviewBasketUseCase.MIN_SET_QUESTIONS),
+                () -> content.practiceSetAvailability(points, excludedList, GetReviewBasketUseCase.MIN_SET_QUESTIONS))
+                .getOrDefault(knowledgePointId, 0);
         if (unseen <= reserve) throw exhausted();
 
-        LearningSkill skill = skillOf(topic, knowledgePointId).orElseThrow(() -> new LearningRequestException(409,
+        LearningSkill skill = skillOf(topic, knowledgePointId, reads).orElseThrow(() -> new LearningRequestException(409,
                 "FREE_PRACTICE_UNAVAILABLE", "Điểm kiến thức này chưa có kỹ năng để luyện tập."));
-        List<PracticeSet> candidates = content.searchPracticeSets(knowledgePointId, excludedList,
-                GetReviewBasketUseCase.MIN_SET_QUESTIONS, CANDIDATES);
+        List<PracticeSet> candidates = reads.get(RemoteReads.key("searchPracticeSets", knowledgePointId, excludedList,
+                        GetReviewBasketUseCase.MIN_SET_QUESTIONS, CANDIDATES),
+                () -> content.searchPracticeSets(knowledgePointId, excludedList,
+                        GetReviewBasketUseCase.MIN_SET_QUESTIONS, CANDIDATES));
         // One question to Access for the whole list, and only when some set needs a plan.
         boolean premium = candidates.stream().anyMatch(set -> set.requiredFeatureKey() != null)
-                && hasPlan(paywallRequest);
+                && reads.get(RemoteReads.key("premium"), () -> hasPlan(paywallRequest));
         BigDecimal courseBand = topic.course() == null ? null : topic.course().bandLevel();
         for (PracticeSet candidate : candidates) {
             if (!withinBand(candidate, courseBand)) continue;
             if (candidate.requiredFeatureKey() != null && !premium) continue;
-            PackageVersion version = content.getPackageVersion(candidate.packageVersionId());
+            // The loop stops at the first usable candidate, so Content is asked for one package per candidate reached.
+            PackageVersion version = reads.get(RemoteReads.key("packageVersion", candidate.packageVersionId()),
+                    () -> content.getPackageVersion(candidate.packageVersionId()));
             if (ItemGrading.orderedItems(version).stream().anyMatch(ItemGrading::isEssay)) continue;
             Optional<PracticeAttempt> open = attempts.findOpen(userId, candidate.packageId());
             if (open.isPresent()) return view.assemble(open.get(), version);
@@ -142,8 +157,8 @@ public class StartFreePracticeUseCase {
     }
 
     /** The topic that teaches the point, which Content returns only for active points. */
-    private Topic topicOf(UUID knowledgePointId) {
-        return content.getTopicSequence().stream()
+    private Topic topicOf(UUID knowledgePointId, RemoteReads reads) {
+        return reads.get(RemoteReads.key("topicSequence"), () -> content.getTopicSequence()).stream()
                 .filter(topic -> topic.knowledgePoints().stream().anyMatch(kp -> kp.id().equals(knowledgePointId)))
                 .findFirst()
                 .orElseThrow(() -> new LearningRequestException(404, "NOT_FOUND", "Không tìm thấy điểm kiến thức."));
@@ -169,8 +184,10 @@ public class StartFreePracticeUseCase {
     }
 
     /** The point's skill as Content names it; a point whose skill is missing or unknown cannot be practised freely. */
-    private Optional<LearningSkill> skillOf(Topic topic, UUID knowledgePointId) {
-        String named = directory.describe().getOrDefault(knowledgePointId, KnowledgePointDirectory.Entry.UNKNOWN).skill();
+    private Optional<LearningSkill> skillOf(Topic topic, UUID knowledgePointId, RemoteReads reads) {
+        // The directory reads the topic sequence from Content again, as it always has; it is its own call and its own answer.
+        String named = reads.get(RemoteReads.key("knowledgePointDirectory"), () -> directory.describe())
+                .getOrDefault(knowledgePointId, KnowledgePointDirectory.Entry.UNKNOWN).skill();
         if (named == null || named.isBlank()) return Optional.ofNullable(topic.skill());
         Optional<LearningSkill> pointSkill = Arrays.stream(LearningSkill.values())
                 .filter(skill -> skill.name().equals(named.trim())).findFirst();

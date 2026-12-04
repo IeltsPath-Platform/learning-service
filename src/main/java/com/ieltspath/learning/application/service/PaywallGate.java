@@ -21,6 +21,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Supplier;
 
 /**
  * Loads purchase and progress facts once per request. Premium status is reserved for plan features and does not open
@@ -50,17 +51,31 @@ public class PaywallGate {
         return new Request(userId, freeCourses);
     }
 
+    /**
+     * As above, where {@code freeCourseIds} gives the free course ids the first time a rule needs them, and not before: a
+     * caller that must not ask Content while a transaction is open answers it from a read made outside.
+     */
+    public Request forLearner(UUID userId, Supplier<Set<UUID>> freeCourseIds) {
+        return new Request(userId, null, freeCourseIds);
+    }
+
     public final class Request {
         private final UUID userId;
         private final Map<UUID, Ownership> ownershipByCourse = new HashMap<>();
+        private final Supplier<Set<UUID>> freeCourseSource;
         private Set<UUID> freeCourses;
         private boolean premiumChecked;
         private boolean premium;
         private RuntimeException premiumFailure;
 
         private Request(UUID userId, Set<UUID> freeCourses) {
+            this(userId, freeCourses, () -> Set.copyOf(content.getFreeCourseIds()));
+        }
+
+        private Request(UUID userId, Set<UUID> freeCourses, Supplier<Set<UUID>> freeCourseSource) {
             this.userId = userId;
             this.freeCourses = freeCourses;
+            this.freeCourseSource = freeCourseSource;
         }
 
         public boolean lessonOpen(Lesson lesson, LessonProgress lessonProgress, Set<LearningSkill> skills) {
@@ -141,7 +156,7 @@ public class PaywallGate {
         /** Read once per request, and only once a lesson is found closed to the learner's own purchases. */
         private boolean freeCourse(UUID courseId) {
             if (courseId == null) return false;
-            if (freeCourses == null) freeCourses = Set.copyOf(content.getFreeCourseIds());
+            if (freeCourses == null) freeCourses = Set.copyOf(freeCourseSource.get());
             return freeCourses.contains(courseId);
         }
 

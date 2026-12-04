@@ -24,6 +24,7 @@ import com.ieltspath.learning.application.service.WritingCriterionReviews;
 import com.ieltspath.learning.application.service.ErrorTrapEvidence;
 import com.ieltspath.learning.application.service.ErrorTrapCatalog;
 import com.ieltspath.learning.application.service.ErrorTrapReviews;
+import com.ieltspath.learning.application.service.RemoteReads;
 import com.ieltspath.learning.application.service.CriterionReviewCompletion;
 import com.ieltspath.learning.application.service.TrapReviewCompletion;
 import com.ieltspath.learning.application.port.LearningContentClient.LessonPracticeSet;
@@ -153,92 +154,46 @@ public class SubmitPracticeAttemptUseCase {
         return wrong;
     }
 
-    /** How many times the transaction may stop to read from another service before it reads inline as a last resort. */
-    private static final int MAX_REMOTE_READS = 3;
-
-    /** What was read before the transaction opened, for a lesson attempt that still takes answers; all null otherwise. */
-    private record Reads(LearningContentClient.Lesson lesson, PackageVersion version, List<LessonPracticeSet> sets) {
-        static final Reads NONE = new Reads(null, null, null);
-    }
-
-    /** The practice-set availability read for exactly these points and excluded sets. */
-    private record Availability(List<UUID> points, List<UUID> excluded, Map<UUID, Integer> counts) {
-        boolean matches(List<UUID> wantedPoints, List<UUID> wantedExcluded) {
-            return points.equals(wantedPoints) && excluded.equals(wantedExcluded);
+    /**
+     * The answer, and what is to be created once it has committed: the error-pattern reviews and the criterion reviews it made
+     * due, with the lesson and attempt they belong to. Creating them asks Content, so it is not done inside the transaction.
+     */
+    private record Outcome(PracticeSubmission response, List<ErrorTrapReviews.DueTrap> dueTraps,
+                           List<FailedWritingCriterion> failedWriting, List<FailedWritingCriterion> failedSpeaking,
+                           UUID lessonId, UUID attemptId) {
+        static Outcome of(PracticeSubmission response) {
+            return new Outcome(response, List.of(), List.of(), List.of(), null, null);
         }
     }
 
-    /** The question difficulties read for exactly these questions. */
-    private record Difficulties(List<UUID> questions, Map<UUID, String> levels) { }
-
-    private record Provided(Availability availability, Difficulties difficulties) {
-        static final Provided NONE = new Provided(null, null);
-    }
-
-    /** Raised inside the transaction when it needs a read of another service; the use case reads it and runs again. */
-    private abstract static class ReadNeeded extends RuntimeException {
-        ReadNeeded() { super(null, null, false, false); }
-    }
-
-    private static final class AvailabilityNeeded extends ReadNeeded {
-        final List<UUID> points;
-        final List<UUID> excluded;
-        AvailabilityNeeded(List<UUID> points, List<UUID> excluded) { this.points = points; this.excluded = excluded; }
-    }
-
-    private static final class DifficultiesNeeded extends ReadNeeded {
-        final List<UUID> questions;
-        DifficultiesNeeded(List<UUID> questions) { this.questions = questions; }
-    }
-
-    private record Outcome(PracticeSubmission response, List<ErrorTrapReviews.DueTrap> dueTraps,
-                           List<FailedWritingCriterion> failedWriting, List<FailedWritingCriterion> failedSpeaking) {
-        static Outcome of(PracticeSubmission response) { return new Outcome(response, List.of(), List.of(), List.of()); }
-    }
-
     /**
-     * The lesson, the package version, the lesson's practice sets and the error labels are read before the transaction opens.
-     * The rest depends on how the set was graded, which depends on the learner's data: when the transaction reaches a read it
-     * has not been given (the unseen sets of the weak points, the difficulty of the correct answers) it stops, the read is made
-     * with nothing held, and it runs again. Nothing is written before those two points, so stopping costs only reads.
+     * The lesson, the package version, the lesson's practice sets and the error labels of a lesson attempt are read before the
+     * transaction opens. Whatever else another service must answer (the unseen sets of the weak points, the difficulty of the
+     * correct answers, the package of a free attempt) is asked through {@link RemoteReads}: the transaction stops where it
+     * needs an answer it does not hold, the call is made with nothing held, and the rules run again.
      */
     public PracticeSubmission execute(UUID userId, UUID attemptId, SubmitExerciseCommand command) {
         int heartsMax = hearts.planMax(userId); // Access answers before any transaction opens
         var found = attempts.findOwned(userId, attemptId);
-        Reads reads = Reads.NONE;
+        RemoteReads reads = new RemoteReads();
         if (found.isPresent() && found.get().origin() != PracticeOrigin.FREE
                 && found.get().acceptsAnswers(command.requestId())) {
-            var lesson = access.load(found.get().lessonId());
-            var version = content.getPackageVersion(found.get().packageVersionId());
-            var sets = progress.lessonSets(found.get().lessonId());
+            UUID lessonId = found.get().lessonId();
+            UUID versionId = found.get().packageVersionId();
+            reads.with(RemoteReads.key("lesson", lessonId), access.load(lessonId))
+                    .with(RemoteReads.key("packageVersion", versionId), content.getPackageVersion(versionId))
+                    .with(RemoteReads.key("lessonSets", lessonId), progress.lessonSets(lessonId));
             errorTrapEvidence.warmErrorTexts();
-            reads = new Reads(lesson, version, sets);
         }
-        Provided provided = Provided.NONE;
-        for (int pass = 1; ; pass++) {
-            Reads readsNow = reads;
-            Provided providedNow = provided;
-            boolean inline = pass > MAX_REMOTE_READS;
-            try {
-                Outcome outcome = transaction.execute(status -> executeLocked(userId, attemptId, command, heartsMax,
-                        readsNow, providedNow, inline));
-                trapReviews.run(userId, found.map(PracticeAttempt::lessonId).orElse(null), outcome.dueTraps(), attemptId);
-                criterionCompletion.run(userId, found.map(PracticeAttempt::lessonId).orElse(null),
-                        outcome.failedWriting(), outcome.failedSpeaking());
-                return outcome.response();
-            } catch (AvailabilityNeeded need) {
-                var counts = content.practiceSetAvailability(need.points, need.excluded, MIN_SET_QUESTIONS);
-                provided = new Provided(new Availability(need.points, need.excluded, counts == null ? Map.of() : counts),
-                        provided.difficulties());
-            } catch (DifficultiesNeeded need) {
-                provided = new Provided(provided.availability(),
-                        new Difficulties(need.questions, gamificationRecorder.difficultiesOf(need.questions)));
-            }
-        }
+        Outcome outcome = RemoteReads.run(transaction, reads,
+                inside -> executeLocked(userId, attemptId, command, heartsMax, inside));
+        trapReviews.run(userId, outcome.lessonId(), outcome.dueTraps(), outcome.attemptId());
+        criterionCompletion.run(userId, outcome.lessonId(), outcome.failedWriting(), outcome.failedSpeaking());
+        return outcome.response();
     }
 
     private Outcome executeLocked(UUID userId, UUID attemptId, SubmitExerciseCommand command, int heartsMax,
-                                  Reads reads, Provided provided, boolean inline) {
+                                  RemoteReads reads) {
         lock.lock(userId);
         PracticeAttempt attempt = attempts.findOwned(userId, attemptId)
                 .orElseThrow(() -> new LearningRequestException(404, "NOT_FOUND", "Không tìm thấy lượt luyện tập."));
@@ -248,12 +203,14 @@ public class SubmitPracticeAttemptUseCase {
         }
         // Free practice costs hearts too, so the gate sits before the branch that handles it.
         hearts.requireHearts(userId, heartsMax);
-        if (attempt.origin() == PracticeOrigin.FREE) return Outcome.of(freePractice.submit(userId, attempt, command));
-        // The attempt can only differ from the one read first if another request changed it; then read again here.
-        boolean sameAttempt = reads.lesson() != null && reads.version() != null
-                && reads.lesson().lessonId().equals(attempt.lessonId());
-        var lesson = sameAttempt ? access.require(userId, reads.lesson()) : access.require(userId, attempt.lessonId());
-        var version = sameAttempt ? reads.version() : content.getPackageVersion(attempt.packageVersionId());
+        if (attempt.origin() == PracticeOrigin.FREE) {
+            var free = freePractice.submit(userId, attempt, command, reads);
+            return new Outcome(free.response(), free.dueTraps(), List.of(), List.of(), null, null);
+        }
+        UUID lessonId = attempt.lessonId();
+        var lesson = access.require(userId, reads.get(RemoteReads.key("lesson", lessonId), () -> access.load(lessonId)));
+        var version = reads.get(RemoteReads.key("packageVersion", attempt.packageVersionId()),
+                () -> content.getPackageVersion(attempt.packageVersionId()));
         Map<UUID, GradedEssay> essaysByQuestion = gradedEssays(userId, attempt, version);
         Map<UUID, Boolean> essayPassed = new HashMap<>();
         essaysByQuestion.forEach((question, essay) -> essayPassed.put(question, essay.passed()));
@@ -382,7 +339,8 @@ public class SubmitPracticeAttemptUseCase {
             List<UUID> availabilityPoints = kps.stream().sorted(Comparator.comparing(UUID::toString)).toList();
             List<UUID> availabilityExcluded = excluded.stream().sorted(Comparator.comparing(UUID::toString)).toList();
             Map<UUID, Integer> availability = kps.isEmpty() ? Map.of()
-                    : availabilityOf(provided, availabilityPoints, availabilityExcluded, inline);
+                    : reads.get(RemoteReads.key("practiceSetAvailability", availabilityPoints, availabilityExcluded),
+                            () -> unseenSets(availabilityPoints, availabilityExcluded));
             Set<UUID> blockingKps = new HashSet<>();
             Set<UUID> suggestionKps = new HashSet<>();
             Set<UUID> otherOptionalKps = new HashSet<>();
@@ -418,9 +376,11 @@ public class SubmitPracticeAttemptUseCase {
         promoted.forEach(review -> created.add(new PracticeSubmission.ReviewCreated(review.reviewId(),
                 review.knowledgePointId(), review.stage().name(), true)));
         // XP only for the first counted submission of a set, as evidence is.
+        List<UUID> correctIds = graded.correctQuestionIds();
         GamificationSummary xp = counted
-                ? gamificationRecorder.recordCorrectAnswers(userId, command.requestId(), graded.correctQuestionIds(),
-                        () -> difficultiesOf(provided, graded.correctQuestionIds(), inline))
+                ? gamificationRecorder.recordCorrectAnswers(userId, command.requestId(), correctIds,
+                        () -> reads.get(RemoteReads.key("questionDifficulties", correctIds),
+                                () -> gamificationRecorder.difficultiesOf(correctIds)))
                 : gamificationRecorder.current(userId);
         int wrong = wrongObjectiveAnswers(graded);
         HeartsService.Snapshot heartState = hearts.lose(userId, wrong);
@@ -435,26 +395,15 @@ public class SubmitPracticeAttemptUseCase {
         masteryProfiles.recordEvidence(userId, firstAnswers, criterionOnly);
         List<ErrorTrapReviews.DueTrap> dueTraps = counted ? errorTrapEvidence.dueReviews(userId, firstAnswers) : List.of();
         reviews.insertPracticePending(userId, candidates);
-        progress.refreshPassForLesson(userId, attempt.lessonId(),
-                sameAttempt && reads.sets() != null ? reads.sets() : progress.lessonSets(attempt.lessonId()));
-        return new Outcome(response, dueTraps, counted ? failedCriteria : List.of(), counted ? failedSpeaking : List.of());
+        progress.refreshPassForLesson(userId, lessonId,
+                reads.get(RemoteReads.key("lessonSets", lessonId), () -> progress.lessonSets(lessonId)));
+        return new Outcome(response, dueTraps, counted ? failedCriteria : List.of(), counted ? failedSpeaking : List.of(),
+                lessonId, attempt.id());
     }
 
-    private Map<UUID, Integer> availabilityOf(Provided provided, List<UUID> points, List<UUID> excluded, boolean inline) {
-        if (provided.availability() != null && provided.availability().matches(points, excluded)) {
-            return provided.availability().counts();
-        }
-        if (!inline) throw new AvailabilityNeeded(points, excluded);
+    private Map<UUID, Integer> unseenSets(List<UUID> points, List<UUID> excluded) {
         var counts = content.practiceSetAvailability(points, excluded, MIN_SET_QUESTIONS);
         return counts == null ? Map.of() : counts;
-    }
-
-    private Map<UUID, String> difficultiesOf(Provided provided, List<UUID> questions, boolean inline) {
-        if (provided.difficulties() != null && provided.difficulties().questions().equals(questions)) {
-            return provided.difficulties().levels();
-        }
-        if (!inline) throw new DifficultiesNeeded(questions);
-        return gamificationRecorder.difficultiesOf(questions);
     }
 
     /** An essay the attempt counts: its submission, whether it passed, and whether an examiner (not the AI) graded it. */
