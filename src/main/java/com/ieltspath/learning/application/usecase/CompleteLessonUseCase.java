@@ -2,6 +2,7 @@ package com.ieltspath.learning.application.usecase;
 
 import com.ieltspath.learning.application.exception.LearningRequestException;
 import com.ieltspath.learning.application.port.LearnerLock;
+import com.ieltspath.learning.application.port.LearningContentClient;
 import com.ieltspath.learning.application.port.LearningContentClient.Block;
 import com.ieltspath.learning.application.port.LearningContentClient.Lesson;
 import com.ieltspath.learning.application.service.LessonAccess;
@@ -10,7 +11,8 @@ import com.ieltspath.learning.application.service.TopicCompletion;
 import com.ieltspath.learning.domain.aggregate.LessonProgress;
 import com.ieltspath.learning.domain.repository.LessonProgressRepository;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Clock;
 import java.util.UUID;
@@ -23,10 +25,15 @@ public class CompleteLessonUseCase {
     private final LessonProgressRepository lessons;
     private final PracticeProgress practice;
     private final TopicCompletion topicCompletion;
+    private final LearningContentClient content;
+    private final TransactionTemplate transaction;
     private final Clock clock = Clock.systemUTC();
 
     public CompleteLessonUseCase(LearnerLock lock, LessonAccess access, LessonProgressRepository lessons,
-                                 PracticeProgress practice, TopicCompletion topicCompletion) {
+                                 PracticeProgress practice, TopicCompletion topicCompletion,
+                                 LearningContentClient content, PlatformTransactionManager transactionManager) {
+        this.content = content;
+        this.transaction = new TransactionTemplate(transactionManager);
         this.lock = lock;
         this.access = access;
         this.lessons = lessons;
@@ -34,10 +41,17 @@ public class CompleteLessonUseCase {
         this.topicCompletion = topicCompletion;
     }
 
-    @Transactional
+    /** Content is read first (the lesson, its topic's lessons, the Practice sets); the rules run under the lock. */
     public UUID execute(UUID userId, UUID lessonId) {
+        LessonAccess.Remote remote = access.load(userId, lessonId);
+        var practiceSets = content.lessonPracticeSets(lessonId);
+        return transaction.execute(status -> complete(userId, lessonId, remote, practiceSets));
+    }
+
+    private UUID complete(UUID userId, UUID lessonId, LessonAccess.Remote remote,
+                          java.util.List<LearningContentClient.LessonPracticeSet> practiceSets) {
         lock.lock(userId);
-        LessonAccess.Context context = access.authorize(userId, lessonId);
+        LessonAccess.Context context = access.authorize(userId, remote);
         Lesson lesson = context.lesson();
         if (lesson.blocks().stream().anyMatch(Block::isExercise)) {
             throw new LearningRequestException(409, "LESSON_HAS_EXERCISES", "Bài học này có phần bài tập cần hoàn thành.");
@@ -45,8 +59,8 @@ public class CompleteLessonUseCase {
         LessonProgress progress = access.refresh(userId, lesson, context.progress());
         if (progress.complete(clock.instant())) {
             lessons.save(progress);
-            practice.refreshPassForLesson(userId, lesson.lessonId());
-            topicCompletion.onLessonCompleted(userId, lesson.topicId());
+            practice.refreshPassForLesson(userId, lesson.lessonId(), practiceSets);
+            topicCompletion.onLessonCompleted(userId, lesson.topicId(), remote.summaries());
         }
         return lessonId;
     }

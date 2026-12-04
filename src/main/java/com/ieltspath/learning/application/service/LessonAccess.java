@@ -63,6 +63,35 @@ public class LessonAccess {
     }
 
     /**
+     * Everything the gate needs from Content, read before the caller takes the learner lock and opens its transaction:
+     * the lesson, the ordered lessons of its topic, the topic's Practice sets (only when an earlier lesson exists), the
+     * free course ids, and the topic order when the topic is not yet in the learner's curriculum.
+     */
+    public record Remote(Lesson lesson, List<LessonSummary> summaries,
+                         LearningContentClient.TopicPracticeSets practice, Set<UUID> freeCourses,
+                         List<LearningContentClient.Topic> sequence) {}
+
+    public Remote load(UUID userId, UUID lessonId) {
+        return load(userId, content.getLesson(lessonId));
+    }
+
+    public Remote load(UUID userId, Lesson lesson) {
+        var summaries = orderedLessons(content.getTopicLessons(lesson.topicId()));
+        boolean hasEarlierLesson = !summaries.isEmpty() && !summaries.getFirst().lessonId().equals(lesson.lessonId())
+                && summaries.stream().anyMatch(summary -> summary.lessonId().equals(lesson.lessonId()));
+        var practiceCatalog = hasEarlierLesson ? content.topicPracticeSets(lesson.topicId()) : null;
+        Set<UUID> freeCourses = lesson.courseId() == null ? Set.of() : content.getFreeCourseIds();
+        var known = curricula.find(userId).topic(lesson.topicId());
+        var sequence = known.isEmpty() || known.get().skills().isEmpty() ? refreshTopics.fetchSequence() : null;
+        return new Remote(lesson, summaries, practiceCatalog, freeCourses, sequence);
+    }
+
+    /** The gate with its Content facts already read; the caller holds the learner's lock. */
+    public Context authorize(UUID userId, Remote remote) {
+        return authorize(userId, remote, false, false, true);
+    }
+
+    /**
      * The gate for reading. A pending review does not shut a lesson the learner has completed, or the lesson that owns
      * the review: they stay readable (slides, summary, documents) so the learner can go back over it while doing the
      * review. The review still blocks submitting work and opening a lesson not yet reached.
@@ -103,8 +132,14 @@ public class LessonAccess {
 
     private Context authorize(UUID userId, Lesson lesson, boolean reading, boolean allowCompletedPaywall,
                               boolean persistPracticePasses) {
-        var paywallRequest = paywall.forLearner(userId);
-        var summaries = orderedLessons(content.getTopicLessons(lesson.topicId()));
+        return authorize(userId, load(userId, lesson), reading, allowCompletedPaywall, persistPracticePasses);
+    }
+
+    private Context authorize(UUID userId, Remote remote, boolean reading, boolean allowCompletedPaywall,
+                              boolean persistPracticePasses) {
+        Lesson lesson = remote.lesson();
+        var paywallRequest = paywall.forLearner(userId, remote.freeCourses());
+        var summaries = remote.summaries();
         var progress = lessons.findByTopic(userId, lesson.topicId());
         boolean previousComplete = true;
         boolean found = false;
@@ -125,9 +160,10 @@ public class LessonAccess {
         if (!(reading && allowCompletedPaywall && completed(currentProgress))) {
             paywallRequest.requireLessonOpen(lesson, currentProgress, lessonSkills);
         }
-        var topic = topic(userId, lesson.topicId());
+        var topic = topic(userId, lesson.topicId(), remote.sequence());
         List<UUID> needPractice = found && previousComplete
-                ? lessonsNeedingPractice(userId, lesson.topicId(), previousIds, progress, persistPracticePasses)
+                ? lessonsNeedingPractice(userId, lesson.topicId(), previousIds, progress, persistPracticePasses,
+                        remote.practice())
                 : List.of();
         Set<UUID> previous = Set.copyOf(previousIds);
         var pending = reviews.findPending(userId);
@@ -147,11 +183,13 @@ public class LessonAccess {
      * The first lesson of a topic has no earlier lesson, so Content is not asked for Practice at all.
      */
     private List<UUID> lessonsNeedingPractice(UUID userId, UUID topicId, List<UUID> previousIds,
-                                              Map<UUID, LessonProgress> progress, boolean persistPracticePasses) {
+                                              Map<UUID, LessonProgress> progress, boolean persistPracticePasses,
+                                              LearningContentClient.TopicPracticeSets catalog) {
         if (previousIds.isEmpty()) return List.of();
         Map<UUID, Boolean> completedByLesson = new LinkedHashMap<>();
         for (UUID id : previousIds) completedByLesson.put(id, completed(progress.get(id)));
-        var states = practice.forTopic(userId, topicId, completedByLesson).clearances();
+        var states = (catalog != null ? practice.forTopic(userId, topicId, completedByLesson, catalog)
+                : practice.forTopic(userId, topicId, completedByLesson)).clearances();
         if (persistPracticePasses) practice.persistPassed(userId, states);
         return previousIds.stream().filter(id -> states.get(id).status() != PracticeStatus.PASSED).toList();
     }
@@ -167,12 +205,21 @@ public class LessonAccess {
     }
 
     public TopicProgress topic(UUID userId, UUID topicId) {
+        return topic(userId, topicId, null);
+    }
+
+    /** {@code sequence} is the topic order read beforehand; when it is null the order is read here if needed. */
+    public TopicProgress topic(UUID userId, UUID topicId, List<LearningContentClient.Topic> sequence) {
         var found = curricula.find(userId).topic(topicId);
         if (found.isEmpty() || found.get().skills().isEmpty()) {
-            refreshTopics.execute(userId);
+            refresh(userId, sequence);
             found = curricula.find(userId).topic(topicId);
         }
         return found.orElse(new TopicProgress(topicId, null, null));
+    }
+
+    private void refresh(UUID userId, List<LearningContentClient.Topic> sequence) {
+        if (sequence != null) refreshTopics.apply(userId, sequence); else refreshTopics.execute(userId);
     }
 
     /** The skills the lesson teaches; a lesson Content sent without them takes its topic's skills. */
@@ -199,12 +246,23 @@ public class LessonAccess {
 
     /** Knowledge points in the learner's catalog, refreshing the curriculum once when {@code needed} are missing. */
     public Set<UUID> knownKnowledgePoints(UUID userId, Collection<UUID> needed) {
+        return knownKnowledgePoints(userId, needed, null);
+    }
+
+    /** As above with the topic order read beforehand (see {@link #sequenceForKnowledgePoints}); null reads it here. */
+    public Set<UUID> knownKnowledgePoints(UUID userId, Collection<UUID> needed,
+                                          List<LearningContentClient.Topic> sequence) {
         Set<UUID> known = catalog(userId);
         if (!known.containsAll(needed)) {
-            refreshTopics.execute(userId);
+            refresh(userId, sequence);
             known = catalog(userId);
         }
         return known;
+    }
+
+    /** The topic order, read before the lock, when the learner's catalog lacks some of {@code needed}; otherwise null. */
+    public List<LearningContentClient.Topic> sequenceForKnowledgePoints(UUID userId, Collection<UUID> needed) {
+        return catalog(userId).containsAll(needed) ? null : refreshTopics.fetchSequence();
     }
 
     private Set<UUID> catalog(UUID userId) {

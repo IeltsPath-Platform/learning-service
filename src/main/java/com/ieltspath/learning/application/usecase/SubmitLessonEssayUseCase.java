@@ -117,7 +117,8 @@ public class SubmitLessonEssayUseCase {
         }
         flow.requireBalance(premium);
 
-        WritingSubmission grading = transaction.execute(status -> startGrading(userId, lesson, block, requestId,
+        LessonAccess.Remote remote = access.load(userId, lesson);
+        WritingSubmission grading = transaction.execute(status -> startGrading(userId, remote, block, requestId,
                 essayText, words, revising, premium));
         return view.assemble(grading);
     }
@@ -129,10 +130,11 @@ public class SubmitLessonEssayUseCase {
                         status -> finish(charged, ledgerEntryId)));
     }
 
-    private WritingSubmission startGrading(UUID userId, Lesson lesson, Block block, UUID requestId, String essayText,
-                                           int words, WritingSubmission revising, boolean premium) {
+    private WritingSubmission startGrading(UUID userId, LessonAccess.Remote remote, Block block, UUID requestId,
+                                           String essayText, int words, WritingSubmission revising, boolean premium) {
         lock.lock(userId);
-        var context = access.authorize(userId, lesson);
+        Lesson lesson = remote.lesson();
+        var context = access.authorize(userId, remote);
         access.refresh(userId, lesson, context.progress());
         Instant now = clock.instant();
         boolean gradingInProgress = false;

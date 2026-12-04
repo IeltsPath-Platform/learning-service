@@ -35,6 +35,11 @@ public class CourseMilestones {
         counts.saveIfChanged(courseId, count);
     }
 
+    /** Whether a count is already kept, so a request need not ask Content for it. */
+    public boolean isKnown(UUID courseId) {
+        return counts.find(courseId).isPresent();
+    }
+
     /** For a request: makes sure a count is kept, asking Content only when none is. */
     public void ensureKnown(UUID courseId) {
         if (counts.find(courseId).isEmpty()) countForRequest(courseId);
