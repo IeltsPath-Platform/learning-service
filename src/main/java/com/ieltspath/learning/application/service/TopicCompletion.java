@@ -23,10 +23,16 @@ public class TopicCompletion {
     }
 
     public void onLessonCompleted(UUID userId, UUID topicId) {
+        onLessonCompleted(userId, topicId, null);
+    }
+
+    /** {@code published} is the topic's lessons read beforehand; when it is null they are read here, only if needed. */
+    public void onLessonCompleted(UUID userId, UUID topicId,
+                                  java.util.List<LearningContentClient.LessonSummary> published) {
         var curriculum = curricula.find(userId);
         var topic = curriculum.topic(topicId);
         if (topic.isEmpty() || topic.get().hasTopicTest() || topic.get().passedAt() != null) return;
-        var published = content.getTopicLessons(topicId);
+        if (published == null) published = content.getTopicLessons(topicId);
         if (published.isEmpty()) return;
         var progress = lessons.findByTopic(userId, topicId);
         if (published.stream().allMatch(lesson -> LessonAccess.completed(progress.get(lesson.lessonId())))) {

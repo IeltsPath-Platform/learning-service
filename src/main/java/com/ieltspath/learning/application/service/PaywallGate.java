@@ -42,7 +42,12 @@ public class PaywallGate {
     }
 
     public Request forLearner(UUID userId) {
-        return new Request(userId);
+        return new Request(userId, null);
+    }
+
+    /** As above, with the free course ids the caller already read from Content, so the request makes no remote call. */
+    public Request forLearner(UUID userId, Set<UUID> freeCourses) {
+        return new Request(userId, freeCourses);
     }
 
     public final class Request {
@@ -53,7 +58,10 @@ public class PaywallGate {
         private boolean premium;
         private RuntimeException premiumFailure;
 
-        private Request(UUID userId) { this.userId = userId; }
+        private Request(UUID userId, Set<UUID> freeCourses) {
+            this.userId = userId;
+            this.freeCourses = freeCourses;
+        }
 
         public boolean lessonOpen(Lesson lesson, LessonProgress lessonProgress, Set<LearningSkill> skills) {
             return lessonOpen(lesson.courseId(), lesson.skillPosition(), skills, grandfathered(lessonProgress));

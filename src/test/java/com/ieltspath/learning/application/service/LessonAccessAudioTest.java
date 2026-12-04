@@ -28,6 +28,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anySet;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
@@ -59,7 +60,7 @@ class LessonAccessAudioTest {
     }
 
     private void initializeAccessibleCurriculum() {
-        when(paywall.forLearner(userId)).thenReturn(request);
+        when(paywall.forLearner(eq(userId), anySet())).thenReturn(request);
         when(content.getLessonAccessSummary(lessonId)).thenReturn(summary());
         when(content.getTopicLessons(topicId)).thenReturn(List.of(summary()));
         when(lessonProgress.findByTopic(userId, topicId)).thenReturn(Map.of());

@@ -93,21 +93,31 @@ public class SubmitLessonExerciseUseCase {
     }
 
     public SubmissionResult execute(UUID userId, UUID lessonId, UUID blockId, SubmitExerciseCommand command) {
+        // A repeat of a request already answered needs neither Access nor Content.
+        var replayed = submissions.find(command.requestId());
+        if (replayed.isPresent()) return replay(replayed.get(), userId, lessonId, blockId);
         int heartsMax = hearts.planMax(userId); // Access answers before any transaction opens
-        return transaction.execute(status -> executeLocked(userId, lessonId, blockId, command, heartsMax));
+        LessonAccess.Remote remote = access.load(userId, lessonId); // so does Content
+        var topicOrder = remote.sequence() != null ? remote.sequence()
+                : access.sequenceForKnowledgePoints(userId, exerciseKnowledgePoints(remote.lesson()));
+        return transaction.execute(status -> executeLocked(userId, lessonId, blockId, command, heartsMax, remote,
+                topicOrder));
     }
 
-    private SubmissionResult executeLocked(UUID userId, UUID lessonId, UUID blockId, SubmitExerciseCommand command, int heartsMax) {
+    private SubmissionResult replay(ExerciseSubmissionLog.Stored submission, UUID userId, UUID lessonId, UUID blockId) {
+        if (!submission.userId().equals(userId) || !submission.lessonId().equals(lessonId)
+                || !submission.blockId().equals(blockId)) throw requestConflict();
+        return submission.response();
+    }
+
+    private SubmissionResult executeLocked(UUID userId, UUID lessonId, UUID blockId, SubmitExerciseCommand command,
+                                           int heartsMax, LessonAccess.Remote remote,
+                                           java.util.List<com.ieltspath.learning.application.port.LearningContentClient.Topic> topicOrder) {
         lock.lock(userId);
         var saved = submissions.find(command.requestId());
-        if (saved.isPresent()) {
-            var submission = saved.get();
-            if (!submission.userId().equals(userId) || !submission.lessonId().equals(lessonId)
-                    || !submission.blockId().equals(blockId)) throw requestConflict();
-            return submission.response();
-        }
+        if (saved.isPresent()) return replay(saved.get(), userId, lessonId, blockId);
         hearts.requireHearts(userId, heartsMax);
-        LessonAccess.Context context = access.authorize(userId, lessonId);
+        LessonAccess.Context context = access.authorize(userId, remote);
         Lesson lesson = context.lesson();
         Block block = lesson.blocks().stream().filter(item -> item.blockId().equals(blockId)
                         && "EXERCISE".equals(item.blockType())).findFirst()
@@ -141,7 +151,7 @@ public class SubmitLessonExerciseUseCase {
                     command.requestId(), firstSubmission));
         }
         questionEvents.record(events);
-        Set<UUID> knownKps = firstSubmission ? access.knownKnowledgePoints(userId, exerciseKnowledgePoints(lesson))
+        Set<UUID> knownKps = firstSubmission ? access.knownKnowledgePoints(userId, exerciseKnowledgePoints(lesson), topicOrder)
                 : Set.of();
         // Refresh may change the first unpassed topic; authorize again before changing progress.
         if (firstSubmission) access.reauthorize(userId, context);
