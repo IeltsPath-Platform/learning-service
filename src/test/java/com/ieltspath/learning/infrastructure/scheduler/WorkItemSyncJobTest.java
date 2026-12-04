@@ -1,8 +1,9 @@
 package com.ieltspath.learning.infrastructure.scheduler;
 
-import com.ieltspath.learning.application.port.LearningContentClient;
 import com.ieltspath.learning.domain.repository.StaffInsightRepository;
-import com.ieltspath.learning.domain.vo.StaffRecords.QuestionStat;
+import com.ieltspath.learning.domain.vo.StaffRecords.FlagKind;
+import com.ieltspath.learning.domain.vo.StaffRecords.FlagStatus;
+import com.ieltspath.learning.domain.vo.StaffRecords.LearnerFlag;
 import com.ieltspath.learning.domain.vo.StaffRecords.Queue;
 import com.ieltspath.learning.domain.vo.StaffRecords.WorkKind;
 import org.junit.jupiter.api.BeforeEach;
@@ -21,9 +22,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import javax.sql.DataSource;
 import java.sql.Connection;
 import java.time.Duration;
-import java.util.Collection;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -34,8 +33,6 @@ import java.util.concurrent.TimeUnit;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyCollection;
-import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.when;
 
@@ -64,49 +61,47 @@ class WorkItemSyncJobTest {
     @Autowired PlatformTransactionManager transactionManager;
     @Autowired com.ieltspath.learning.application.service.WorkItemSync sync;
     @MockitoBean StaffInsightRepository insight;
-    @MockitoBean LearningContentClient content;
 
     @BeforeEach
     void setupSources() {
         when(insight.openRemediation()).thenReturn(List.of());
         when(insight.openFlags()).thenReturn(List.of());
-        when(insight.contentGapKnowledgePoints()).thenReturn(List.of());
-        when(insight.questionStats(anyInt(), anyInt())).thenReturn(List.of());
-        when(insight.edgeStats()).thenReturn(List.of());
         when(insight.addWorkItem(any(), any(), any(), any(), any())).thenReturn(true);
     }
 
+    private static LearnerFlag flag(UUID flagId, UUID userId) {
+        return new LearnerFlag(flagId, userId, FlagKind.BURST_SUBMISSIONS, "{}", FlagStatus.OPEN, null, null,
+                java.time.Instant.now(), null);
+    }
+
     @Test
-    void doesNotHoldTheAdvisoryLockWhileCallingContent() throws Exception {
-        CountDownLatch contentCallStarted = new CountDownLatch(1);
-        CountDownLatch releaseContentCall = new CountDownLatch(1);
-        UUID questionVersionId = UUID.randomUUID();
-        when(insight.questionStats(anyInt(), anyInt())).thenReturn(
-                List.of(new QuestionStat(questionVersionId, 20, 0, null, List.of())));
+    void doesNotHoldTheAdvisoryLockWhileReadingTheSources() throws Exception {
+        CountDownLatch readStarted = new CountDownLatch(1);
+        CountDownLatch releaseRead = new CountDownLatch(1);
         doAnswer(invocation -> {
-            contentCallStarted.countDown();
-            assertTrue(releaseContentCall.await(10, TimeUnit.SECONDS), "the test releases the content call");
-            return Map.of();
-        }).when(content).questionDifficulties(anyCollection());
+            readStarted.countDown();
+            assertTrue(releaseRead.await(10, TimeUnit.SECONDS), "the test releases the read");
+            return List.of();
+        }).when(insight).openFlags();
 
         CompletableFuture<Integer> run = CompletableFuture.supplyAsync(job::runOnce);
         try {
-            assertTrue(contentCallStarted.await(10, TimeUnit.SECONDS), "work item sync reached the Content client");
-            assertTrue(canAcquireWorkItemSyncLock(), "another instance can acquire the lock while HTTP is pending");
+            assertTrue(readStarted.await(10, TimeUnit.SECONDS), "work item sync reached the sources");
+            assertTrue(canAcquireWorkItemSyncLock(), "another instance can acquire the lock while the read is pending");
         } finally {
-            releaseContentCall.countDown();
+            releaseRead.countDown();
         }
         run.get(10, TimeUnit.SECONDS);
     }
 
     @Test
     void appliesOnlyOneRoundWhenTwoInstancesRace() throws Exception {
-        UUID knowledgePointId = UUID.randomUUID();
+        UUID flagId = UUID.randomUUID();
+        UUID userId = UUID.randomUUID();
         Set<UUID> inserted = ConcurrentHashMap.newKeySet();
-        when(insight.contentGapKnowledgePoints()).thenReturn(List.of(knowledgePointId));
-        when(insight.addWorkItem(Queue.CONTENT_AUTHOR, WorkKind.CONTENT_GAP, null, knowledgePointId,
-                "{\"knowledgePointId\":\"" + knowledgePointId + "\"}")).thenAnswer(invocation ->
-                inserted.add(invocation.getArgument(3)));
+        when(insight.openFlags()).thenReturn(List.of(flag(flagId, userId)));
+        when(insight.addWorkItem(Queue.EXAMINER, WorkKind.LEARNER_FLAG, userId, flagId,
+                "{\"kind\":\"BURST_SUBMISSIONS\"}")).thenAnswer(invocation -> inserted.add(invocation.getArgument(3)));
         WorkItemSyncJob secondInstance = new WorkItemSyncJob(sync, jdbc, transactionManager, true);
 
         CompletableFuture<Integer> first = CompletableFuture.supplyAsync(job::runOnce);

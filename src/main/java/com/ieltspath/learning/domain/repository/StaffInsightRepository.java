@@ -1,12 +1,9 @@
 package com.ieltspath.learning.domain.repository;
 
 import com.ieltspath.learning.domain.service.AnomalyRules;
-import com.ieltspath.learning.domain.vo.StaffRecords.EdgeStat;
 import com.ieltspath.learning.domain.vo.StaffRecords.FlagKind;
 import com.ieltspath.learning.domain.vo.StaffRecords.FlagStatus;
-import com.ieltspath.learning.domain.vo.StaffRecords.KnowledgePointStat;
 import com.ieltspath.learning.domain.vo.StaffRecords.LearnerFlag;
-import com.ieltspath.learning.domain.vo.StaffRecords.QuestionStat;
 import com.ieltspath.learning.domain.vo.StaffRecords.Queue;
 import com.ieltspath.learning.domain.vo.StaffRecords.WorkItem;
 import com.ieltspath.learning.domain.vo.StaffRecords.WorkKind;
@@ -18,7 +15,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
-/** Reads and writes behind the staff area: flags, work items and the statistics over learner data. */
+/** Reads and writes behind the staff area: flags and work items. */
 public interface StaffInsightRepository {
     // --- signals for the anomaly rules
     List<AnomalyRules.Sample> samplesSince(UUID userId, Instant since);
@@ -85,17 +82,6 @@ public interface StaffInsightRepository {
     // --- sources the work items are made from
     /** Open remediation flags: (flag id, learner, course, topic or null, kind). */
     List<OpenRemediation> openRemediation();
-
-    List<UUID> contentGapKnowledgePoints();
-
-    /** How many diagnoses found each knowledge point without a practice set; points without a signal are absent. */
-    java.util.Map<UUID, Integer> contentGapOccurrences(Collection<UUID> knowledgePointIds);
-
-    List<QuestionStat> questionStats(int minAttempts, int limit);
-
-    List<EdgeStat> edgeStats();
-
-    List<KnowledgePointStat> knowledgePointStats();
 
     record OpenRemediation(UUID flagId, UUID userId, UUID courseId, UUID topicId, String kind) {}
 }

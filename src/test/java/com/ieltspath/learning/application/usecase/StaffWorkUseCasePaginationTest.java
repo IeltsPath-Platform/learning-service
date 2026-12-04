@@ -28,14 +28,14 @@ class StaffWorkUseCasePaginationTest {
 
     @Test
     void appliesActiveFilterAndReturnsPageTotals() {
-        when(repository.countWorkItems(EnumSet.of(Queue.CONTENT_AUTHOR), null, WorkKind.CONTENT_GAP, true))
+        when(repository.countWorkItems(EnumSet.of(Queue.EXAMINER), null, WorkKind.LEARNER_FLAG, true))
                 .thenReturn(51L);
-        when(repository.workItems(EnumSet.of(Queue.CONTENT_AUTHOR), null, WorkKind.CONTENT_GAP, true, 25, 25))
+        when(repository.workItems(EnumSet.of(Queue.EXAMINER), null, WorkKind.LEARNER_FLAG, true, 25, 25))
                 .thenReturn(List.of());
         when(subjects.resolve(List.of())).thenReturn(Map.of());
 
-        var result = useCase.listPageWithSubjects(EnumSet.of(Queue.CONTENT_AUTHOR), null, null,
-                WorkKind.CONTENT_GAP, true, 1, 25);
+        var result = useCase.listPageWithSubjects(EnumSet.of(Queue.EXAMINER), null, null,
+                WorkKind.LEARNER_FLAG, true, 1, 25);
 
         assertEquals(1, result.page());
         assertEquals(25, result.size());
@@ -83,7 +83,7 @@ class StaffWorkUseCasePaginationTest {
     @Test
     void rejectsOutOfRangePageParametersWithVietnameseMessage() {
         LearningRequestException error = assertThrows(LearningRequestException.class,
-                () -> useCase.listPageWithSubjects(EnumSet.of(Queue.CONTENT_AUTHOR), null, null, null,
+                () -> useCase.listPageWithSubjects(EnumSet.of(Queue.EXAMINER), null, null, null,
                         false, -1, 25));
         assertEquals(400, error.getStatus());
         assertEquals("Thông số phân trang không hợp lệ.", error.getMessage());

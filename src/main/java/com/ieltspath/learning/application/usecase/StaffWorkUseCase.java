@@ -21,8 +21,8 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * The staff work queues. An Examiner sees the Examiner queue, R&D the content queue, an Admin both; the caller passes
- * the queues their role allows. Listing syncs first, so the queue is current without a background job.
+ * The Examiner work queue; the caller passes the queues their role allows. Listing syncs first, so the queue is
+ * current without a background job.
  */
 @Service
 public class StaffWorkUseCase {
@@ -41,7 +41,7 @@ public class StaffWorkUseCase {
         return listItems(allowed, requested, status, null);
     }
 
-    /** The same list with what each content item is about, named by one call to Content. */
+    /** The same list with what each item is about. */
     @Transactional
     public List<WorkItemView> listWithSubjects(Set<Queue> allowed, Queue requested, WorkStatus status, WorkKind kind) {
         List<WorkItem> items = listItems(allowed, requested, status, kind);

@@ -29,8 +29,7 @@ class ArchitectureTest {
             "com.ieltspath.learning.application.usecase.StartFreePracticeUseCase",
             "com.ieltspath.learning.application.usecase.StartBasketReviewUseCase",
             "com.ieltspath.learning.application.service.DiagnosticPreparation",
-            "com.ieltspath.learning.application.usecase.GetLearnerTreeUseCase",
-            "com.ieltspath.learning.application.usecase.StaffInsightUseCase");
+            "com.ieltspath.learning.application.usecase.GetLearnerTreeUseCase");
 
     @ArchTest
     static void respectArchitecture(JavaClasses importedClasses) {
