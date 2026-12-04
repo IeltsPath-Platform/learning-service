@@ -3,6 +3,7 @@ package com.ieltspath.learning.application.usecase;
 import com.ieltspath.learning.application.exception.AccessUnavailableException;
 import com.ieltspath.learning.application.exception.InsufficientPointsException;
 import com.ieltspath.learning.application.port.LearnerLock;
+import com.ieltspath.learning.application.port.LearningContentClient;
 import com.ieltspath.learning.application.port.PendingCourseUnlockWriter;
 import com.ieltspath.learning.application.result.CourseUnlockResult;
 import com.ieltspath.learning.application.result.TopicResult;
@@ -14,9 +15,11 @@ import com.ieltspath.learning.domain.vo.CourseUnlockTarget;
 import com.ieltspath.learning.domain.vo.LearningSkill;
 import com.ieltspath.learning.application.exception.LearningRequestException;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.EnumMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -27,11 +30,13 @@ public class UnlockCourseUseCase {
     private final LearnerCourseUnlockRepository unlocks;
     private final PendingCourseUnlockWriter intentWriter;
     private final ReconcilePendingCourseUnlocks reconciler;
+    private final TransactionTemplate transaction;
     private final UnlockPricing pricing = new UnlockPricing();
 
     public UnlockCourseUseCase(LearnerLock lock, RefreshLearningTopicsUseCase refreshTopics,
                                LearnerCourseUnlockRepository unlocks, PendingCourseUnlockWriter intentWriter,
-                               ReconcilePendingCourseUnlocks reconciler) {
+                               ReconcilePendingCourseUnlocks reconciler, PlatformTransactionManager transactionManager) {
+        this.transaction = new TransactionTemplate(transactionManager);
         this.lock = lock;
         this.refreshTopics = refreshTopics;
         this.unlocks = unlocks;
@@ -39,7 +44,13 @@ public class UnlockCourseUseCase {
         this.reconciler = reconciler;
     }
 
-    @Transactional
+    /**
+     * Buys an unlock in steps, and Access is never asked while a transaction or the learner lock is held: the debits still
+     * owed and the topic order are read first; one short transaction under the lock decides what to do and commits the
+     * {@code PENDING} intent; the debit (idempotent by {@code requestId}) runs with no transaction; the unlock is then
+     * activated. When a step after the intent fails, the intent stays {@code PENDING} and a repeat of the request, or the
+     * reconciler, settles it.
+     */
     public CourseUnlockResult execute(UUID userId, UUID courseId, String requestedTarget, UUID requestId) {
         if (requestId == null) throw new LearningRequestException(400, "IDEMPOTENCY_KEY_REQUIRED",
                 "Thiếu mã định danh yêu cầu.");
@@ -50,6 +61,29 @@ public class UnlockCourseUseCase {
             throw new LearningRequestException(400, "INVALID_UNLOCK_TARGET", "Mục tiêu mở khóa không được hỗ trợ.");
         }
 
+        reconciler.reconcile(userId);
+        var sequence = refreshTopics.fetchSequence();
+        CourseUnlockTarget requested = target;
+        LearnerCourseUnlock pending = transaction.execute(status -> decide(userId, courseId, requested, requestId, sequence));
+        if (pending.status() == LearnerCourseUnlock.Status.ACTIVE) return CourseUnlockResult.from(pending);
+
+        try {
+            UUID ledgerId = pending.pointCost() == 0 ? null : reconciler.debit(pending);
+            unlocks.activate(requestId, ledgerId);
+        } catch (InsufficientPointsException exception) {
+            intentWriter.cancel(requestId);
+            throw exception;
+        }
+        return unlocks.findByRequestId(requestId).map(CourseUnlockResult::from)
+                .orElseThrow(() -> new IllegalStateException("Course unlock was not saved"));
+    }
+
+    /**
+     * The database part, under the learner lock: replays a request already seen, refuses what cannot be bought, and commits
+     * the {@code PENDING} intent. Returns the unlock to pay for, or the one already active for this request.
+     */
+    private LearnerCourseUnlock decide(UUID userId, UUID courseId, CourseUnlockTarget target, UUID requestId,
+                                       List<LearningContentClient.Topic> sequence) {
         lock.lock(userId);
         var existingRequest = unlocks.findByRequestId(requestId);
         if (existingRequest.isPresent() && (!existingRequest.get().userId().equals(userId)
@@ -57,17 +91,15 @@ public class UnlockCourseUseCase {
                 || !java.util.Objects.equals(existingRequest.get().skill(), target.skill()))) {
             throw conflict("IDEMPOTENCY_KEY_REUSED", "Idempotency-Key was used for a different unlock");
         }
-        reconciler.reconcile(userId);
-        existingRequest = unlocks.findByRequestId(requestId);
         if (existingRequest.isPresent()) {
             LearnerCourseUnlock unlock = existingRequest.get();
-            if (unlock.status() == LearnerCourseUnlock.Status.ACTIVE) return CourseUnlockResult.from(unlock);
+            if (unlock.status() == LearnerCourseUnlock.Status.ACTIVE) return unlock;
             if (unlock.status() == LearnerCourseUnlock.Status.PENDING) throw new AccessUnavailableException(null);
             throw new InsufficientPointsException();
         }
         if (!unlocks.findPending(userId).isEmpty()) throw new AccessUnavailableException(null);
 
-        TopicResult.Course course = course(userId, courseId);
+        TopicResult.Course course = course(userId, courseId, sequence);
         var owned = unlocks.findActive(userId, courseId);
         boolean comboOwned = owned.stream().anyMatch(LearnerCourseUnlock::combo);
         boolean targetOwned = target == CourseUnlockTarget.COMBO ? comboOwned
@@ -87,21 +119,11 @@ public class UnlockCourseUseCase {
                 case SKILL_NOT_AVAILABLE -> conflict("SKILL_NOT_AVAILABLE", "Khóa học này không có kỹ năng bạn chọn.");
             };
         }
-
-        LearnerCourseUnlock pending = intentWriter.createPending(userId, courseId, target.skill(), cost, requestId);
-        try {
-            UUID ledgerId = pending.pointCost() == 0 ? null : reconciler.debit(pending);
-            unlocks.activate(requestId, ledgerId);
-        } catch (InsufficientPointsException exception) {
-            intentWriter.cancel(requestId);
-            throw exception;
-        }
-        return unlocks.findByRequestId(requestId).map(CourseUnlockResult::from)
-                .orElseThrow(() -> new IllegalStateException("Course unlock was not saved"));
+        return intentWriter.createPending(userId, courseId, target.skill(), cost, requestId);
     }
 
-    private TopicResult.Course course(UUID userId, UUID courseId) {
-        return refreshTopics.execute(userId).stream().map(TopicResult::course)
+    private TopicResult.Course course(UUID userId, UUID courseId, List<LearningContentClient.Topic> sequence) {
+        return refreshTopics.apply(userId, sequence).stream().map(TopicResult::course)
                 .filter(java.util.Objects::nonNull).filter(item -> item.courseId().equals(courseId)).findFirst()
                 .orElseThrow(() -> new LearningRequestException(404, "COURSE_NOT_FOUND", "Không tìm thấy khóa học."));
     }

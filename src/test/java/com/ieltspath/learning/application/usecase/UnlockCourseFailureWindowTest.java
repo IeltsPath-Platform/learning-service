@@ -68,7 +68,7 @@ class UnlockCourseFailureWindowTest {
     @BeforeEach
     void prepare() {
         jdbc.update("DELETE FROM learner_course_unlocks WHERE user_id = ?", user);
-        when(topics.execute(user)).thenReturn(List.of(topic()));
+        when(topics.apply(eq(user), any())).thenReturn(List.of(topic()));
     }
 
     @Test
@@ -114,7 +114,7 @@ class UnlockCourseFailureWindowTest {
                 .doCallRealMethod().when(unlocks).activate(request, ledger);
 
         assertThatThrownBy(() -> unlock.execute(user, course, "READING", request))
-                .hasRootCauseMessage("simulated interruption before activation");
+                .hasMessageContaining("simulated interruption before activation");
         assertThat(unlocks.findByRequestId(request)).get()
                 .extracting(LearnerCourseUnlock::status).isEqualTo(LearnerCourseUnlock.Status.PENDING);
 

@@ -13,6 +13,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.transaction.PlatformTransactionManager;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -33,6 +34,7 @@ class UnlockCourseUseCaseTest {
     @Mock LearnerCourseUnlockRepository unlocks;
     @Mock PendingCourseUnlockWriter writer;
     @Mock ReconcilePendingCourseUnlocks reconciler;
+    @Mock PlatformTransactionManager transactionManager;
     @InjectMocks UnlockCourseUseCase useCase;
 
     private final UUID user = UUID.randomUUID();
@@ -53,8 +55,8 @@ class UnlockCourseUseCaseTest {
                 125, requestId, LearnerCourseUnlock.Status.PENDING, null);
         var active = new LearnerCourseUnlock(pending.id(), user, courseId, LearningSkill.READING,
                 125, requestId, LearnerCourseUnlock.Status.ACTIVE, ledgerId);
-        when(unlocks.findByRequestId(requestId)).thenReturn(Optional.empty(), Optional.empty(), Optional.of(active));
-        when(refresh.execute(user)).thenReturn(List.of(topic()));
+        when(unlocks.findByRequestId(requestId)).thenReturn(Optional.empty(), Optional.of(active));
+        when(refresh.apply(eq(user), any())).thenReturn(List.of(topic()));
         when(unlocks.findActive(user, courseId)).thenReturn(List.of());
         when(writer.createPending(user, courseId, LearningSkill.READING, 125, requestId)).thenReturn(pending);
         when(reconciler.debit(pending)).thenReturn(ledgerId);
@@ -74,8 +76,8 @@ class UnlockCourseUseCaseTest {
     void accessFailureLeavesTheCommittedIntentPendingForReplay() {
         var pending = new LearnerCourseUnlock(UUID.randomUUID(), user, courseId, LearningSkill.READING,
                 125, requestId, LearnerCourseUnlock.Status.PENDING, null);
-        when(unlocks.findByRequestId(requestId)).thenReturn(Optional.empty(), Optional.empty());
-        when(refresh.execute(user)).thenReturn(List.of(topic()));
+        when(unlocks.findByRequestId(requestId)).thenReturn(Optional.empty());
+        when(refresh.apply(eq(user), any())).thenReturn(List.of(topic()));
         when(unlocks.findActive(user, courseId)).thenReturn(List.of());
         when(writer.createPending(user, courseId, LearningSkill.READING, 125, requestId)).thenReturn(pending);
         when(reconciler.debit(pending)).thenThrow(new AccessUnavailableException(null));
@@ -93,9 +95,8 @@ class UnlockCourseUseCaseTest {
                 125, requestId, LearnerCourseUnlock.Status.PENDING, null);
         var active = new LearnerCourseUnlock(pending.id(), user, courseId, LearningSkill.READING,
                 125, requestId, LearnerCourseUnlock.Status.ACTIVE, ledgerId);
-        when(unlocks.findByRequestId(requestId)).thenReturn(Optional.empty(), Optional.empty(), Optional.of(active),
-                Optional.of(active));
-        when(refresh.execute(user)).thenReturn(List.of(topic()));
+        when(unlocks.findByRequestId(requestId)).thenReturn(Optional.empty(), Optional.of(active));
+        when(refresh.apply(eq(user), any())).thenReturn(List.of(topic()));
         when(unlocks.findActive(user, courseId)).thenReturn(List.of());
         when(writer.createPending(user, courseId, LearningSkill.READING, 125, requestId)).thenReturn(pending);
         when(reconciler.debit(pending)).thenReturn(ledgerId);
@@ -118,8 +119,8 @@ class UnlockCourseUseCaseTest {
     void insufficientPointsCancelsThePendingIntentAndKeepsTheExisting402Exception() {
         var pending = new LearnerCourseUnlock(UUID.randomUUID(), user, courseId, LearningSkill.READING,
                 125, requestId, LearnerCourseUnlock.Status.PENDING, null);
-        when(unlocks.findByRequestId(requestId)).thenReturn(Optional.empty(), Optional.empty());
-        when(refresh.execute(user)).thenReturn(List.of(topic()));
+        when(unlocks.findByRequestId(requestId)).thenReturn(Optional.empty());
+        when(refresh.apply(eq(user), any())).thenReturn(List.of(topic()));
         when(unlocks.findActive(user, courseId)).thenReturn(List.of());
         when(writer.createPending(user, courseId, LearningSkill.READING, 125, requestId)).thenReturn(pending);
         when(reconciler.debit(pending)).thenThrow(new InsufficientPointsException());
@@ -153,14 +154,15 @@ class UnlockCourseUseCaseTest {
                     assertThat(((LearningRequestException) error).getStatus()).isEqualTo(409);
                     assertThat(((LearningRequestException) error).getCode()).isEqualTo("IDEMPOTENCY_KEY_REUSED");
                 });
-        verifyNoInteractions(writer, refresh);
+        verifyNoInteractions(writer);
+        verify(refresh, never()).apply(any(), any());
         verify(reconciler, never()).debit(any());
     }
 
     @Test
     void anUnlockTheLearnerAlreadyOwnsIsAConflict() {
-        when(unlocks.findByRequestId(requestId)).thenReturn(Optional.empty(), Optional.empty());
-        when(refresh.execute(user)).thenReturn(List.of(topic()));
+        when(unlocks.findByRequestId(requestId)).thenReturn(Optional.empty());
+        when(refresh.apply(eq(user), any())).thenReturn(List.of(topic()));
         when(unlocks.findActive(user, courseId)).thenReturn(List.of(new LearnerCourseUnlock(UUID.randomUUID(), user,
                 courseId, LearningSkill.READING, 125, UUID.randomUUID(), LearnerCourseUnlock.Status.ACTIVE, ledgerId)));
 
@@ -177,8 +179,8 @@ class UnlockCourseUseCaseTest {
 
     @Test
     void aCourseOutsideTheLearnersListIsNotFound() {
-        when(unlocks.findByRequestId(requestId)).thenReturn(Optional.empty(), Optional.empty());
-        when(refresh.execute(user)).thenReturn(List.of(topic()));
+        when(unlocks.findByRequestId(requestId)).thenReturn(Optional.empty());
+        when(refresh.apply(eq(user), any())).thenReturn(List.of(topic()));
 
         assertThatThrownBy(() -> useCase.execute(user, UUID.randomUUID(), "READING", requestId))
                 .isInstanceOf(LearningRequestException.class)
@@ -195,8 +197,8 @@ class UnlockCourseUseCaseTest {
                 LearnerCourseUnlock.Status.PENDING, null);
         var active = new LearnerCourseUnlock(pending.id(), user, courseId, null, 0, requestId,
                 LearnerCourseUnlock.Status.ACTIVE, null);
-        when(unlocks.findByRequestId(requestId)).thenReturn(Optional.empty(), Optional.empty(), Optional.of(active));
-        when(refresh.execute(user)).thenReturn(List.of(topic()));
+        when(unlocks.findByRequestId(requestId)).thenReturn(Optional.empty(), Optional.of(active));
+        when(refresh.apply(eq(user), any())).thenReturn(List.of(topic()));
         when(unlocks.findActive(user, courseId)).thenReturn(List.of(
                 new LearnerCourseUnlock(UUID.randomUUID(), user, courseId, LearningSkill.READING, 125,
                         UUID.randomUUID(), LearnerCourseUnlock.Status.ACTIVE, UUID.randomUUID()),
