@@ -71,7 +71,7 @@ class BadgeIntegrationTest {
         streakRecorder.onAnswers(answered(user));
         streakRecorder.onAnswers(answered(user));
 
-        assertEquals(List.of("STREAK_7"), held(user));
+        assertEquals(List.of("STREAK_3", "STREAK_7"), held(user));
         assertEquals(1, count("SELECT count(*) FROM reward_grants WHERE user_id = '" + user
                 + "' AND reason = 'BADGE' AND reference_id = 'STREAK_7' AND amount = 5"));
     }
@@ -94,7 +94,8 @@ class BadgeIntegrationTest {
 
         service.onStreak(user, 30);
 
-        assertEquals(List.of("STREAK_7"), held(user));
+        // Ordered by code, so "STREAK_14" sorts before "STREAK_3".
+        assertEquals(List.of("STREAK_14", "STREAK_3", "STREAK_7"), held(user));
         badges.setActive("STREAK_30", true);
     }
 
@@ -107,7 +108,7 @@ class BadgeIntegrationTest {
 
         service.onMaintained(user);
 
-        assertEquals(List.of("KP_MAINTAIN_10"), held(user));
+        assertEquals(List.of("KP_MAINTAIN_10", "KP_MAINTAIN_5"), held(user));
     }
 
     @Test
@@ -119,19 +120,19 @@ class BadgeIntegrationTest {
 
         service.onQuestCompleted(user);
 
-        assertEquals(List.of("QUESTS_30"), held(user));
+        assertEquals(List.of("QUESTS_10", "QUESTS_30"), held(user));
     }
 
     @Test
     void levelTenAndTheFirstTopicTestAwardTheirBadges() {
         UUID user = UUID.randomUUID();
 
-        service.onLevel(user, 9);
+        service.onLevel(user, 4);
         assertEquals(List.of(), held(user));
         service.onLevel(user, 10);
         service.onTopicTest(user);
 
-        assertEquals(List.of("FIRST_TOPIC_TEST", "LEVEL_10"), held(user));
+        assertEquals(List.of("FIRST_TOPIC_TEST", "LEVEL_10", "LEVEL_5"), held(user));
     }
 
     @Test
