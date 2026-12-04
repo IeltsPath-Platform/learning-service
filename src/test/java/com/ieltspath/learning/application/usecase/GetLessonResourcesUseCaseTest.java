@@ -7,8 +7,10 @@ import com.ieltspath.learning.application.service.LessonAccess;
 import com.ieltspath.learning.domain.exception.LearningGateException;
 import org.junit.jupiter.api.Test;
 import org.mockito.InOrder;
+import org.springframework.transaction.PlatformTransactionManager;
 
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -20,9 +22,15 @@ class GetLessonResourcesUseCaseTest {
     private final LearnerLock lock = mock(LearnerLock.class);
     private final LessonAccess access = mock(LessonAccess.class);
     private final LearningContentClient content = mock(LearningContentClient.class);
-    private final GetLessonResourcesUseCase useCase = new GetLessonResourcesUseCase(lock, access, content);
+    private final PlatformTransactionManager transactions = mock(PlatformTransactionManager.class);
+    private final GetLessonResourcesUseCase useCase = new GetLessonResourcesUseCase(lock, access, content, transactions);
     private final UUID user = UUID.randomUUID();
     private final UUID lesson = UUID.randomUUID();
+    private final LessonAccess.Remote remote = new LessonAccess.Remote(null, List.of(), null, Set.of(), null);
+
+    GetLessonResourcesUseCaseTest() {
+        when(access.loadForReading(user, lesson)).thenReturn(remote);
+    }
 
     @Test
     void anOpenLessonReturnsItsResourcesAfterTheGateWithoutTouchingProgress() {
@@ -33,7 +41,7 @@ class GetLessonResourcesUseCaseTest {
 
         InOrder order = inOrder(lock, access, content);
         order.verify(lock).lock(user);
-        order.verify(access).authorizeToRead(user, lesson);
+        order.verify(access).authorizeToRead(user, remote);
         order.verify(content).getLessonResources(lesson);
         verify(access, never()).refresh(any(), any(), any());
     }
@@ -41,7 +49,7 @@ class GetLessonResourcesUseCaseTest {
     @Test
     void aLockedLessonNeverFetchesItsResources() {
         var gate = new LearningGateException("LESSON_LOCKED", List.of());
-        when(access.authorizeToRead(user, lesson)).thenThrow(gate);
+        when(access.authorizeToRead(user, remote)).thenThrow(gate);
 
         assertSame(gate, assertThrows(LearningGateException.class, () -> useCase.execute(user, lesson)));
         verify(content, never()).getLessonResources(any());

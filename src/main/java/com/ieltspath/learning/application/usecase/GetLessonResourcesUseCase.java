@@ -5,7 +5,8 @@ import com.ieltspath.learning.application.port.LearningContentClient;
 import com.ieltspath.learning.application.port.LearningContentClient.LessonResources;
 import com.ieltspath.learning.application.service.LessonAccess;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.UUID;
 
@@ -18,17 +19,23 @@ public class GetLessonResourcesUseCase {
     private final LearnerLock lock;
     private final LessonAccess access;
     private final LearningContentClient content;
+    private final TransactionTemplate transaction;
 
-    public GetLessonResourcesUseCase(LearnerLock lock, LessonAccess access, LearningContentClient content) {
+    public GetLessonResourcesUseCase(LearnerLock lock, LessonAccess access, LearningContentClient content,
+                                     PlatformTransactionManager transactionManager) {
+        this.transaction = new TransactionTemplate(transactionManager);
         this.lock = lock;
         this.access = access;
         this.content = content;
     }
 
-    @Transactional
+    /** The gate runs under the lock in its own short transaction; the resources are read after it, with none open. */
     public LessonResources execute(UUID userId, UUID lessonId) {
-        lock.lock(userId);
-        access.authorizeToRead(userId, lessonId);
+        LessonAccess.Remote remote = access.loadForReading(userId, lessonId);
+        transaction.executeWithoutResult(status -> {
+            lock.lock(userId);
+            access.authorizeToRead(userId, remote);
+        });
         return content.getLessonResources(lessonId);
     }
 }

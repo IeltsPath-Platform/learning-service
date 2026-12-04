@@ -6,7 +6,6 @@ import com.ieltspath.learning.application.result.StudyTimeStatisticsResult.Day;
 import com.ieltspath.learning.domain.repository.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 import java.time.*;
 import java.time.temporal.*;
 import java.util.*;
@@ -18,7 +17,6 @@ public class GetStudyTimeStatisticsUseCase {
     private final StudyTimezones timezones;
     private final Clock clock;
 
-    @Transactional(readOnly=true)
     public StudyTimeStatisticsResult execute(UUID user,LocalDate from,LocalDate to,String grain,UUID courseId) {
         if(from==null || to==null || to.isBefore(from) || ChronoUnit.DAYS.between(from,to)>=366)
             throw new IllegalArgumentException("Khoảng thời gian thống kê phải từ 1 đến 366 ngày.");

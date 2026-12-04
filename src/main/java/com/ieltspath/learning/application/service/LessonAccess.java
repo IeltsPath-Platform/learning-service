@@ -106,10 +106,26 @@ public class LessonAccess {
 
     /** Checks lesson access using the catalog summary before the full lesson payload, including audio URLs, is read. */
     public Context authorizeToRead(UUID userId, LessonSummary summary) {
-        Lesson lesson = new Lesson(summary.lessonId(), summary.topicId(), summary.code(), summary.title(),
+        return authorize(userId, lessonOf(summary), true, false);
+    }
+
+    private static Lesson lessonOf(LessonSummary summary) {
+        return new Lesson(summary.lessonId(), summary.topicId(), summary.code(), summary.title(),
                 summary.summary(), summary.sortOrder(), summary.knowledgePointIds(), List.of(), summary.skill(),
                 summary.skills(), summary.courseId(), summary.skillPosition());
-        return authorize(userId, lesson, true, false);
+    }
+
+    /**
+     * For reading: the catalog summary (not the full payload with audio URLs) and the Content facts the gate needs, read
+     * before the caller opens a transaction.
+     */
+    public Remote loadForReading(UUID userId, UUID lessonId) {
+        return load(userId, lessonOf(content.getLessonAccessSummary(lessonId)));
+    }
+
+    /** The reading gate with its Content facts already read. */
+    public Context authorizeToRead(UUID userId, Remote remote) {
+        return authorize(userId, remote, true, false, true);
     }
 
     public ReadContext authorizeAndLoadForReading(UUID userId, UUID lessonId) {

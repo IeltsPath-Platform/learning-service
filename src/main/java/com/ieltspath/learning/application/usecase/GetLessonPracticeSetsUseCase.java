@@ -11,7 +11,6 @@ import com.ieltspath.learning.domain.service.LessonAccessGate;
 import com.ieltspath.learning.domain.vo.LearningSkill;
 import com.ieltspath.learning.domain.vo.PracticeStatus;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.util.*;
 import java.util.Optional;
@@ -36,13 +35,11 @@ public class GetLessonPracticeSetsUseCase {
         this.reviews = reviews;
     }
 
-    @Transactional(readOnly = true)
     public LessonPracticeSetsResult execute(UUID userId, UUID lessonId) {
         return execute(userId, lessonId, Optional.empty());
     }
 
     /** {@code skill} narrows the listed sets to those of that one skill; clearance always counts every set. */
-    @Transactional(readOnly = true)
     public LessonPracticeSetsResult execute(UUID userId, UUID lessonId, Optional<LearningSkill> skill) {
         lessons.authorizePracticeSets(userId, lessonId);
         var lesson = content.getLesson(lessonId);

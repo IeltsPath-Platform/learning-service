@@ -9,7 +9,6 @@ import com.ieltspath.learning.domain.repository.PracticeAttemptRepository;
 import com.ieltspath.learning.domain.vo.PracticeOrigin;
 import com.ieltspath.learning.domain.vo.PracticeSubmission;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.util.UUID;
 
@@ -28,7 +27,6 @@ public class GetPracticeAttemptUseCase {
         this.access = access;
     }
 
-    @Transactional(readOnly = true)
     public Result execute(UUID userId, UUID attemptId) {
         var attempt = attempts.findOwned(userId, attemptId)
                 .orElseThrow(() -> new LearningRequestException(404, "NOT_FOUND", "Không tìm thấy lượt luyện tập."));

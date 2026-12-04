@@ -7,7 +7,6 @@ import com.ieltspath.learning.application.result.LearningProgressStatistics;
 import com.ieltspath.learning.application.result.LearningProgressStatistics.*;
 import com.ieltspath.learning.domain.vo.LearningSkill;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Instant;
@@ -22,7 +21,6 @@ public class GetLearningProgressStatisticsUseCase {
         this.content = content;
     }
 
-    @Transactional(readOnly = true)
     public LearningProgressStatistics execute(UUID userId, UUID selectedCourse, int page, int size) {
         if (page < 0 || page > 10000 || size < 1 || size > 20)
             throw new LearningRequestException(400, "INVALID_PAGE", "Số trang phải từ 0 đến 10000 và kích thước từ 1 đến 20.");
