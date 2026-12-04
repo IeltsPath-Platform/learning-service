@@ -88,10 +88,22 @@ public class GamificationRecorder {
      * flag {@code xpCapped}.
      */
     public GamificationSummary recordCorrectAnswers(UUID userId, UUID requestId, List<UUID> correctQuestionVersionIds) {
+        return recordCorrectAnswers(userId, requestId, correctQuestionVersionIds,
+                () -> difficultiesOf(correctQuestionVersionIds));
+    }
+
+    /** The difficulty of each question, from Content; read it before the transaction opens and pass it to the overload. */
+    public Map<UUID, String> difficultiesOf(List<UUID> questionVersionIds) {
+        return content.questionDifficulties(questionVersionIds);
+    }
+
+    /** As above, where {@code difficulties} gives the Content answer; it is asked only when some answer is correct. */
+    public GamificationSummary recordCorrectAnswers(UUID userId, UUID requestId, List<UUID> correctQuestionVersionIds,
+                                                    java.util.function.Supplier<Map<UUID, String>> difficultiesSupplier) {
         int before = repository.totalXp(userId);
         if (correctQuestionVersionIds.isEmpty()) return apply(userId, before, 0, false);
         LocalDate today = today(userId);
-        Map<UUID, String> difficulties = content.questionDifficulties(correctQuestionVersionIds);
+        Map<UUID, String> difficulties = difficultiesSupplier.get();
         List<Candidate> candidates = correctQuestionVersionIds.stream()
                 .map(id -> new Candidate(id, difficulties.get(id))).toList();
         List<Award> awards = XpRules.award(params, candidates, repository.countedAnswerXpOn(userId, today));

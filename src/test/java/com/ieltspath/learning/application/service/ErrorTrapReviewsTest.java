@@ -193,6 +193,52 @@ class ErrorTrapReviewsTest {
         verify(reviews, never()).insertPending(any(), anyList(), anyBoolean(), anyString());
     }
 
+    @Test
+    void dueFindsThePriorityTrapWithoutAskingContent() {
+        var due = subject.due(user, List.of(trap));
+
+        assertEquals(List.of(new ErrorTrapReviews.DueTrap(trap, "TFNG_NG_AS_FALSE", parent)), due);
+        verifyNoInteractions(content);
+        verify(reviews, never()).insertPending(any(), anyList(), anyBoolean(), anyString());
+    }
+
+    @Test
+    void dueSkipsAParentThatAlreadyWaitsAndANonPriorityTrap() {
+        when(reviews.findPending(user)).thenReturn(List.of(pending(parent)));
+        assertEquals(List.of(), subject.due(user, List.of(trap)));
+
+        when(reviews.findPending(user)).thenReturn(List.of());
+        when(profiles.findErrorTrapProfiles(user)).thenReturn(List.of(profile(trap, .4, MasteryTier.CONSOLIDATE)));
+        assertEquals(List.of(), subject.due(user, List.of(trap)));
+    }
+
+    @Test
+    void resolveAsksContentAndCreatePlannedStoresWithTheAttemptWithoutAskingAgain() {
+        UUID attempt = UUID.randomUUID();
+        var due = subject.due(user, List.of(trap));
+
+        var planned = subject.resolve(user, null, due);
+        clearInvocations(content);
+        int created = subject.createPlanned(user, planned, attempt);
+
+        assertEquals(List.of(new ErrorTrapReviews.PlannedTrap(trap, "TFNG_NG_AS_FALSE", parent, lesson, true)), planned);
+        assertEquals(1, created);
+        verifyNoInteractions(content);
+        verify(reviews).insertPending(user, List.of(new ReviewCandidate(parent, lesson, null)), false, "ERROR_PATTERN",
+                attempt);
+    }
+
+    @Test
+    void createPlannedWithoutAnAttemptUsesTheFourArgumentInsertAndStopsAtTheLimit() {
+        UUID secondParent = UUID.randomUUID();
+        var planned = List.of(new ErrorTrapReviews.PlannedTrap(trap, "A", parent, lesson, true),
+                new ErrorTrapReviews.PlannedTrap(UUID.randomUUID(), "B", secondParent, lesson, true));
+
+        assertEquals(1, subject.createPlanned(user, planned, (UUID) null));
+
+        verify(reviews, times(1)).insertPending(eq(user), anyList(), eq(false), eq("ERROR_PATTERN"));
+    }
+
     private MasteryProfile profile(UUID kp, double mastery, MasteryTier tier) {
         return new MasteryProfile(user, kp, mastery, tier, 4, 0, Instant.EPOCH, null, null, List.of());
     }

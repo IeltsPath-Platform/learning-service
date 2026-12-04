@@ -22,6 +22,11 @@ import com.ieltspath.learning.domain.repository.KnowledgeEvidenceRepository;
 import com.ieltspath.learning.application.service.QuestionEvents;
 import com.ieltspath.learning.application.service.MasteryProfileUpdater;
 import com.ieltspath.learning.application.service.ErrorTrapEvidence;
+import com.ieltspath.learning.application.service.ErrorTrapReviews;
+import com.ieltspath.learning.application.service.ErrorTypeTexts;
+import com.ieltspath.learning.application.service.Prefetched;
+import com.ieltspath.learning.application.service.TrapReviewCompletion;
+import com.ieltspath.learning.application.port.LearningContentClient.LessonPracticeSet;
 import com.ieltspath.learning.application.service.ErrorTrapCatalog;
 import com.ieltspath.learning.application.service.AnswerDurations;
 import com.ieltspath.learning.domain.service.ErrorTagger;
@@ -65,6 +70,7 @@ public class SubmitLessonExerciseUseCase {
     private final TransactionTemplate transaction;
     private final HeartsService hearts;
     private final ErrorTrapEvidence errorTrapEvidence;
+    private final TrapReviewCompletion trapReviews;
     private final AnswerSpecGrader grader = new AnswerSpecGrader();
     private final ErrorTagger errorTagger = new ErrorTagger();
     private final Clock clock = Clock.systemUTC();
@@ -75,7 +81,8 @@ public class SubmitLessonExerciseUseCase {
                                        TopicCompletion topicCompletion, QuestionEvents questionEvents,
                                        MasteryProfileUpdater masteryProfiles, GamificationRecorder gamificationRecorder,
                                        HeartsService hearts, ErrorTrapEvidence errorTrapEvidence,
-            PlatformTransactionManager transactionManager) {
+            PlatformTransactionManager transactionManager, TrapReviewCompletion trapReviews) {
+        this.trapReviews = trapReviews;
         this.transaction = new TransactionTemplate(transactionManager);
         this.lock = lock;
         this.access = access;
@@ -100,8 +107,11 @@ public class SubmitLessonExerciseUseCase {
         LessonAccess.Remote remote = access.load(userId, lessonId); // so does Content
         var topicOrder = remote.sequence() != null ? remote.sequence()
                 : access.sequenceForKnowledgePoints(userId, exerciseKnowledgePoints(remote.lesson()));
-        return transaction.execute(status -> executeLocked(userId, lessonId, blockId, command, heartsMax, remote,
-                topicOrder));
+        Prefetch reads = prefetch(userId, lessonId, blockId, command, remote);
+        Outcome outcome = transaction.execute(status -> executeLocked(userId, lessonId, blockId, command, heartsMax,
+                remote, topicOrder, reads));
+        trapReviews.run(userId, lessonId, outcome.dueTraps(), null);
+        return outcome.response();
     }
 
     private SubmissionResult replay(ExerciseSubmissionLog.Stored submission, UUID userId, UUID lessonId, UUID blockId) {
@@ -110,15 +120,23 @@ public class SubmitLessonExerciseUseCase {
         return submission.response();
     }
 
-    private SubmissionResult executeLocked(UUID userId, UUID lessonId, UUID blockId, SubmitExerciseCommand command,
-                                           int heartsMax, LessonAccess.Remote remote,
-                                           java.util.List<com.ieltspath.learning.application.port.LearningContentClient.Topic> topicOrder) {
-        lock.lock(userId);
-        var saved = submissions.find(command.requestId());
-        if (saved.isPresent()) return replay(saved.get(), userId, lessonId, blockId);
-        hearts.requireHearts(userId, heartsMax);
-        LessonAccess.Context context = access.authorize(userId, remote);
-        Lesson lesson = context.lesson();
+    /** The block's questions, the learner's answers and how each was graded; pure, so it runs before and inside the transaction. */
+    private record Graded(List<Question> questions, Map<UUID, Object> answers, List<AnswerSpecGrader.Grade> grades) {
+        boolean blockPassed() {
+            return PassMark.passes(grades.stream().filter(AnswerSpecGrader.Grade::correct).count(), questions.size());
+        }
+    }
+
+    private record Outcome(SubmissionResult response, List<ErrorTrapReviews.DueTrap> dueTraps) { }
+
+    /** What the transaction would otherwise ask other services for, read before it opens. */
+    private record Prefetch(Prefetched<Map<String, ErrorTypeTexts.Text>> texts,
+                            Prefetched<Map<UUID, String>> difficulties,
+                            Prefetched<List<LessonPracticeSet>> practiceSets) {
+        static final Prefetch NONE = new Prefetch(Prefetched.none(), Prefetched.none(), Prefetched.none());
+    }
+
+    private Graded grade(Lesson lesson, UUID blockId, SubmitExerciseCommand command) {
         Block block = lesson.blocks().stream().filter(item -> item.blockId().equals(blockId)
                         && "EXERCISE".equals(item.blockType())).findFirst()
                 .orElseThrow(() -> new LearningRequestException(404, "NOT_FOUND", "Không tìm thấy khối bài tập."));
@@ -128,26 +146,84 @@ public class SubmitLessonExerciseUseCase {
         List<Question> questions = LessonViewAssembler.orderedQuestions(block);
         Map<UUID, Object> answers = AnswerSheet.require(
                 questions.stream().map(Question::questionVersionId).toList(), command.answers());
-        Set<UUID> opened = new HashSet<>(submissions.wrongQuestions(userId, lessonId)
-                .getOrDefault(blockId, Set.of()));
         List<AnswerSpecGrader.Grade> grades = questions.stream()
                 .map(question -> grader.grade(question.answerSpec(), answers.get(question.questionVersionId()))).toList();
         if (grades.stream().anyMatch(grade -> !grade.gradable())) {
             throw new LearningRequestException(422, "UNGRADABLE_EXERCISE", "Bài tập chứa dạng câu hỏi chưa được hỗ trợ.");
         }
+        return new Graded(questions, answers, grades);
+    }
+
+    private List<String> errorCodes(Graded graded) {
+        List<String> codes = new ArrayList<>();
+        for (int index = 0; index < graded.questions().size(); index++) {
+            Question question = graded.questions().get(index);
+            codes.add(graded.grades().get(index).correct() ? null
+                    : errorTagger.tag(question.answerSpec(), graded.answers().get(question.questionVersionId()), false));
+        }
+        return codes;
+    }
+
+    /**
+     * Reads, before the transaction, what grading the answers will need from other services. Grading is pure, so it is done
+     * here to find out; a request that cannot be graded reads nothing and is refused inside the transaction, in its own order.
+     */
+    private Prefetch prefetch(UUID userId, UUID lessonId, UUID blockId, SubmitExerciseCommand command,
+                              LessonAccess.Remote remote) {
+        try {
+            Graded graded = grade(remote.lesson(), blockId, command);
+            List<String> codes = errorCodes(graded);
+            Prefetched<Map<String, ErrorTypeTexts.Text>> texts = codes.stream().anyMatch(Objects::nonNull)
+                    ? Prefetched.of(() -> errorTrapEvidence.errorTexts(codes)) : Prefetched.none();
+            List<UUID> correct = correctQuestionIds(graded.questions(), graded.grades());
+            Prefetched<Map<UUID, String>> difficulties =
+                    !correct.isEmpty() && !submissions.exists(userId, lessonId, blockId)
+                            ? Prefetched.of(() -> gamificationRecorder.difficultiesOf(correct)) : Prefetched.none();
+            Prefetched<List<LessonPracticeSet>> sets = graded.blockPassed()
+                    && couldCompleteLesson(userId, remote.lesson(), blockId)
+                    ? Prefetched.of(() -> practice.lessonSets(lessonId)) : Prefetched.none();
+            return new Prefetch(texts, difficulties, sets);
+        } catch (RuntimeException refused) {
+            return Prefetch.NONE;
+        }
+    }
+
+    /** Whether passing this block could finish the lesson: it is not completed and every other exercise block is passed. */
+    private boolean couldCompleteLesson(UUID userId, Lesson lesson, UUID blockId) {
+        LessonProgress progress = lessons.find(userId, lesson.lessonId()).orElse(null);
+        if (LessonAccess.completed(progress)) return false;
+        Set<UUID> passedBefore = progress == null ? Set.of() : progress.passedBlockIds();
+        return lesson.blocks().stream().filter(Block::isExercise).map(Block::blockId)
+                .allMatch(id -> id.equals(blockId) || passedBefore.contains(id));
+    }
+
+    private Outcome executeLocked(UUID userId, UUID lessonId, UUID blockId, SubmitExerciseCommand command,
+                                  int heartsMax, LessonAccess.Remote remote,
+                                  java.util.List<com.ieltspath.learning.application.port.LearningContentClient.Topic> topicOrder,
+                                  Prefetch reads) {
+        lock.lock(userId);
+        var saved = submissions.find(command.requestId());
+        if (saved.isPresent()) return new Outcome(replay(saved.get(), userId, lessonId, blockId), List.of());
+        hearts.requireHearts(userId, heartsMax);
+        LessonAccess.Context context = access.authorize(userId, remote);
+        Lesson lesson = context.lesson();
+        Graded graded = grade(lesson, blockId, command);
+        List<Question> questions = graded.questions();
+        Map<UUID, Object> answers = graded.answers();
+        List<AnswerSpecGrader.Grade> grades = graded.grades();
+        Set<UUID> opened = new HashSet<>(submissions.wrongQuestions(userId, lessonId)
+                .getOrDefault(blockId, Set.of()));
         boolean firstSubmission = !submissions.exists(userId, lessonId, blockId);
         // Every submission is logged per question; only the first one also becomes mastery evidence below.
         Map<UUID, Long> durations = AnswerDurations.of(command.answers());
         List<QuestionAttemptEvent> events = new ArrayList<>();
-        List<String> resultErrorCodes = new ArrayList<>();
+        List<String> resultErrorCodes = errorCodes(graded);
         for (int index = 0; index < questions.size(); index++) {
             Question question = questions.get(index);
             UUID questionId = question.questionVersionId();
             boolean correct = grades.get(index).correct();
-            String errorCode = correct ? null : errorTagger.tag(question.answerSpec(), answers.get(questionId), false);
-            resultErrorCodes.add(errorCode);
             events.add(QuestionAttemptEvent.of(userId, questionId, List.copyOf(new LinkedHashSet<>(question.knowledgePointIds())),
-                    correct, durations.get(questionId), errorCode, QuestionEventSource.LESSON_EXERCISE,
+                    correct, durations.get(questionId), resultErrorCodes.get(index), QuestionEventSource.LESSON_EXERCISE,
                     command.requestId(), firstSubmission));
         }
         questionEvents.record(events);
@@ -156,10 +232,10 @@ public class SubmitLessonExerciseUseCase {
         // Refresh may change the first unpassed topic; authorize again before changing progress.
         if (firstSubmission) access.reauthorize(userId, context);
         LessonProgress progress = access.refresh(userId, lesson, context.progress());
-        boolean blockPassed = PassMark.passes(
-                grades.stream().filter(AnswerSpecGrader.Grade::correct).count(), questions.size());
+        boolean blockPassed = graded.blockPassed();
         if (blockPassed) progress.passBlock(blockId);
         Set<UUID> passed = new HashSet<>(progress.passedBlockIds());
+        List<ErrorTrapReviews.DueTrap> dueTraps = List.of();
         if (firstSubmission) {
             List<KnowledgeEvidence> firstAnswers = new ArrayList<>();
             Set<UUID> withoutMilestone = new HashSet<>();
@@ -186,10 +262,9 @@ public class SubmitLessonExerciseUseCase {
             }
             evidence.append(userId, firstAnswers);
             masteryProfiles.recordEvidence(userId, firstAnswers, withoutMilestone);
-            errorTrapEvidence.createReviews(userId, lessonId, firstAnswers);
+            dueTraps = errorTrapEvidence.dueReviews(userId, firstAnswers);
         }
-        Map<String, com.ieltspath.learning.application.service.ErrorTypeTexts.Text> errorTexts =
-                errorTrapEvidence.errorTexts(resultErrorCodes);
+        Map<String, ErrorTypeTexts.Text> errorTexts = reads.texts().or(() -> errorTrapEvidence.errorTexts(resultErrorCodes));
         // Essay blocks never gate completion: a learner without points can still finish every lesson.
         boolean lessonCompleted = LessonAccess.completed(context.progress()) || lesson.blocks().stream()
                 .filter(Block::isExercise).allMatch(item -> passed.contains(item.blockId()));
@@ -204,8 +279,10 @@ public class SubmitLessonExerciseUseCase {
                     errorTrapEvidence.feedback(resultErrorCodes.get(index), errorTexts)));
         }
         // XP is awarded for the first submission of a block only; a repeat shows the learner's standing unchanged.
+        List<UUID> correctIds = correctQuestionIds(questions, grades);
         GamificationSummary xp = firstSubmission
-                ? gamificationRecorder.recordCorrectAnswers(userId, command.requestId(), correctQuestionIds(questions, grades))
+                ? gamificationRecorder.recordCorrectAnswers(userId, command.requestId(), correctIds,
+                        () -> reads.difficulties().or(() -> gamificationRecorder.difficultiesOf(correctIds)))
                 : gamificationRecorder.current(userId);
         // Every lesson question is objective, so each wrong answer costs one heart; a level-up above has already refilled.
         int wrong = (int) grades.stream().filter(grade -> !grade.correct()).count();
@@ -217,10 +294,11 @@ public class SubmitLessonExerciseUseCase {
         boolean newlyCompleted = lessonCompleted && progress.complete(clock.instant());
         lessons.save(progress);
         if (newlyCompleted) {
-            practice.refreshPassForLesson(userId, lesson.lessonId());
-            topicCompletion.onLessonCompleted(userId, lesson.topicId());
+            practice.refreshPassForLesson(userId, lesson.lessonId(),
+                    reads.practiceSets().or(() -> practice.lessonSets(lesson.lessonId())));
+            topicCompletion.onLessonCompleted(userId, lesson.topicId(), remote.summaries());
         }
-        return response;
+        return new Outcome(response, dueTraps);
     }
 
     private static List<UUID> correctQuestionIds(List<Question> questions, List<AnswerSpecGrader.Grade> grades) {

@@ -126,6 +126,62 @@ public class ErrorTrapReviews {
         }
     }
 
+    /** A trap point whose parent is due an error-pattern review, found from the learner's state alone. */
+    public record DueTrap(UUID trapKnowledgePointId, String code, UUID parent) { }
+
+    /**
+     * The trap points among {@code trapKpsWithNewEvidence} whose parent is due a review: in the PRIORITY tier, parent known and
+     * not already waiting. Reads only the learner's own data, so it runs inside the submission transaction; whether a point
+     * has practice sets to review is asked afterwards, with {@link #resolve}.
+     */
+    public List<DueTrap> due(UUID userId, Collection<UUID> trapKpsWithNewEvidence) {
+        if (limit == 0 || trapKpsWithNewEvidence == null || trapKpsWithNewEvidence.isEmpty()) return List.of();
+        ErrorTraps traps = catalog.load();
+        if (traps == null || traps.parentByTrapKp().isEmpty()) return List.of();
+        Map<UUID, MasteryProfile> byTrap = profiles.findErrorTrapProfiles(userId).stream().collect(Collectors.toMap(
+                MasteryProfile::knowledgePointId, Function.identity(), (first, ignored) -> first));
+        Map<UUID, String> codeByTrap = traps.trapKpByCode().entrySet().stream()
+                .collect(Collectors.toMap(Map.Entry::getValue, Map.Entry::getKey));
+        List<UUID> ordered = trapKpsWithNewEvidence.stream().distinct().filter(byTrap::containsKey)
+                .sorted(Comparator.comparingDouble((UUID kp) -> byTrap.get(kp).mastery())
+                        .thenComparing(kp -> codeByTrap.getOrDefault(kp, "")))
+                .toList();
+        if (ordered.isEmpty()) return List.of();
+        Set<UUID> pendingKps = reviews.findPending(userId).stream()
+                .map(PendingReview::knowledgePointId).collect(Collectors.toSet());
+        List<DueTrap> due = new ArrayList<>();
+        for (UUID trapKp : ordered) {
+            if (byTrap.get(trapKp).tier() != MasteryTier.PRIORITY) continue;
+            UUID parent = traps.parentByTrapKp().get(trapKp);
+            String errorCode = codeByTrap.get(trapKp);
+            if (parent == null || pendingKps.contains(parent) || errorCode == null) continue;
+            due.add(new DueTrap(trapKp, errorCode, parent));
+        }
+        return due;
+    }
+
+    /**
+     * Asks Content, with no transaction or lock held, which of the due traps have practice sets to review, and which lesson to
+     * send the learner to. The result goes to {@link #createPlanned(UUID, Collection, UUID)}.
+     */
+    public List<PlannedTrap> resolve(UUID userId, UUID submissionLessonId, Collection<DueTrap> due) {
+        if (due == null || due.isEmpty()) return List.of();
+        Set<UUID> excluded = new HashSet<>(attempts.revealedPackageIds(userId));
+        excluded.addAll(reviews.assignedPackageIds(userId));
+        List<UUID> excludedIds = excluded.stream().sorted(Comparator.comparing(UUID::toString)).toList();
+        List<PlannedTrap> planned = new ArrayList<>();
+        for (DueTrap trap : due) {
+            planned.add(planOne(userId, submissionLessonId, trap.trapKnowledgePointId(), trap.code(), trap.parent(),
+                    excludedIds));
+        }
+        return planned;
+    }
+
+    /** Creates the planned reviews under the learner's lock, up to the configured limit; no Content call. */
+    public int createPlanned(UUID userId, Collection<PlannedTrap> planned, UUID sourceAttemptId) {
+        return createPlanned(userId, planned, limit, sourceAttemptId);
+    }
+
     /**
      * Reviews for the error codes an examiner marked, most marked first. Unlike {@link #create}, a single marking is enough: the
      * examiner has seen the error, so the parent point is reviewed now rather than when its trap point reaches PRIORITY. A point
@@ -191,26 +247,34 @@ public class ErrorTrapReviews {
         for (MarkedErrorTrap mark : marked) {
             UUID parent = traps.parentByTrapKp().get(mark.trapKnowledgePointId());
             if (parent == null) continue;
-            UUID lessonId = teachingSubmissionLesson(userId, submissionLessonId, parent);
-            boolean hasTrapSets = false;
-            if (lessonId != null) {
-                try {
-                    List<LearningContentClient.PracticeSet> candidates = content.searchPracticeSets(parent, excludedIds,
-                            MIN_SET_QUESTIONS, 1, lessonId, mark.code());
-                    hasTrapSets = candidates != null
-                            && candidates.stream().anyMatch(set -> set.trapQuestionCount() >= MIN_TRAP_QUESTIONS);
-                } catch (RuntimeException exception) {
-                    log.warn("Skipping marked error review: userId={}, errorCode={}, reason={}",
-                            userId, mark.code(), exception.getMessage());
-                }
-            }
-            planned.add(new PlannedTrap(mark.trapKnowledgePointId(), mark.code(), parent, lessonId, hasTrapSets));
+            planned.add(planOne(userId, submissionLessonId, mark.trapKnowledgePointId(), mark.code(), parent, excludedIds));
         }
         return planned;
     }
 
+    private PlannedTrap planOne(UUID userId, UUID submissionLessonId, UUID trapKnowledgePointId, String code, UUID parent,
+                                List<UUID> excludedIds) {
+        UUID lessonId = teachingSubmissionLesson(userId, submissionLessonId, parent);
+        boolean hasTrapSets = false;
+        if (lessonId != null) {
+            try {
+                List<LearningContentClient.PracticeSet> candidates = content.searchPracticeSets(parent, excludedIds,
+                        MIN_SET_QUESTIONS, 1, lessonId, code);
+                hasTrapSets = candidates != null
+                        && candidates.stream().anyMatch(set -> set.trapQuestionCount() >= MIN_TRAP_QUESTIONS);
+            } catch (RuntimeException exception) {
+                log.warn("Skipping error review: userId={}, errorCode={}, reason={}", userId, code, exception.getMessage());
+            }
+        }
+        return new PlannedTrap(trapKnowledgePointId, code, parent, lessonId, hasTrapSets);
+    }
+
     /** Creates the planned reviews under the learner's lock, from the planned data alone. Returns how many were created. */
     public int createPlanned(UUID userId, Collection<PlannedTrap> planned, int maxReviews) {
+        return createPlanned(userId, planned, maxReviews, null);
+    }
+
+    private int createPlanned(UUID userId, Collection<PlannedTrap> planned, int maxReviews, UUID sourceAttemptId) {
         if (maxReviews <= 0 || planned.isEmpty()) return 0;
         Set<UUID> pendingKps = reviews.findPending(userId).stream()
                 .map(PendingReview::knowledgePointId).collect(Collectors.toSet());
@@ -220,7 +284,12 @@ public class ErrorTrapReviews {
             if (!trap.hasTrapSets() || trap.lessonId() == null || pendingKps.contains(trap.parent())) continue;
             LearningSkill skill = evidence.findMasteryHistories(userId, List.of(trap.parent())).stream()
                     .map(history -> history.skill()).filter(java.util.Objects::nonNull).findFirst().orElse(null);
-            reviews.insertPending(userId, List.of(new ReviewCandidate(trap.parent(), trap.lessonId(), skill)), false, "ERROR_PATTERN");
+            if (sourceAttemptId == null) {
+                reviews.insertPending(userId, List.of(new ReviewCandidate(trap.parent(), trap.lessonId(), skill)), false, "ERROR_PATTERN");
+            } else {
+                reviews.insertPending(userId, List.of(new ReviewCandidate(trap.parent(), trap.lessonId(), skill)), false,
+                        "ERROR_PATTERN", sourceAttemptId);
+            }
             pendingKps.add(trap.parent());
             created++;
         }

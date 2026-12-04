@@ -67,6 +67,12 @@ public class PracticeProgress {
                 reviews.findPracticeByLessons(userId, List.of(lessonId))).get(lessonId);
     }
 
+    /** The practice sets of a lesson, from Content; read before a transaction opens, then passed to the overload. */
+    public List<LessonPracticeSet> lessonSets(UUID lessonId) {
+        var sets = content.lessonPracticeSets(lessonId);
+        return sets == null ? List.of() : sets;
+    }
+
     /** The caller holds the learner lock. Only write paths invoke this method. */
     public void refreshPassForLesson(UUID userId, UUID lessonId) {
         var sets = content.lessonPracticeSets(lessonId);

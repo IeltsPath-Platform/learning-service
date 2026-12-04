@@ -62,6 +62,17 @@ public class ErrorTrapEvidence {
         else reviews.create(userId, submissionLessonId, trapKps, sourceAttemptId);
     }
 
+    /**
+     * The error-pattern reviews this evidence made due, from the learner's own data only. Create them after the submission
+     * commits with {@link TrapReviewCompletion}, which asks Content with no transaction open.
+     */
+    public List<ErrorTrapReviews.DueTrap> dueReviews(UUID userId, List<KnowledgeEvidence> evidence) {
+        if (evidence == null || evidence.isEmpty()) return List.of();
+        Set<UUID> trapKps = evidence.stream().filter(answer -> answer.source() == EvidenceSource.ERROR_TRAP)
+                .map(KnowledgeEvidence::knowledgePointId).collect(Collectors.toSet());
+        return reviews.due(userId, trapKps);
+    }
+
     /** Resolves all learner-facing labels with one Content lookup for a submission. */
     public Map<String, ErrorTypeTexts.Text> errorTexts(Collection<String> errorCodes) {
         if (errorCodes == null || errorCodes.stream().noneMatch(java.util.Objects::nonNull)) {
