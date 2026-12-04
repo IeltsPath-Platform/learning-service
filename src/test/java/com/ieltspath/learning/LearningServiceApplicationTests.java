@@ -59,7 +59,10 @@ class LearningServiceApplicationTests {
 
     @Test
     void contextStartsWithMigratedSchemaAndPublicHealth() throws Exception {
-        assertEquals("73", flyway.info().current().getVersion().getVersion());
+        // Every migration in the code is applied, whatever the latest version is.
+        var migrations = flyway.info().all();
+        assertEquals(migrations[migrations.length - 1].getVersion(), flyway.info().current().getVersion());
+        assertEquals(0, flyway.info().pending().length);
         assertEquals(70, jdbc.queryForObject(
                 "SELECT count(*) FROM information_schema.tables WHERE table_schema = 'public' "
                         + "AND table_type = 'BASE TABLE' AND table_name <> 'flyway_schema_history'",
