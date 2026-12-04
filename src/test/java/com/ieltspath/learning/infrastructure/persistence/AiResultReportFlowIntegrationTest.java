@@ -422,9 +422,10 @@ class AiResultReportFlowIntegrationTest {
         Seed seed = seedReportedEssay();
         resolver().execute(UUID.randomUUID(), seed.report().id(), AiResultReportDecision.DISMISS, null, "Điểm hợp lý");
 
-        List<OutboxEvent> due = outbox.claimOutbox(500).stream()
-                .filter(event -> event.id().equals(ResolveAiResultReportUseCase.resolvedEventId(seed.report().id())))
-                .toList();
+        UUID eventId = ResolveAiResultReportUseCase.resolvedEventId(seed.report().id());
+        List<com.ieltspath.commonoutbox.OutboxRecord> due = new com.ieltspath.commonoutbox.JdbcOutboxStore(
+                jdbc, "placement_speaking_outbox").claim(500, java.time.Duration.ofSeconds(60)).stream()
+                .filter(event -> event.id().equals(eventId)).toList();
 
         assertThat(due).singleElement().satisfies(event -> {
             assertThat(event.eventType()).isEqualTo("AiResultReportResolved.v1");
@@ -434,8 +435,9 @@ class AiResultReportFlowIntegrationTest {
                 UUID.randomUUID(), seed.report().id(), AiResultReportDecision.ACCEPT, AiResultReportFault.SCORE, "Đổi ý"));
         assertThat(count("SELECT count(*) FROM placement_speaking_outbox WHERE payload ->> 'reportId' = ? "
                 + "AND event_type = 'AiResultReportResolved.v1'", seed.report().id().toString())).isEqualTo(1);
-        outbox.markPublished(due.get(0).id());
-        assertThat(outbox.claimOutbox(500)).noneMatch(event -> event.id().equals(due.get(0).id()));
+        var store = new com.ieltspath.commonoutbox.JdbcOutboxStore(jdbc, "placement_speaking_outbox");
+        store.markPublished(due.get(0).id(), Instant.now());
+        assertThat(store.claim(500, java.time.Duration.ofSeconds(60))).noneMatch(event -> event.id().equals(eventId));
     }
 
     @Test

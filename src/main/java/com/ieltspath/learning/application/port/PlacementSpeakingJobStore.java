@@ -31,7 +31,4 @@ public interface PlacementSpeakingJobStore {
      * another service besides points grants, not only placement Speaking.
      */
     void appendOutbox(UUID id, String eventType, String payload, Instant createdAt);
-    List<OutboxEvent> claimOutbox(int limit);
-    void markPublished(UUID id);
-    void recordPublishFailure(UUID id, String message);
 }
