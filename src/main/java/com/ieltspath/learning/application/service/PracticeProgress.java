@@ -41,8 +41,13 @@ public class PracticeProgress {
     public record TopicState(Map<UUID, Clearance> clearances, List<PendingReview> pendingReviews) {}
 
     public TopicState forTopic(UUID userId, UUID topicId, Map<UUID, Boolean> completed) {
+        return forTopic(userId, topicId, completed, content.topicPracticeSets(topicId));
+    }
+
+    /** The caller supplies the topic practice catalog it loaded before opening its transaction. */
+    public TopicState forTopic(UUID userId, UUID topicId, Map<UUID, Boolean> completed,
+                               LearningContentClient.TopicPracticeSets catalog) {
         Map<UUID, List<LessonPracticeSet>> sets = new HashMap<>();
-        var catalog = content.topicPracticeSets(topicId);
         if (catalog != null) for (var lesson : catalog.lessons()) {
             sets.put(lesson.lessonId(), lesson.practiceSets());
         }

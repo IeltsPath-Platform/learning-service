@@ -4,6 +4,7 @@ import com.ieltspath.learning.application.exception.LearningRequestException;
 import com.ieltspath.learning.application.port.LearnerLock;
 import com.ieltspath.learning.application.port.LearningContentClient;
 import com.ieltspath.learning.application.service.CourseMilestones;
+import com.ieltspath.learning.application.service.TransactionOutcomes;
 import com.ieltspath.learning.application.port.LearningContentClient.TestPackage;
 import com.ieltspath.learning.application.result.TestAssignmentResult;
 import com.ieltspath.learning.domain.aggregate.CourseTestAssignment;
@@ -14,7 +15,8 @@ import com.ieltspath.learning.domain.repository.CourseTestAssignmentRepository;
 import com.ieltspath.learning.domain.vo.TopicStatus;
 import com.ieltspath.learning.domain.service.PackageRotation;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.List;
 import java.util.UUID;
@@ -28,11 +30,13 @@ public class AssignCourseTestUseCase {
     private final LearningContentClient content;
     private final CourseOutcomeRepository outcomes;
     private final CourseMilestones milestones;
+    private final TransactionTemplate transaction;
 
     public AssignCourseTestUseCase(LearnerLock lock, RefreshLearningTopicsUseCase refreshTopics,
                                    CourseProgressRepository progress, CourseTestAssignmentRepository assignments,
                                    LearningContentClient content, CourseOutcomeRepository outcomes,
-                                   CourseMilestones milestones) {
+                                   CourseMilestones milestones, PlatformTransactionManager transactionManager) {
+        this.transaction = new TransactionTemplate(transactionManager);
         this.outcomes = outcomes;
         this.milestones = milestones;
         this.lock = lock;
@@ -42,10 +46,33 @@ public class AssignCourseTestUseCase {
         this.content = content;
     }
 
-    @Transactional(noRollbackFor = LearningRequestException.class)
+    /**
+     * Content is read before the learner's lock and transaction open: the topic order first, then, only when the gates
+     * let the learner through, the milestone count (when none is kept yet) and the test packages (when no code is open).
+     * Each read runs between two passes of the rules, so a gate error still comes before any read it did not need.
+     */
     public TestAssignmentResult execute(UUID userId, UUID courseId) {
+        var sequence = refreshTopics.fetchSequence();
+        Integer milestoneCount = null;
+        List<TestPackage> packages = null;
+        while (true) {
+            Integer count = milestoneCount;
+            List<TestPackage> loaded = packages;
+            Step step = TransactionOutcomes.commitingRequestErrors(transaction,
+                    () -> assign(userId, courseId, sequence, count, loaded));
+            if (step.result() != null) return step.result();
+            if (step.needMilestones()) milestoneCount = content.getPracticeTestMilestones(courseId).size();
+            if (step.needPackages()) packages = content.getCourseTestPackages(courseId);
+        }
+    }
+
+    /** The assignment, or what must be read from Content before the rules run again. */
+    private record Step(TestAssignmentResult result, boolean needMilestones, boolean needPackages) {}
+
+    private Step assign(UUID userId, UUID courseId, List<LearningContentClient.Topic> sequence,
+                        Integer milestoneCount, List<TestPackage> packages) {
         lock.lock(userId);
-        List<com.ieltspath.learning.application.result.TopicResult> topics = refreshTopics.execute(userId);
+        List<com.ieltspath.learning.application.result.TopicResult> topics = refreshTopics.apply(userId, sequence);
         var courseTopics = topics.stream().filter(topic -> topic.course() != null
                 && topic.course().courseId().equals(courseId)).toList();
         if (courseTopics.isEmpty()) {
@@ -72,10 +99,13 @@ public class AssignCourseTestUseCase {
         }
         // The result of this test is applied by an event that cannot ask Content for the milestones, so a count must be
         // kept by now, including for a test that was assigned before counts were kept.
-        milestones.ensureKnown(courseId);
+        if (!milestones.isKnown(courseId)) {
+            if (milestoneCount == null) return new Step(null, true, false);
+            milestones.remember(courseId, milestoneCount);
+        }
         var open = assignments.findOpen(userId, courseId);
-        if (open.isPresent()) return result(open.get());
-        List<TestPackage> packages = content.getCourseTestPackages(courseId);
+        if (open.isPresent()) return new Step(result(open.get()), false, false);
+        if (packages == null) return new Step(null, false, true);
         UUID chosenId = PackageRotation.leastRecentlyUsed(packages.stream()
                         .map(pkg -> new PackageRotation.Candidate(pkg.packageId(), pkg.code())).toList(),
                         assignments.lastConsumedAt(userId, courseId))
@@ -85,7 +115,7 @@ public class AssignCourseTestUseCase {
         CourseTestAssignment assignment = CourseTestAssignment.assign(UUID.randomUUID(), userId, courseId,
                 chosen.packageId(), chosen.packageVersionId());
         assignments.save(assignment);
-        return result(assignment);
+        return new Step(result(assignment), false, false);
     }
 
     private static TestAssignmentResult result(CourseTestAssignment assignment) {
