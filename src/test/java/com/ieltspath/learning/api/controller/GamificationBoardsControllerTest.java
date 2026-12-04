@@ -109,7 +109,11 @@ class GamificationBoardsControllerTest {
                         .contentType("application/json").content("{\"active\":false}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value("STREAK_7"))
-                .andExpect(jsonPath("$.active").value(false));
+                .andExpect(jsonPath("$.name").value("Seven days"))
+                .andExpect(jsonPath("$.description").value("Seven days in a row"))
+                .andExpect(jsonPath("$.rewardPoints").value(15))
+                .andExpect(jsonPath("$.active").value(false))
+                .andExpect(jsonPath("$.length()").value(5));
         verify(badges).setActive("STREAK_7", false);
 
         mvc.perform(patch("/api/learning/admin/badges/STREAK_7").with(user("learner").roles("CUSTOMER"))
