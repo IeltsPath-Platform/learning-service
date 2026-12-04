@@ -24,7 +24,7 @@ import static org.mockito.Mockito.when;
 
 class PointsGrantSettledListenerTest {
     private final RewardGrantService grants = mock(RewardGrantService.class);
-    private final RabbitTemplate rabbit = mock(RabbitTemplate.class);
+    private final RabbitTemplate rabbit = confirmingBroker();
     private final MessageRetry retry = new MessageRetry(rabbit, RewardGrantMessagingConfig.SETTLED_RETRY_QUEUE, 2);
     private final PointsGrantSettledListener listener =
             new PointsGrantSettledListener(grants, new ObjectMapper(), retry);
@@ -69,8 +69,21 @@ class PointsGrantSettledListenerTest {
         listener.onSettled(message);
 
         verify(rabbit, org.mockito.Mockito.times(2))
-                .send(eq(""), eq(RewardGrantMessagingConfig.SETTLED_RETRY_QUEUE), eq(message));
+                .send(eq(""), eq(RewardGrantMessagingConfig.SETTLED_RETRY_QUEUE), eq(message), org.mockito.ArgumentMatchers.any(org.springframework.amqp.rabbit.connection.CorrelationData.class));
         assertEquals(2, MessageRetry.retries(message));
         assertThrows(AmqpRejectAndDontRequeueException.class, () -> listener.onSettled(message));
+    }
+
+    /** A broker that confirms every retry copy, as a real one does. */
+    private static RabbitTemplate confirmingBroker() {
+        RabbitTemplate template = mock(RabbitTemplate.class);
+        org.mockito.Mockito.doAnswer(call -> {
+            org.springframework.amqp.rabbit.connection.CorrelationData correlation = call.getArgument(3);
+            correlation.getFuture().complete(new org.springframework.amqp.rabbit.connection.CorrelationData.Confirm(true, null));
+            return null;
+        }).when(template).send(org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.any(org.springframework.amqp.core.Message.class),
+                org.mockito.ArgumentMatchers.any(org.springframework.amqp.rabbit.connection.CorrelationData.class));
+        return template;
     }
 }
