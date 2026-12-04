@@ -39,7 +39,8 @@ class StreakUseCaseTest {
     private final AccessClient access = mock(AccessClient.class);
     private final LearnerTimezones timezones = mock(LearnerTimezones.class);
     private final MemoryStreaks streaks = new MemoryStreaks();
-    private final StreakUseCase useCase = new StreakUseCase(lock, streaks, access, timezones);
+    private final StreakUseCase useCase = new StreakUseCase(lock, streaks, access, timezones,
+            mock(org.springframework.transaction.PlatformTransactionManager.class));
     // The use case reads the real clock in the learner's zone; UTC keeps the test's "today" the same day.
     private final LocalDate today = LocalDate.now(ZoneOffset.UTC);
 
@@ -58,7 +59,7 @@ class StreakUseCaseTest {
     private static String code(Throwable error) { return ((LearningRequestException) error).getCode(); }
 
     @Test
-    void aFreezeIsChargedAtTheCurrentPriceUnderTheLearnerLockAndStored() {
+    void aFreezeIsPricedUnderTheLearnerLockThenChargedAndStoredUnderItAgain() {
         streaks.put(user, streak(3, today));
         UUID request = UUID.randomUUID();
 
@@ -67,6 +68,7 @@ class StreakUseCaseTest {
         var order = inOrder(lock, access);
         order.verify(lock).lock(user);
         order.verify(access).debit(user, 10, "STREAK_FREEZE", request, request.toString(), "Đóng băng streak");
+        order.verify(lock).lock(user);
         assertThat(view.freezeAvailable()).isTrue();
         assertThat(streaks.get(user).freezeAvailable()).isTrue();
     }
