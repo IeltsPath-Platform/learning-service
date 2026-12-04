@@ -1,7 +1,6 @@
 package com.ieltspath.learning.infrastructure.persistence;
 
 import com.ieltspath.learning.application.port.QuestionEventLog;
-import com.ieltspath.learning.application.service.QuestionEventsAppended;
 import com.ieltspath.learning.domain.vo.QuestionAttemptEvent;
 import com.ieltspath.learning.domain.vo.QuestionEventSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
@@ -24,17 +23,13 @@ import java.util.UUID;
 public class JdbcQuestionEventLog implements QuestionEventLog {
     private final JdbcTemplate jdbc;
 
-    private final org.springframework.context.ApplicationEventPublisher publisher;
-
-    public JdbcQuestionEventLog(NamedParameterJdbcTemplate namedJdbc,
-                                org.springframework.context.ApplicationEventPublisher publisher) {
+    public JdbcQuestionEventLog(NamedParameterJdbcTemplate namedJdbc) {
         this.jdbc = namedJdbc.getJdbcTemplate();
-        this.publisher = publisher;
     }
 
     @Override
-    public void append(List<QuestionAttemptEvent> events) {
-        if (events.isEmpty()) return;
+    public List<QuestionAttemptEvent> append(List<QuestionAttemptEvent> events) {
+        if (events.isEmpty()) return List.of();
         int[][] inserted = jdbc.batchUpdate("""
                 INSERT INTO question_attempt_events (id, user_id, question_version_id, knowledge_point_ids, correct, score,
                     max_score, duration_ms, error_code, source, source_reference_id, attempt_id, first_submission)
@@ -56,16 +51,13 @@ public class JdbcQuestionEventLog implements QuestionEventLog {
             statement.setObject(12, event.attemptId(), Types.OTHER);
             statement.setBoolean(13, event.firstSubmission());
         });
-        // Learners whose events were just written: their open flags are closed before the commit, and they are checked
-        // for anomalies once it commits.
         // One batch holds every row, so its counts line up with the events; a row already stored counts 0.
         int[] counts = inserted.length == 0 ? new int[0] : inserted[0];
         List<QuestionAttemptEvent> fresh = new ArrayList<>();
         for (int index = 0; index < events.size(); index++) {
             if (index < counts.length && counts[index] != 0) fresh.add(events.get(index));
         }
-        events.stream().map(QuestionAttemptEvent::userId).distinct().forEach(user -> publisher.publishEvent(
-                new QuestionEventsAppended(user, fresh.stream().filter(event -> event.userId().equals(user)).toList())));
+        return fresh;
     }
 
     @Override

@@ -18,7 +18,7 @@ import com.ieltspath.learning.application.service.PracticeProgress;
 import com.ieltspath.learning.application.service.TopicCompletion;
 import com.ieltspath.learning.domain.aggregate.LessonProgress;
 import com.ieltspath.learning.domain.repository.KnowledgeEvidenceRepository;
-import com.ieltspath.learning.application.port.QuestionEventLog;
+import com.ieltspath.learning.application.service.QuestionEvents;
 import com.ieltspath.learning.application.service.MasteryProfileUpdater;
 import com.ieltspath.learning.application.service.ErrorTrapEvidence;
 import com.ieltspath.learning.application.service.ErrorTrapCatalog;
@@ -57,7 +57,7 @@ public class SubmitLessonExerciseUseCase {
     private final PracticeProgress practice;
     private final TopicCompletion topicCompletion;
     private final LessonViewAssembler view;
-    private final QuestionEventLog questionEvents;
+    private final QuestionEvents questionEvents;
     private final MasteryProfileUpdater masteryProfiles;
     private final GamificationRecorder gamificationRecorder;
     private final HeartsService hearts;
@@ -69,7 +69,7 @@ public class SubmitLessonExerciseUseCase {
     public SubmitLessonExerciseUseCase(LearnerLock lock, LessonAccess access, ExerciseSubmissionLog submissions,
                                        KnowledgeEvidenceRepository evidence, LessonProgressRepository lessons,
                                        PracticeProgress practice, LessonViewAssembler view,
-                                       TopicCompletion topicCompletion, QuestionEventLog questionEvents,
+                                       TopicCompletion topicCompletion, QuestionEvents questionEvents,
                                        MasteryProfileUpdater masteryProfiles, GamificationRecorder gamificationRecorder,
                                        HeartsService hearts, ErrorTrapEvidence errorTrapEvidence) {
         this.lock = lock;
@@ -131,7 +131,7 @@ public class SubmitLessonExerciseUseCase {
                     correct, durations.get(questionId), errorCode, QuestionEventSource.LESSON_EXERCISE,
                     command.requestId(), firstSubmission));
         }
-        questionEvents.append(events);
+        questionEvents.record(events);
         Set<UUID> knownKps = firstSubmission ? access.knownKnowledgePoints(userId, exerciseKnowledgePoints(lesson))
                 : Set.of();
         // Refresh may change the first unpassed topic; authorize again before changing progress.

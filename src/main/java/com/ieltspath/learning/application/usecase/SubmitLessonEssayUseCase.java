@@ -15,7 +15,7 @@ import com.ieltspath.learning.application.service.WritingCriterionReviews;
 import com.ieltspath.learning.domain.aggregate.WritingSubmission;
 import com.ieltspath.learning.domain.repository.KnowledgeEvidenceRepository;
 import com.ieltspath.learning.domain.service.WritingEvidenceRule;
-import com.ieltspath.learning.application.port.QuestionEventLog;
+import com.ieltspath.learning.application.service.QuestionEvents;
 import com.ieltspath.learning.application.service.MasteryProfileUpdater;
 import com.ieltspath.learning.domain.vo.QuestionAttemptEvent;
 import com.ieltspath.learning.domain.vo.QuestionEventSource;
@@ -59,7 +59,7 @@ public class SubmitLessonEssayUseCase {
     private final EssaySubmissionFlow flow;
     private final TransactionTemplate transaction;
     private final WritingSubmissionViewAssembler view;
-    private final QuestionEventLog questionEvents;
+    private final QuestionEvents questionEvents;
     private final MasteryProfileUpdater masteryProfiles;
     private final WritingCriterionReviews criterionReviews;
     private final WritingEvidenceRule writingEvidence = new WritingEvidenceRule();
@@ -68,7 +68,7 @@ public class SubmitLessonEssayUseCase {
     public SubmitLessonEssayUseCase(LearningContentClient content, LessonAccess access, LearnerLock lock,
                                     KnowledgeEvidenceRepository evidence, WritingSubmissionRepository essays,
                                     EssaySubmissionFlow flow, PlatformTransactionManager transactionManager,
-                                    WritingSubmissionViewAssembler view, QuestionEventLog questionEvents,
+                                    WritingSubmissionViewAssembler view, QuestionEvents questionEvents,
                                     MasteryProfileUpdater masteryProfiles, WritingCriterionReviews criterionReviews) {
         this.questionEvents = questionEvents;
         this.masteryProfiles = masteryProfiles;
@@ -180,7 +180,7 @@ public class SubmitLessonEssayUseCase {
         List<UUID> questionKps = List.copyOf(new LinkedHashSet<>(submission.prompt().knowledgePointIds()));
         var outcome = writingEvidence.derive(questionKps, submission.prompt().passBand(), passed, submission.grade());
         // Each essay is one event for its prompt; a repeat after the block passed is logged with first_submission=false.
-        questionEvents.append(List.of(QuestionAttemptEvent.of(submission.userId(), submission.prompt().questionVersionId(),
+        questionEvents.record(List.of(QuestionAttemptEvent.of(submission.userId(), submission.prompt().questionVersionId(),
                 questionKps, passed, null, outcome.dominantErrorCode(), QuestionEventSource.LESSON_WRITING,
                 submission.id(), firstAttempt)));
         if (firstAttempt) {

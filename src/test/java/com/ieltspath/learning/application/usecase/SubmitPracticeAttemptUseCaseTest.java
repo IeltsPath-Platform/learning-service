@@ -33,7 +33,7 @@ class SubmitPracticeAttemptUseCaseTest {
     private final PracticeProgress progress = mock(PracticeProgress.class);
     private final FirstAttemptMistakes mistakes = mock(FirstAttemptMistakes.class);
     private final WritingSubmissionRepository essays = mock(WritingSubmissionRepository.class);
-    private final QuestionEventLog events = mock(QuestionEventLog.class);
+    private final QuestionEvents events = mock(QuestionEvents.class);
     private final MasteryProfileUpdater mastery = mock(MasteryProfileUpdater.class);
     private final FreePracticeSubmission freePractice = mock(FreePracticeSubmission.class);
     private final GamificationRecorder gamification = mock(GamificationRecorder.class);

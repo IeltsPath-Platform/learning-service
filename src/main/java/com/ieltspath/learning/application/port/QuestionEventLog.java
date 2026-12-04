@@ -14,7 +14,12 @@ import java.util.UUID;
  * same source reference and question is kept, so a replayed submission adds nothing.
  */
 public interface QuestionEventLog {
-    void append(List<QuestionAttemptEvent> events);
+    /**
+     * Stores the events and returns, in order, the ones that are new: a row already stored for the same source reference
+     * and question counts as no event. Reaching the learner's streak, quests and anomaly checks is the caller's job
+     * (see {@code QuestionEvents}).
+     */
+    List<QuestionAttemptEvent> append(List<QuestionAttemptEvent> events);
 
     /** Removes the assessment events of one attempt, before a regraded result writes its own. */
     void removeAssessmentEvents(UUID userId, UUID attemptId);

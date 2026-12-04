@@ -2,7 +2,7 @@ package com.ieltspath.learning.infrastructure.persistence;
 
 import com.ieltspath.learning.application.exception.LearningRequestException;
 import com.ieltspath.learning.application.port.LearningContentClient;
-import com.ieltspath.learning.application.port.QuestionEventLog;
+import com.ieltspath.learning.application.service.QuestionEvents;
 import com.ieltspath.learning.application.service.FlagDetector;
 import com.ieltspath.learning.application.service.WorkItemSync;
 import com.ieltspath.learning.application.usecase.StaffWorkUseCase;
@@ -62,7 +62,7 @@ class StaffAreaIntegrationTest {
     }
 
     @Autowired JdbcTemplate jdbc;
-    @Autowired QuestionEventLog events;
+    @Autowired QuestionEvents events;
     @Autowired FlagDetector detector;
     @Autowired WorkItemSync sync;
     @Autowired StaffWorkUseCase work;
@@ -95,7 +95,7 @@ class StaffAreaIntegrationTest {
         UUID user = UUID.randomUUID();
         List<QuestionAttemptEvent> batch = new ArrayList<>();
         for (int index = 0; index < 10; index++) batch.add(event(user, UUID.randomUUID(), true, 1500L, true));
-        events.append(batch);
+        events.record(batch);
 
         assertEquals(1, flags(user, FlagKind.TOO_FAST_HIGH_SCORE));
         assertEquals(0, flags(user, FlagKind.BURST_SUBMISSIONS));
@@ -109,7 +109,7 @@ class StaffAreaIntegrationTest {
         UUID bystander = UUID.randomUUID();
         List<QuestionAttemptEvent> batch = new ArrayList<>();
         for (int index = 0; index < 31; index++) batch.add(event(user, UUID.randomUUID(), index % 2 == 0, null, true));
-        events.append(batch);
+        events.record(batch);
 
         assertEquals(1, flags(user, FlagKind.BURST_SUBMISSIONS));
         assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM learner_flags WHERE user_id = ?", Integer.class,

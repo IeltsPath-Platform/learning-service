@@ -9,7 +9,7 @@ import com.ieltspath.learning.application.port.LearningContentClient;
 import com.ieltspath.learning.application.port.LearningContentClient.Item;
 import com.ieltspath.learning.application.port.LearningContentClient.PackageVersion;
 import com.ieltspath.learning.application.port.LearningContentClient.Section;
-import com.ieltspath.learning.application.port.QuestionEventLog;
+import com.ieltspath.learning.application.service.QuestionEvents;
 import com.ieltspath.learning.application.result.DiagnosticProbeSubmissionResult;
 import com.ieltspath.learning.application.result.SubmissionResult;
 import com.ieltspath.learning.application.service.AnswerDurations;
@@ -57,7 +57,7 @@ public class SubmitDiagnosticProbeUseCase {
     private final ReviewItemRepository reviews;
     private final LearningContentClient content;
     private final KnowledgeEvidenceRepository evidence;
-    private final QuestionEventLog questionEvents;
+    private final QuestionEvents questionEvents;
     private final MasteryProfileUpdater masteryProfiles;
     private final DiagnosticFlow flow;
     private final ErrorTrapEvidence errorTrapEvidence;
@@ -69,7 +69,7 @@ public class SubmitDiagnosticProbeUseCase {
     public SubmitDiagnosticProbeUseCase(LearnerLock lock, DiagnosticRepository diagnostics,
                                         PracticeAttemptRepository attempts, ReviewItemRepository reviews,
                                         LearningContentClient content,
-                                        KnowledgeEvidenceRepository evidence, QuestionEventLog questionEvents,
+                                        KnowledgeEvidenceRepository evidence, QuestionEvents questionEvents,
                                         MasteryProfileUpdater masteryProfiles, DiagnosticFlow flow,
                                         ErrorTrapEvidence errorTrapEvidence, DiagnosticPreparation preparation,
                                         ObjectMapper json, PlatformTransactionManager transactionManager) {
@@ -208,7 +208,7 @@ public class SubmitDiagnosticProbeUseCase {
                     durations.get(item.questionVersionId()), graded.errorCodes().get(index),
                     QuestionEventSource.DIAGNOSTIC_PROBE, command.requestId(), true));
         }
-        questionEvents.append(events);
+        questionEvents.record(events);
         evidence.append(userId, answers);
         masteryProfiles.recordEvidence(userId, answers, withoutMilestone);
         errorTrapEvidence.createReviews(userId, null, answers);

@@ -121,7 +121,7 @@ class AiResultReportAcceptanceIntegrationTest {
         reviews = new JdbcReviewItemRepository(named);
         essays = new JdbcAssessmentEssayLookup(named);
         results = new JdbcAssessmentResultLog(named);
-        events = new JdbcQuestionEventLog(named, event -> { });
+        events = new JdbcQuestionEventLog(named);
         outbox = new JdbcPlacementSpeakingJobStore(jdbc);
         attempts = new JdbcPracticeAttemptRepository(named, JSON);
     }

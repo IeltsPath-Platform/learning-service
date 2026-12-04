@@ -1,7 +1,7 @@
 package com.ieltspath.learning.infrastructure.persistence;
 
 import com.ieltspath.learning.application.port.LearningContentClient;
-import com.ieltspath.learning.application.port.QuestionEventLog;
+import com.ieltspath.learning.application.service.QuestionEvents;
 import com.ieltspath.learning.application.service.GamificationRecorder;
 import com.ieltspath.learning.application.service.LearnerTimezones;
 import com.ieltspath.learning.application.usecase.GetQuestsUseCase;
@@ -56,7 +56,7 @@ class QuestIntegrationTest {
 
     @Autowired JdbcTemplate jdbc;
     @Autowired GetQuestsUseCase quests;
-    @Autowired QuestionEventLog events;
+    @Autowired QuestionEvents events;
     @Autowired GamificationRecorder gamification;
     @Autowired LearnerTimezones timezones;
     @Autowired PlatformTransactionManager transactions;
@@ -112,8 +112,8 @@ class QuestIntegrationTest {
         List<QuestionAttemptEvent> batch = answers(user, QuestionEventSource.LESSON_EXERCISE, reference, 5, List.of());
 
         inTransaction(() -> quests.view(user));
-        inTransaction(() -> { events.append(batch); return null; });
-        inTransaction(() -> { events.append(batch); return null; });
+        inTransaction(() -> { events.record(batch); return null; });
+        inTransaction(() -> { events.record(batch); return null; });
 
         GetQuestsUseCase.QuestsView view = inTransaction(() -> quests.view(user));
         assertEquals(List.of(true, false, true), view.quests().stream().map(GetQuestsUseCase.Item::completed).toList());
@@ -129,7 +129,7 @@ class QuestIntegrationTest {
         inTransaction(() -> quests.view(user));
 
         inTransaction(() -> {
-            events.append(answers(user, QuestionEventSource.FREE_PRACTICE, UUID.randomUUID(), 3, List.of(weakPoint)));
+            events.record(answers(user, QuestionEventSource.FREE_PRACTICE, UUID.randomUUID(), 3, List.of(weakPoint)));
             return null;
         });
 
@@ -145,7 +145,7 @@ class QuestIntegrationTest {
         UUID user = UUID.randomUUID();
         inTransaction(() -> quests.view(user));
 
-        inTransaction(() -> { events.append(exam(user, 5)); return null; });
+        inTransaction(() -> { events.record(exam(user, 5)); return null; });
 
         GetQuestsUseCase.QuestsView view = inTransaction(() -> quests.view(user));
         assertEquals(0, view.quests().get(0).progress());
@@ -156,7 +156,7 @@ class QuestIntegrationTest {
     void anExamResultAppliedByTheConsumerMakesNoQuests() {
         UUID user = UUID.randomUUID();
 
-        inTransaction(() -> { events.append(exam(user, 5)); return null; });
+        inTransaction(() -> { events.record(exam(user, 5)); return null; });
 
         assertEquals(0, count("SELECT count(*) FROM daily_quests WHERE user_id = '" + user + "'"));
     }
