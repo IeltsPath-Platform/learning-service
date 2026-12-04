@@ -202,14 +202,14 @@ class EssayGradingJobTest {
     }
 
     @Test
-    void leavesAnEssayAssessmentAlreadyTookBackUngraded() throws Exception {
-        claim(1, Instant.now().minusSeconds(600));
+    void aRequestSentAgainLongAfterTheFirstIsGradedLikeAnyOther() throws Exception {
+        claim(1, Instant.now().minusSeconds(3600));
+        when(grader.available()).thenReturn(true);
+        when(grader.grade(any(), anyString())).thenThrow(new WritingGradingException("INVALID_GRADE"));
 
         job().poll();
 
-        verify(grader, never()).grade(any(), anyString());
-        verify(jobs).complete(eq(eventId), eq("FAILED"), eq("TOO_LATE"), anyString(),
-                argThat(event -> event.payload().contains("TOO_LATE")));
+        verify(grader).grade(any(), anyString());
     }
 
     @org.junit.jupiter.api.BeforeEach
@@ -219,7 +219,7 @@ class EssayGradingJobTest {
 
     private EssayGradingJob job() {
         return new EssayGradingJob(jobs, grader, json, quota, access, WritingSettings.defaults(),
-                Clock.fixed(now, ZoneId.of("UTC")), 4, 5, 30, 300, 540, 20, 40);
+                Clock.fixed(now, ZoneId.of("UTC")), 4, 5, 30, 300, 20, 40);
     }
 
     private void claim(int attempts) throws Exception {
