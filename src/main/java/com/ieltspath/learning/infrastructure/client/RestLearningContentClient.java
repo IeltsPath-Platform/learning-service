@@ -272,11 +272,6 @@ public class RestLearningContentClient implements LearningContentClient {
     }
 
     @Override
-    public Rubric getRubricVersion(String code, int version) {
-        return get("/rubrics/{code}/{version}", new ParameterizedTypeReference<>() { }, code, version);
-    }
-
-    @Override
     public List<ErrorType> activeErrorTypes() {
         return get("/error-types", new ParameterizedTypeReference<>() { });
     }

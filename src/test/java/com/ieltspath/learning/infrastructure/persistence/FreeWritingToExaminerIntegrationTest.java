@@ -91,7 +91,6 @@ class FreeWritingToExaminerIntegrationTest {
     @MockitoBean AccessClient access;
     @MockitoBean LlmClient llm;
     @MockitoBean HumanReviewClient client;
-    @MockitoBean com.ieltspath.learning.application.port.EssayPromptActivationProvider promptActivations;
 
     @BeforeEach
     void setUp() {

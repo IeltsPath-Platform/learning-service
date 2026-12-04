@@ -164,9 +164,6 @@ public interface LearningContentClient {
     /** Active grading rubric for a writing task. */
     Rubric getActiveRubric(String task);
 
-    /** An immutable published rubric, including retired versions used by an activated prompt. */
-    Rubric getRubricVersion(String code, int version);
-
     /** Error codes currently accepted by Content. */
     List<ErrorType> activeErrorTypes();
 

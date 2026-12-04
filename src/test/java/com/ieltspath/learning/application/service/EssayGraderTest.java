@@ -8,7 +8,6 @@ import com.ieltspath.learning.application.exception.LlmUnavailableException;
 import com.ieltspath.learning.application.exception.WritingGradingException;
 import com.ieltspath.learning.application.port.LlmClient;
 import com.ieltspath.learning.application.port.LearningContentClient;
-import com.ieltspath.learning.application.port.EssayPromptActivationProvider;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
@@ -49,8 +48,7 @@ class EssayGraderTest {
 
     private final ScriptedLlm llm = new ScriptedLlm();
     private final LearningContentClient content = mock(LearningContentClient.class);
-    private final EssayPromptActivationProvider activations = mock(EssayPromptActivationProvider.class);
-    private final EssayGrader grader = new EssayGrader(llm, new ObjectMapper(), content, activations);
+    private final EssayGrader grader = new EssayGrader(llm, new ObjectMapper(), content);
 
     @org.junit.jupiter.api.BeforeEach
     void rubricAndCatalogAreAvailable() {
@@ -70,47 +68,34 @@ class EssayGraderTest {
     }
 
     @Test
-    void taskWithoutActivationUsesTheActiveRubric() {
+    void theGraderUsesTheActiveRubricAndNamesItInThePromptVersion() {
         llm.reply(reply(criterion("TR", "6"), criterion("CC", "6"), criterion("LR", "6"), criterion("GRA", "6")));
 
         assertEquals("IELTS_ESSAY@2+tplv1", grader.grade(task2(), ESSAY).promptVersion());
-        verify(activations).activatedVersion("TASK_2");
         verify(content).getActiveRubric("TASK_2");
-        verify(content, never()).getRubricVersion(anyString(), anyInt());
     }
 
     @Test
-    void activatedTaskUsesOnlyItsPinnedRubricEvenWhenTheActiveRubricChanges() {
-        when(activations.activatedVersion("TASK_2")).thenReturn("IELTS_ESSAY@1+tplv1");
-        var candidate = content.getActiveRubric("TASK_2");
-        when(content.getRubricVersion("IELTS_ESSAY", 1)).thenReturn(new LearningContentClient.Rubric(
-                candidate.code(), candidate.task(), 1, candidate.sourceNote(), candidate.criteria(), candidate.examples()));
-        clearInvocations(content);
+    void aRubricThatBecomesActiveIsUsedByTheNextGrading() {
+        var current = content.getActiveRubric("TASK_2");
+        llm.reply(reply(criterion("TR", "6"), criterion("CC", "6"), criterion("LR", "6"), criterion("GRA", "6")));
+        assertEquals("IELTS_ESSAY@2+tplv1", grader.grade(task2(), ESSAY).promptVersion());
+
+        when(content.getActiveRubric("TASK_2")).thenReturn(new LearningContentClient.Rubric(
+                current.code(), current.task(), 3, current.sourceNote(), current.criteria(), current.examples()));
         llm.reply(reply(criterion("TR", "6"), criterion("CC", "6"), criterion("LR", "6"), criterion("GRA", "6")));
 
-        assertEquals("IELTS_ESSAY@1+tplv1", grader.grade(task2(), ESSAY).promptVersion());
-        verify(content).getRubricVersion("IELTS_ESSAY", 1);
-        verify(content, never()).getActiveRubric(anyString());
+        assertEquals("IELTS_ESSAY@3+tplv1", grader.grade(task2(), ESSAY).promptVersion());
     }
 
     @Test
-    void missingPinnedRubricDoesNotFallBackToTheActiveCandidate() {
-        when(activations.activatedVersion("TASK_2")).thenReturn("IELTS_ESSAY@1+tplv1");
+    void anUnavailableActiveRubricStopsTheGradingBeforeTheModelIsCalled() {
+        when(content.getActiveRubric("TASK_2")).thenThrow(
+                new com.ieltspath.learning.application.exception.LearningRequestException(
+                        503, "CONTENT_UNAVAILABLE", "Unavailable"));
 
         assertEquals("RUBRIC_UNAVAILABLE", assertThrows(WritingGradingException.class,
                 () -> grader.grade(task2(), ESSAY)).getCode());
-        verify(content, never()).getActiveRubric(anyString());
-        assertTrue(llm.prompts.isEmpty());
-    }
-
-    @Test
-    void activationLookupOutageDoesNotEnableBootstrap() {
-        when(activations.activatedVersion("TASK_2")).thenThrow(
-                new com.ieltspath.learning.application.exception.LearningRequestException(
-                        503, "PROMPT_VERSION_UNAVAILABLE", "Unavailable"));
-
-        assertThrows(WritingGradingException.class, () -> grader.grade(task2(), ESSAY));
-        verify(content, never()).getActiveRubric(anyString());
         assertTrue(llm.prompts.isEmpty());
     }
 
@@ -158,7 +143,7 @@ class EssayGraderTest {
         llm.reply(reply(criterion("TR", "7"), criterion("CC", "6"), criterion("LR", "6"), criterion("GRA", "6")));
         WritingSettings capped = new WritingSettings(3, 50, 1000, 10000, 20, 120, 10, "Asia/Ho_Chi_Minh", 2, true,
                 new BigDecimal("5.0"), null, null, null, null, 30, "v1");
-        EssayGrader grader = new EssayGrader(llm, new ObjectMapper(), content, activations,
+        EssayGrader grader = new EssayGrader(llm, new ObjectMapper(), content,
                 new EssayKnowledgeJudge(), "configured-model", capped);
 
         WritingGrade grade = grader.grade(task2(), ESSAY).grade();
@@ -181,7 +166,7 @@ class EssayGraderTest {
                 "DEMO_WRITING_GRAMMAR", "Grammar", "PROCEDURE", "WRITING", "Grammar practice", true)), null,
                 false, null, null)));
         llm.reply(reply(criterion("TR", "6"), criterion("CC", "6"), criterion("LR", "6"), criterion("GRA", "6")));
-        EssayGrader modelAwareGrader = new EssayGrader(llm, new ObjectMapper(), content, activations,
+        EssayGrader modelAwareGrader = new EssayGrader(llm, new ObjectMapper(), content,
                 new EssayKnowledgeJudge(), "configured-model", WritingSettings.defaults());
 
         WritingGrade grade = modelAwareGrader.grade(task2(), ESSAY).grade();
