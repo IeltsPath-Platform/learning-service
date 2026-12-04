@@ -12,7 +12,10 @@ import com.ieltspath.learning.application.service.SpeakingTestQuestions;
 import com.ieltspath.learning.application.service.WritingSubmissionViewAssembler;
 import com.ieltspath.learning.domain.repository.SpeakingSubmissionRepository;
 import com.ieltspath.learning.domain.repository.WritingSubmissionRepository;
+import com.ieltspath.learning.domain.vo.SpeakingGradingMode;
+import com.ieltspath.learning.domain.vo.SpeakingRecording;
 import com.ieltspath.learning.domain.vo.SpeakingScope;
+import com.ieltspath.learning.application.exception.AccessUnavailableException;
 import org.junit.jupiter.api.Test;
 import org.springframework.transaction.PlatformTransactionManager;
 
@@ -106,11 +109,85 @@ class PremiumPracticeSubmissionUseCaseTest {
         when(points.premium()).thenReturn(false);
 
         var useCase = new CreateSpeakingSubmissionUseCase(submissions, questions, points, lock, settings,
-                availability, transactionManager);
+                availability, mock(SpeakingExaminerReviewUseCase.class), transactionManager);
         LearningRequestException exception = assertThrows(LearningRequestException.class,
                 () -> useCase.execute(UUID.randomUUID(), requestId, packageVersionId, List.of(), true));
 
         assertEquals("PREMIUM_REQUIRED", exception.getCode());
         verifyNoInteractions(lock, transactionManager);
+    }
+
+    private static final class ExaminerFixture {
+        final SpeakingSubmissionRepository submissions = mock(SpeakingSubmissionRepository.class);
+        final SpeakingTestQuestions questions = mock(SpeakingTestQuestions.class);
+        final AccessClient points = mock(AccessClient.class);
+        final SpeakingAvailability availability = mock(SpeakingAvailability.class);
+        final SpeakingExaminerReviewUseCase examinerReviews = mock(SpeakingExaminerReviewUseCase.class);
+        final PlatformTransactionManager transactionManager = mock(PlatformTransactionManager.class);
+        final UUID packageVersionId = UUID.randomUUID();
+        final UUID requestId = UUID.randomUUID();
+        final CreateSpeakingSubmissionUseCase useCase;
+
+        ExaminerFixture() {
+            when(transactionManager.getTransaction(any())).thenReturn(new org.springframework.transaction.support.SimpleTransactionStatus());
+            when(submissions.findByRequestId(requestId)).thenReturn(Optional.empty());
+            when(submissions.findActive(any())).thenReturn(List.of());
+            when(questions.resolve(packageVersionId, List.of())).thenReturn(new SpeakingTestQuestions.Resolved(SpeakingScope.PART,
+                    List.of(SpeakingRecording.expected(UUID.randomUUID(), UUID.randomUUID(), 1, 1)), null, "Part 1: Hometown"));
+            useCase = new CreateSpeakingSubmissionUseCase(submissions, questions, points, userId -> { },
+                    com.ieltspath.learning.application.service.SpeakingSettingsFixture.enabled(), availability, examinerReviews, transactionManager);
+        }
+    }
+
+    @Test
+    void anExaminerSubmissionNeedsPremiumAndIsRefusedBeforeAnyRecordingIsStored() {
+        var fixture = new ExaminerFixture();
+        when(fixture.points.premium()).thenReturn(false);
+
+        LearningRequestException exception = assertThrows(LearningRequestException.class, () -> fixture.useCase.execute(
+                UUID.randomUUID(), fixture.requestId, fixture.packageVersionId, List.of(), true, SpeakingGradingMode.EXAMINER));
+
+        assertEquals("PREMIUM_REQUIRED", exception.getCode());
+        assertEquals(403, exception.getStatus());
+        verify(fixture.submissions, never()).save(any());
+        verify(fixture.points, never()).balance();
+    }
+
+    @Test
+    void anUnreadableSubscriptionIsNotTakenForNoPremiumWhenChoosingAnExaminer() {
+        var fixture = new ExaminerFixture();
+        when(fixture.points.premium()).thenThrow(new AccessUnavailableException(503));
+
+        LearningRequestException exception = assertThrows(LearningRequestException.class, () -> fixture.useCase.execute(
+                UUID.randomUUID(), fixture.requestId, fixture.packageVersionId, List.of(), true, SpeakingGradingMode.EXAMINER));
+
+        assertEquals(503, exception.getStatus());
+    }
+
+    @Test
+    void aPremiumLearnerOpensAnExaminerSubmissionThatCostsNoPointsAndNeedsNoAi() {
+        var fixture = new ExaminerFixture();
+        UUID user = UUID.randomUUID();
+        when(fixture.points.premium()).thenReturn(true);
+        when(fixture.availability.isAvailable()).thenReturn(false);
+
+        var result = fixture.useCase.execute(user, fixture.requestId, fixture.packageVersionId, List.of(), true,
+                SpeakingGradingMode.EXAMINER);
+
+        assertEquals(0, result.pointCost());
+        var saved = org.mockito.ArgumentCaptor.forClass(com.ieltspath.learning.domain.aggregate.SpeakingSubmission.class);
+        verify(fixture.submissions).save(saved.capture());
+        assertEquals(SpeakingGradingMode.EXAMINER, saved.getValue().gradingMode());
+        verify(fixture.examinerReviews).requireNoPending(user, fixture.packageVersionId, List.of());
+        verify(fixture.points, never()).balance();
+    }
+
+    @Test
+    void anExaminerSubmissionStillNeedsConsent() {
+        var fixture = new ExaminerFixture();
+
+        assertEquals("CONSENT_REQUIRED", assertThrows(LearningRequestException.class, () -> fixture.useCase.execute(
+                UUID.randomUUID(), fixture.requestId, fixture.packageVersionId, List.of(), false,
+                SpeakingGradingMode.EXAMINER)).getCode());
     }
 }

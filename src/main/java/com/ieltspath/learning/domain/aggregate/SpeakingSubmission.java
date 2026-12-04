@@ -1,5 +1,6 @@
 package com.ieltspath.learning.domain.aggregate;
 
+import com.ieltspath.learning.domain.vo.SpeakingGradingMode;
 import com.ieltspath.learning.domain.vo.SpeakingRecording;
 import com.ieltspath.learning.domain.vo.SpeakingScope;
 import com.ieltspath.learning.domain.vo.SpeakingSubmissionStatus;
@@ -49,6 +50,7 @@ public class SpeakingSubmission {
     private UUID lessonId;
     private UUID practiceAttemptId;
     private String testTitle;
+    private SpeakingGradingMode gradingMode = SpeakingGradingMode.AI;
     private boolean isNew;
 
     private SpeakingSubmission(UUID id, UUID userId, UUID requestId, UUID packageVersionId, SpeakingScope scope,
@@ -150,6 +152,19 @@ public class SpeakingSubmission {
         return this;
     }
 
+    /**
+     * Who grades the submission; AI unless said otherwise. A submission for an examiner costs no points and is never queued
+     * for the AI.
+     */
+    public SpeakingSubmission withGradingMode(SpeakingGradingMode gradingMode) {
+        this.gradingMode = gradingMode == null ? SpeakingGradingMode.AI : gradingMode;
+        return this;
+    }
+
+    public boolean isForExaminer() {
+        return gradingMode == SpeakingGradingMode.EXAMINER;
+    }
+
     public Optional<SpeakingRecording> recordingFor(UUID questionVersionId) {
         return recordings.stream().filter(recording -> recording.questionVersionId().equals(questionVersionId))
                 .findFirst();
@@ -189,8 +204,22 @@ public class SpeakingSubmission {
         throw new IllegalArgumentException("the question is not part of this submission");
     }
 
+    /**
+     * Hands a submission whose files are all stored to the examiner: from now on it waits in Assessment, not here. Done
+     * again for a submission already waiting (the learner picks another examiner after a refusal), it changes nothing.
+     */
+    public void awaitExaminer(Instant now) {
+        if (!isForExaminer()) throw new IllegalStateException("the submission is graded by the AI");
+        if (status == SpeakingSubmissionStatus.AWAITING_EXAMINER) return;
+        if (status != SpeakingSubmissionStatus.UPLOADING) throw new IllegalStateException("not uploading");
+        if (!hasAllRecordings()) throw new IllegalStateException("recordings are missing");
+        status = SpeakingSubmissionStatus.AWAITING_EXAMINER;
+        updatedAt = now;
+    }
+
     /** Queues the submission once every question has its file. */
     public void complete(Instant now) {
+        if (isForExaminer()) throw new IllegalStateException("the submission is graded by an examiner");
         if (status != SpeakingSubmissionStatus.UPLOADING) throw new IllegalStateException("not uploading");
         if (!hasAllRecordings()) throw new IllegalStateException("recordings are missing");
         status = SpeakingSubmissionStatus.QUEUED;
@@ -299,6 +328,7 @@ public class SpeakingSubmission {
     public UUID lessonId() { return lessonId; }
     public UUID practiceAttemptId() { return practiceAttemptId; }
     public String testTitle() { return testTitle; }
+    public SpeakingGradingMode gradingMode() { return gradingMode; }
 
     private static Map<String, Object> immutableMap(Map<String, Object> value) {
         return value == null ? null : java.util.Collections.unmodifiableMap(new java.util.LinkedHashMap<>(value));

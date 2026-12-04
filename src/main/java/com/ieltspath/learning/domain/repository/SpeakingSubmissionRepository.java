@@ -20,6 +20,9 @@ public interface SpeakingSubmissionRepository {
     /** Submissions of the learner still waiting for a grade. */
     List<SpeakingSubmission> findActive(UUID userId);
 
+    /** The learner's submissions for the test that were sent to an examiner and are still marked as waiting for one. */
+    List<SpeakingSubmission> findAwaitingExaminer(UUID userId, UUID packageVersionId);
+
     /** The learner's newest submission for a practice attempt, whatever its status. */
     Optional<SpeakingSubmission> findLatestForAttempt(UUID userId, UUID practiceAttemptId);
 

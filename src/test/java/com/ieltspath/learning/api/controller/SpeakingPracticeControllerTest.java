@@ -51,6 +51,8 @@ class SpeakingPracticeControllerTest {
     private final GetSpeakingSubmissionUseCase get = mock(GetSpeakingSubmissionUseCase.class);
     private final SettleSpeakingSubmissionUseCase settle = mock(SettleSpeakingSubmissionUseCase.class);
     private final SpeakingAvailability availability = mock(SpeakingAvailability.class);
+    private final com.ieltspath.learning.application.usecase.GetSpeakingRecordingUrlUseCase recordingUrl =
+            mock(com.ieltspath.learning.application.usecase.GetSpeakingRecordingUrlUseCase.class);
     private MockMvc mvc;
 
     @BeforeEach
@@ -60,7 +62,8 @@ class SpeakingPracticeControllerTest {
         SpeakingPracticeSettings settings = SpeakingSettingsFixture.enabled();
         when(availability.isAvailable()).thenReturn(true);
         mvc = MockMvcBuilders.standaloneSetup(new SpeakingPracticeController(currentUser, create, upload, complete, get, settle,
-                        settings, availability))
+                        settings, availability, mock(com.ieltspath.learning.application.usecase.SpeakingExaminerReviewUseCase.class),
+                        recordingUrl))
                 .setControllerAdvice(new GlobalExceptionHandler()).build();
     }
 
@@ -92,7 +95,7 @@ class SpeakingPracticeControllerTest {
 
     @Test
     void createsASubmissionAndListsTheQuestionsToRecord() throws Exception {
-        when(create.execute(eq(USER), any(), any(), any(), anyBoolean())).thenReturn(result(SpeakingSubmissionStatus.UPLOADING));
+        when(create.execute(eq(USER), any(), any(), any(), anyBoolean(), any())).thenReturn(result(SpeakingSubmissionStatus.UPLOADING));
 
         mvc.perform(post(BASE + "/submissions").contentType(MediaType.APPLICATION_JSON).content(body(true)))
                 .andExpect(status().isCreated())
@@ -104,7 +107,7 @@ class SpeakingPracticeControllerTest {
 
     @Test
     void notEnoughPointsIs402AndCarriesTheCode() throws Exception {
-        when(create.execute(any(), any(), any(), any(), anyBoolean()))
+        when(create.execute(any(), any(), any(), any(), anyBoolean(), any()))
                 .thenThrow(new LearningRequestException(402, "INSUFFICIENT_POINTS", "Grading costs 5 points"));
 
         mvc.perform(post(BASE + "/submissions").contentType(MediaType.APPLICATION_JSON).content(body(true)))
@@ -113,7 +116,7 @@ class SpeakingPracticeControllerTest {
 
     @Test
     void aSubmissionAlreadyWaitingIs409WithItsId() throws Exception {
-        when(create.execute(any(), any(), any(), any(), anyBoolean())).thenThrow(new LearningRequestException(409,
+        when(create.execute(any(), any(), any(), any(), anyBoolean(), any())).thenThrow(new LearningRequestException(409,
                 "SPEAKING_SUBMISSION_IN_PROGRESS", "You already have a submission", SUBMISSION));
 
         mvc.perform(post(BASE + "/submissions").contentType(MediaType.APPLICATION_JSON).content(body(true)))

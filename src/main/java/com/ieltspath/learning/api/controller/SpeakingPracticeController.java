@@ -7,10 +7,14 @@ import com.ieltspath.learning.application.service.SpeakingAvailability;
 import com.ieltspath.learning.application.service.SpeakingPracticeSettings;
 import com.ieltspath.learning.application.usecase.CompleteSpeakingSubmissionUseCase;
 import com.ieltspath.learning.application.usecase.CreateSpeakingSubmissionUseCase;
+import com.ieltspath.learning.application.usecase.GetSpeakingRecordingUrlUseCase;
 import com.ieltspath.learning.application.usecase.GetSpeakingSubmissionUseCase;
+import com.ieltspath.learning.application.port.HumanReviewClient;
 import com.ieltspath.learning.application.usecase.SettleSpeakingSubmissionUseCase;
+import com.ieltspath.learning.application.usecase.SpeakingExaminerReviewUseCase;
 import com.ieltspath.learning.application.usecase.UploadSpeakingRecordingUseCase;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -46,6 +50,8 @@ public class SpeakingPracticeController {
     private final SettleSpeakingSubmissionUseCase settle;
     private final SpeakingPracticeSettings settings;
     private final SpeakingAvailability availability;
+    private final SpeakingExaminerReviewUseCase examinerReviews;
+    private final GetSpeakingRecordingUrlUseCase recordingUrl;
 
     /** What grading costs and the largest recording accepted, so the confirm dialog can show them before sending. */
     @GetMapping("/terms")
@@ -58,7 +64,7 @@ public class SpeakingPracticeController {
     @ResponseStatus(HttpStatus.CREATED)
     public SpeakingSubmissionResult create(@Valid @RequestBody CreateSpeakingSubmissionRequest request) {
         return create.execute(currentUser.requireUserId(), request.requestId(), request.packageVersionId(),
-                request.partSectionIds(), request.consent());
+                request.partSectionIds(), request.consent(), request.gradingMode());
     }
 
     @PutMapping(path = "/submissions/{submissionId}/recordings/{questionVersionId}",
@@ -87,10 +93,45 @@ public class SpeakingPracticeController {
         return settle.execute(currentUser.requireUserId(), submissionId);
     }
 
+    /**
+     * Hands a submission opened for an examiner (all recordings stored) to the examiner the learner chose, spending one
+     * examiner credit. 402 when the learner has no credit left, 409 {@code EXAMINER_UNAVAILABLE} when that examiner cannot
+     * take it (the learner sends again with another examiner), 409 {@code EXAMINER_REVIEW_PENDING} when an earlier answer to
+     * the same test still waits. Sending again is safe: it never spends a second credit or makes a second review.
+     */
+    @PostMapping("/submissions/{submissionId}/send-to-examiner")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    public SpeakingSubmissionResult sendToExaminer(@PathVariable UUID submissionId,
+                                                   @Valid @RequestBody ChooseExaminer body) {
+        return examinerReviews.send(currentUser.requireUserId(), submissionId, body.examinerId());
+    }
+
+    /** A short-lived address to listen again to one of the learner's own recordings; 404 for anyone else's or a missing one. */
+    @GetMapping("/submissions/{submissionId}/recordings/{questionVersionId}/url")
+    public GetSpeakingRecordingUrlUseCase.RecordingUrl recordingUrl(@PathVariable UUID submissionId,
+                                                                    @PathVariable UUID questionVersionId) {
+        return recordingUrl.execute(currentUser.requireUserId(), submissionId, questionVersionId);
+    }
+
+    /** The examiner's review of the answer, or PENDING while no examiner has finished it. */
+    @GetMapping("/submissions/{submissionId}/human-review")
+    public HumanReviewClient.Review humanReview(@PathVariable UUID submissionId) {
+        return examinerReviews.review(currentUser.requireUserId(), submissionId);
+    }
+
+    /** A short-lived address to listen to the examiner's recorded model answer for one question (by position) of a finished review. */
+    @GetMapping("/submissions/{submissionId}/human-review/model-answers/{index}/url")
+    public HumanReviewClient.AudioUrl modelAnswerUrl(@PathVariable UUID submissionId, @PathVariable int index) {
+        return examinerReviews.modelAnswerUrl(currentUser.requireUserId(), submissionId, index);
+    }
+
     @GetMapping("/submissions/{submissionId}")
     public SpeakingSubmissionResult get(@PathVariable UUID submissionId) {
         return get.execute(currentUser.requireUserId(), submissionId);
     }
+
+    /** The examiner the learner chose from the list User Service offers. */
+    public record ChooseExaminer(@NotNull UUID examinerId) { }
 
     public record Terms(boolean enabled, int pointCost, long maxRecordingBytes, int retentionDays) { }
 }

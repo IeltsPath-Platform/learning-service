@@ -58,6 +58,10 @@ public class CompleteSpeakingSubmissionUseCase {
         SpeakingSubmission existing = submissions.findOwned(submissionId, userId)
                 .orElseThrow(() -> new LearningRequestException(404, "SPEAKING_SUBMISSION_NOT_FOUND",
                         "Không tìm thấy bài nộp Speaking."));
+        if (existing.isForExaminer()) {
+            throw new LearningRequestException(409, "NOT_AI_SUBMISSION",
+                    "Bài này được gửi cho giám khảo chấm, không chấm bằng AI.", submissionId);
+        }
         Map<String, Object> rubricSnapshot = null;
         String gradingContext = null;
         if (existing.status() == SpeakingSubmissionStatus.UPLOADING && existing.hasAllRecordings()

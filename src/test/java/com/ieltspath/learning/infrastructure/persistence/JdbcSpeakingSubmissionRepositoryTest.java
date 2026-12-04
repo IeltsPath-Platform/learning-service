@@ -1,7 +1,9 @@
 package com.ieltspath.learning.infrastructure.persistence;
 
 import com.ieltspath.learning.domain.aggregate.SpeakingSubmission;
+import com.ieltspath.learning.domain.repository.SpeakingHumanReviewRequestRepository;
 import com.ieltspath.learning.domain.repository.SpeakingSubmissionRepository;
+import com.ieltspath.learning.domain.vo.SpeakingGradingMode;
 import com.ieltspath.learning.domain.vo.SpeakingRecording;
 import com.ieltspath.learning.domain.vo.SpeakingScope;
 import com.ieltspath.learning.domain.vo.SpeakingSubmissionStatus;
@@ -43,6 +45,8 @@ class JdbcSpeakingSubmissionRepositoryTest {
     }
 
     @Autowired SpeakingSubmissionRepository repository;
+    @Autowired SpeakingHumanReviewRequestRepository requests;
+    @Autowired org.springframework.jdbc.core.JdbcTemplate jdbc;
 
     private static final Instant NOW = Instant.now().truncatedTo(ChronoUnit.MILLIS);
 
@@ -196,5 +200,95 @@ class JdbcSpeakingSubmissionRepositoryTest {
                 .withCourseContext(UUID.randomUUID(), null);
 
         assertThrows(DataIntegrityViolationException.class, () -> repository.save(half));
+    }
+
+    private static SpeakingSubmission uploadedForExaminer(UUID user, UUID packageVersion, UUID question) {
+        SpeakingSubmission examiner = SpeakingSubmission.start(UUID.randomUUID(), user, UUID.randomUUID(), packageVersion,
+                SpeakingScope.PART, 0, NOW, List.of(SpeakingRecording.expected(question, UUID.randomUUID(), 1, 1,
+                        "Do you work or study?")), NOW).withGradingMode(SpeakingGradingMode.EXAMINER);
+        examiner.attachRecording(question, 1, "practice/" + user + "/2026-12-02_" + examiner.id() + "/part1_q01.wav",
+                "audio/wav", 32000, 4000, NOW);
+        return examiner;
+    }
+
+    @Test
+    void anExaminerSubmissionWaitsForItsExaminerWithoutBlockingTheLearnerOrBeingQueuedForTheAi() {
+        UUID user = UUID.randomUUID();
+        UUID packageVersion = UUID.randomUUID();
+        SpeakingSubmission examiner = uploadedForExaminer(user, packageVersion, UUID.randomUUID());
+        repository.save(examiner);
+        assertEquals(SpeakingGradingMode.EXAMINER, repository.findOwned(examiner.id(), user).orElseThrow().gradingMode());
+        assertEquals(1, repository.findActive(user).size());
+
+        SpeakingSubmission loaded = repository.findForUpdate(examiner.id()).orElseThrow();
+        loaded.awaitExaminer(NOW.plusSeconds(1));
+        repository.save(loaded);
+
+        SpeakingSubmission waiting = repository.findOwned(examiner.id(), user).orElseThrow();
+        assertEquals(SpeakingSubmissionStatus.AWAITING_EXAMINER, waiting.status());
+        assertEquals(SpeakingGradingMode.EXAMINER, waiting.gradingMode());
+        assertTrue(repository.findActive(user).isEmpty());
+        assertEquals(List.of(examiner.id()), repository.findAwaitingExaminer(user, packageVersion).stream()
+                .map(SpeakingSubmission::id).toList());
+        assertTrue(repository.findAwaitingExaminer(user, UUID.randomUUID()).isEmpty());
+        assertTrue(repository.claimNext(NOW.plusSeconds(3600), NOW.plusSeconds(3600), 3).isEmpty());
+    }
+
+    @Test
+    void aSubmissionOnlyWaitsForAnExaminerWhenItIsAnExaminerSubmission() {
+        SpeakingSubmission ai = submission(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID());
+        repository.save(ai);
+
+        assertEquals(SpeakingGradingMode.AI, repository.findOwned(ai.id(), ai.userId()).orElseThrow().gradingMode());
+        assertThrows(DataIntegrityViolationException.class,
+                () -> jdbc.update("UPDATE speaking_submissions SET status = 'AWAITING_EXAMINER' WHERE id = ?", ai.id()));
+    }
+
+    @Test
+    void anAnswerWaitingForItsExaminerIsKeptLongerThanTheOthersByTheCleanup() {
+        UUID user = UUID.randomUUID();
+        Instant old = NOW.minus(java.time.Duration.ofDays(100));
+        SpeakingSubmission plain = SpeakingSubmission.start(UUID.randomUUID(), user, UUID.randomUUID(), UUID.randomUUID(),
+                SpeakingScope.PART, 5, old, List.of(SpeakingRecording.expected(UUID.randomUUID(), UUID.randomUUID(), 1, 1)), old);
+        SpeakingSubmission waiting = uploadedForExaminer(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID());
+        repository.save(plain);
+        repository.save(waiting);
+        SpeakingSubmission loaded = repository.findForUpdate(waiting.id()).orElseThrow();
+        loaded.awaitExaminer(NOW);
+        repository.save(loaded);
+        // Both are past the cutoff; only the one not waiting for an examiner is due, the other is kept 30 days longer.
+        java.time.Instant cutoff = NOW.plusSeconds(1);
+
+        List<UUID> due = repository.findExpiredBefore(cutoff, 100).stream().map(SpeakingSubmission::id).toList();
+
+        assertTrue(due.contains(plain.id()));
+        assertFalse(due.contains(waiting.id()));
+    }
+
+    @Test
+    void remembersTheFirstReviewRequestOfASubmissionAndListsTheLearnersNewestFirst() {
+        UUID user = UUID.randomUUID();
+        SpeakingSubmission first = uploadedForExaminer(user, UUID.randomUUID(), UUID.randomUUID());
+        SpeakingSubmission second = uploadedForExaminer(user, UUID.randomUUID(), UUID.randomUUID());
+        // A learner has one active submission: the first is handed to its examiner before the second is opened.
+        repository.save(first);
+        SpeakingSubmission handedOver = repository.findForUpdate(first.id()).orElseThrow();
+        handedOver.awaitExaminer(NOW.plusSeconds(1));
+        repository.save(handedOver);
+        repository.save(second);
+        UUID firstReview = UUID.randomUUID();
+        UUID secondReview = UUID.randomUUID();
+
+        assertTrue(requests.insert(first.id(), user, firstReview));
+        assertFalse(requests.insert(first.id(), user, UUID.randomUUID()));
+        assertTrue(requests.insert(second.id(), user, secondReview));
+
+        assertEquals(firstReview, requests.findReviewId(first.id()).orElseThrow());
+        assertEquals(first.id(), requests.findSubmissionId(firstReview, user).orElseThrow());
+        assertTrue(requests.findSubmissionId(firstReview, UUID.randomUUID()).isEmpty());
+        var listed = requests.findByUser(user, 10, 0);
+        assertEquals(List.of(secondReview, firstReview), listed.stream().map(row -> row.reviewSubmissionId()).toList());
+        assertEquals(1, listed.getFirst().recordingCount());
+        assertEquals("PART", listed.getFirst().scope());
     }
 }

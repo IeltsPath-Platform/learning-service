@@ -23,10 +23,17 @@ public record SpeakingSubmissionResult(UUID id, UUID packageVersionId, SpeakingS
 
     /** Object keys stay on the server: the learner learns only whether a question has its file. */
     public record Recording(UUID questionVersionId, UUID sectionId, int partNo, int questionNo, boolean uploaded,
-                            Integer durationMs) {
+                            Integer durationMs, String question) {
+        public Recording(UUID questionVersionId, UUID sectionId, int partNo, int questionNo, boolean uploaded,
+                         Integer durationMs) {
+            this(questionVersionId, sectionId, partNo, questionNo, uploaded, durationMs, null);
+        }
+
         static Recording from(SpeakingRecording recording) {
+            String question = recording.questionText();
             return new Recording(recording.questionVersionId(), recording.sectionId(), recording.partNo(),
-                    recording.questionNo(), recording.isUploaded(), recording.durationMs());
+                    recording.questionNo(), recording.isUploaded(), recording.durationMs(),
+                    question == null || question.isBlank() ? null : question);
         }
     }
 

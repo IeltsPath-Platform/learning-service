@@ -1,7 +1,9 @@
 package com.ieltspath.learning.api.controller;
 
 import com.ieltspath.commonsecurity.currentuser.CurrentUserProvider;
+import com.ieltspath.learning.application.exception.LearningRequestException;
 import com.ieltspath.learning.application.port.HumanReviewClient;
+import com.ieltspath.learning.application.usecase.SpeakingExaminerReviewUseCase;
 import com.ieltspath.learning.application.usecase.HumanReviewUseCase;
 import com.ieltspath.learning.application.usecase.ListExaminerReviewsUseCase;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -29,12 +31,14 @@ public class ExaminerReviewController {
     private final CurrentUserProvider currentUser;
     private final ListExaminerReviewsUseCase reviews;
     private final HumanReviewUseCase humanReviews;
+    private final SpeakingExaminerReviewUseCase speakingReviews;
 
     public ExaminerReviewController(CurrentUserProvider currentUser, ListExaminerReviewsUseCase reviews,
-                                    HumanReviewUseCase humanReviews) {
+                                    HumanReviewUseCase humanReviews, SpeakingExaminerReviewUseCase speakingReviews) {
         this.currentUser = currentUser;
         this.reviews = reviews;
         this.humanReviews = humanReviews;
+        this.speakingReviews = speakingReviews;
     }
 
     /**
@@ -43,15 +47,23 @@ public class ExaminerReviewController {
      */
     @PostMapping("/{reviewSubmissionId}/cancel")
     public HumanReviewClient.Review cancel(@PathVariable("reviewSubmissionId") UUID reviewSubmissionId) {
-        return humanReviews.cancel(currentUser.requireUserId(), reviewSubmissionId);
+        UUID userId = currentUser.requireUserId();
+        try {
+            return humanReviews.cancel(userId, reviewSubmissionId);
+        } catch (LearningRequestException notAnEssay) {
+            // The review is not one of the learner's essays: it may be one of their Speaking answers.
+            if (!"NO_HUMAN_REVIEW".equals(notAnEssay.getCode())) throw notAnEssay;
+            return speakingReviews.cancel(userId, reviewSubmissionId);
+        }
     }
 
     @GetMapping
     public Response list(@RequestParam(name = "page", defaultValue = "0") int page,
                          @RequestParam(name = "size", defaultValue = "20") int size) {
         var result = reviews.execute(currentUser.requireUserId(), page, size);
-        List<Item> items = result.items().stream().map(row -> new Item(row.submissionId(), row.reviewSubmissionId(),
-                row.source(), row.task(), preview(row.stem()), row.wordCount(), row.requestedAt())).toList();
+        List<Item> items = result.items().stream().map(row -> new Item(row.skill(), row.submissionId(),
+                row.reviewSubmissionId(), row.source(), row.task(), preview(row.stem()), row.wordCount(),
+                row.requestedAt())).toList();
         return new Response(items, result.page(), result.size(), result.hasNext());
     }
 
@@ -61,9 +73,13 @@ public class ExaminerReviewController {
         return text.length() <= STEM_PREVIEW ? text : text.substring(0, STEM_PREVIEW).stripTrailing() + "…";
     }
 
-    /** {@code source} is {@code LESSON_BLOCK}, {@code PRACTICE_ITEM} or {@code FREE_WRITING}. */
-    public record Item(UUID submissionId, UUID reviewSubmissionId, String source, String task, String promptPreview,
-                       int wordCount, Instant requestedAt) {}
+    /**
+     * {@code skill} is {@code WRITING} or {@code SPEAKING}. {@code source} is {@code LESSON_BLOCK}, {@code PRACTICE_ITEM} or
+     * {@code FREE_WRITING} for an essay, {@code SPEAKING_PRACTICE} for a Speaking answer (then {@code task} is the scope,
+     * {@code PART} or {@code FULL}, and an item opens at {@code /api/learning/speaking-practice/submissions/{id}/human-review}).
+     */
+    public record Item(String skill, UUID submissionId, UUID reviewSubmissionId, String source, String task,
+                       String promptPreview, int wordCount, Instant requestedAt) {}
 
     public record Response(List<Item> items, int page, int size, boolean hasNext) {}
 }
