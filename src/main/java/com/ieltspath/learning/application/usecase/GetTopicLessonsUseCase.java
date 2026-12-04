@@ -12,12 +12,14 @@ import com.ieltspath.learning.domain.vo.PendingReview;
 import com.ieltspath.learning.domain.vo.PracticeStatus;
 import com.ieltspath.learning.domain.vo.TopicStatus;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
@@ -29,10 +31,13 @@ public class GetTopicLessonsUseCase {
     private final LessonProgressRepository lessons;
     private final PracticeProgress practice;
     private final PaywallGate paywall;
+    private final TransactionTemplate transaction;
 
     public GetTopicLessonsUseCase(LearningContentClient content, LessonAccess access,
                                   LessonProgressRepository lessons,
-                                  PracticeProgress practice, PaywallGate paywall) {
+                                  PracticeProgress practice, PaywallGate paywall,
+                                  PlatformTransactionManager transactionManager) {
+        this.transaction = new TransactionTemplate(transactionManager);
         this.content = content;
         this.access = access;
         this.lessons = lessons;
@@ -40,18 +45,43 @@ public class GetTopicLessonsUseCase {
         this.paywall = paywall;
     }
 
-    @Transactional
+    /**
+     * Content is read with no transaction open: the topic order (only when the topic is not in the curriculum yet), the
+     * topic's lessons and the free course ids first, then the topic's Practice sets once the topic is known to be
+     * reachable (a locked topic is previewed without them). The rules run in a short transaction in between.
+     */
     public TopicLessonsResult execute(UUID userId, UUID topicId) {
-        var topic = access.topic(userId, topicId);
-        TopicStatus topicStatus = access.status(userId, topicId);
+        var sequence = access.sequenceForTopic(userId, topicId);
         var ordered = LessonAccess.orderedLessons(content.getTopicLessons(topicId));
-        if (topicStatus == TopicStatus.LOCKED) return lockedPreview(userId, topicId, topic, ordered);
+        Set<UUID> freeCourses = ordered.stream().anyMatch(lesson -> lesson.courseId() != null)
+                ? content.getFreeCourseIds() : Set.of();
+        LearningContentClient.TopicPracticeSets catalog = null;
+        boolean catalogRead = false;
+        while (true) {
+            var readCatalog = catalog;
+            boolean haveCatalog = catalogRead;
+            Optional<TopicLessonsResult> listed = transaction.execute(status ->
+                    list(userId, topicId, sequence, ordered, freeCourses, readCatalog, haveCatalog));
+            if (listed.isPresent()) return listed.get();
+            catalog = content.topicPracticeSets(topicId);
+            catalogRead = true;
+        }
+    }
+
+    private Optional<TopicLessonsResult> list(UUID userId, UUID topicId, List<LearningContentClient.Topic> sequence,
+                                              List<LearningContentClient.LessonSummary> ordered,
+                                              Set<UUID> freeCourses, LearningContentClient.TopicPracticeSets catalog,
+                                              boolean catalogRead) {
+        var topic = access.topic(userId, topicId, sequence);
+        TopicStatus topicStatus = access.status(userId, topicId);
+        if (topicStatus == TopicStatus.LOCKED) return Optional.of(lockedPreview(userId, topicId, topic, ordered, freeCourses));
+        if (!catalogRead) return Optional.empty();
         var progress = lessons.findByTopic(userId, topicId);
-        var paywallRequest = paywall.forLearner(userId);
+        var paywallRequest = paywall.forLearner(userId, freeCourses);
         Map<UUID, Boolean> completedByLesson = new HashMap<>();
         for (var lesson : ordered) completedByLesson.put(lesson.lessonId(),
                 LessonAccess.completed(progress.get(lesson.lessonId())));
-        var topicPractice = practice.forTopic(userId, topicId, completedByLesson);
+        var topicPractice = practice.forTopic(userId, topicId, completedByLesson, catalog);
         var practiceStates = topicPractice.clearances();
         // A lesson opens once every earlier lesson is completed and its Practice passed. The topic test only needs
         // the lessons completed here; its own Practice and review checks follow below.
@@ -82,8 +112,8 @@ public class GetTopicLessonsUseCase {
                 .allMatch(state -> state.status() == PracticeStatus.PASSED);
         String testStatus = !topic.hasTopicTest() ? "NONE" : topicStatus == TopicStatus.PASSED ? "PASSED"
                 : previousComplete && practicePassed && !hasPendingReview ? "AVAILABLE" : "LOCKED";
-        return new TopicLessonsResult(topicId, List.copyOf(summaries), testStatus,
-                topic.skill(), topic.hasTopicTest(), topic.skills());
+        return Optional.of(new TopicLessonsResult(topicId, List.copyOf(summaries), testStatus,
+                topic.skill(), topic.hasTopicTest(), topic.skills()));
     }
 
     /**
@@ -91,8 +121,9 @@ public class GetTopicLessonsUseCase {
      * Nothing is read from the learner's progress, and opening a lesson still stops at the topic gate.
      */
     private TopicLessonsResult lockedPreview(UUID userId, UUID topicId, TopicProgress topic,
-                                             List<LearningContentClient.LessonSummary> ordered) {
-        var paywallRequest = paywall.forLearner(userId);
+                                             List<LearningContentClient.LessonSummary> ordered,
+                                             Set<UUID> freeCourses) {
+        var paywallRequest = paywall.forLearner(userId, freeCourses);
         List<TopicLessonsResult.LessonSummary> summaries = new ArrayList<>();
         for (var lesson : ordered) {
             boolean paywalled = !paywallRequest.lessonOpen(lesson, null);

@@ -36,7 +36,6 @@ import com.ieltspath.learning.domain.vo.MasteryTier;
 import com.ieltspath.learning.domain.vo.PendingReview;
 import org.springframework.stereotype.Service;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.Clock;
@@ -86,7 +85,6 @@ public class GetLearnerReportUseCase {
         this.trapCatalog = trapCatalog;
     }
 
-    @Transactional(readOnly = true)
     public LearnerReportResult execute(UUID userId) {
         Instant now = clock.instant();
         List<MasteryProfile> stored = profiles.findAll(userId);

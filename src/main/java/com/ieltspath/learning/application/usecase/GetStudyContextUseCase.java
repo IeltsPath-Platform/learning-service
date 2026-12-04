@@ -10,7 +10,10 @@ import com.ieltspath.learning.domain.repository.PracticeAttemptRepository;
 import com.ieltspath.learning.domain.repository.ReviewItemRepository;
 import com.ieltspath.learning.domain.vo.ReviewStatus;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import java.util.List;
 import java.util.UUID;
 
 @Service
@@ -21,41 +24,62 @@ public class GetStudyContextUseCase {
     private final PracticeAttemptRepository attempts;
     private final ReviewItemRepository reviews;
     private final LearningContentClient content;
+    private final TransactionTemplate transaction;
 
     public GetStudyContextUseCase(LearnerLock lock, LessonAccess lessons, PracticeAccess practice,
-            PracticeAttemptRepository attempts, ReviewItemRepository reviews, LearningContentClient content) {
+            PracticeAttemptRepository attempts, ReviewItemRepository reviews, LearningContentClient content,
+            PlatformTransactionManager transactionManager) {
         this.lock = lock;
         this.lessons = lessons;
         this.practice = practice;
         this.attempts = attempts;
         this.reviews = reviews;
         this.content = content;
+        this.transaction = new TransactionTemplate(transactionManager);
     }
 
-    @Transactional
+    /**
+     * The source is checked and its lesson read from Content before the learner lock and a transaction open; the
+     * checks that depend on the learner's state then run again under the lock in a short transaction.
+     */
     public StudyContextResult execute(UUID userId, String sourceType, UUID sourceId) {
         if (!java.util.Set.of("LESSON", "PRACTICE", "REVIEW").contains(sourceType))
             throw new LearningRequestException(400, "INVALID_SOURCE", "Loại nguồn học không được hỗ trợ.");
-        lock.lock(userId);
-        LearningContentClient.Lesson lesson;
-        switch (sourceType) {
-            case "LESSON" -> lesson = lessons.authorizeToRead(userId, sourceId).lesson();
-            case "PRACTICE" -> {
-                var attempt = attempts.findOwned(userId, sourceId).orElseThrow(GetStudyContextUseCase::notFound);
-                if (attempt.submitted()) throw inactive();
-                lesson = practice.require(userId, attempt.lessonId());
+        LessonAccess.Remote remote = "LESSON".equals(sourceType) ? lessons.loadForReading(userId, sourceId) : null;
+        LearningContentClient.Lesson lesson = switch (sourceType) {
+            case "LESSON" -> remote.lesson();
+            case "PRACTICE" -> practice.load(requireActiveAttempt(userId, sourceId).lessonId());
+            default -> content.getLesson(requireActiveReview(userId, sourceId).lessonId());
+        };
+        List<LearningContentClient.Topic> sequence = remote != null && remote.sequence() != null ? remote.sequence()
+                : lessons.sequenceForTopic(userId, lesson.topicId());
+        return transaction.execute(status -> {
+            lock.lock(userId);
+            switch (sourceType) {
+                case "LESSON" -> lessons.authorizeToRead(userId, remote);
+                case "PRACTICE" -> practice.require(userId, lesson);
+                default -> { }
             }
-            case "REVIEW" -> {
-                var review = reviews.findOwned(userId, sourceId).orElseThrow(GetStudyContextUseCase::notFound);
-                if (review.status() != ReviewStatus.PENDING) throw inactive();
-                // Reviews are precisely what can block lesson access; use their own owner/state gate.
-                lesson = content.getLesson(review.lessonId());
-            }
-            default -> throw new IllegalStateException("Validated source type is unsupported");
-        }
-        UUID courseId = lessons.topic(userId, lesson.topicId()).courseId();
-        if (courseId == null) throw notFound();
-        return new StudyContextResult(sourceType, sourceId, courseId);
+            // The source can have been used up since it was first read.
+            if ("PRACTICE".equals(sourceType)) requireActiveAttempt(userId, sourceId);
+            if ("REVIEW".equals(sourceType)) requireActiveReview(userId, sourceId);
+            UUID courseId = lessons.topic(userId, lesson.topicId(), sequence).courseId();
+            if (courseId == null) throw notFound();
+            return new StudyContextResult(sourceType, sourceId, courseId);
+        });
+    }
+
+    private com.ieltspath.learning.domain.aggregate.PracticeAttempt requireActiveAttempt(UUID userId, UUID attemptId) {
+        var attempt = attempts.findOwned(userId, attemptId).orElseThrow(GetStudyContextUseCase::notFound);
+        if (attempt.submitted()) throw inactive();
+        return attempt;
+    }
+
+    private com.ieltspath.learning.domain.aggregate.ReviewItem requireActiveReview(UUID userId, UUID reviewId) {
+        // Reviews are precisely what can block lesson access; use their own owner/state gate.
+        var review = reviews.findOwned(userId, reviewId).orElseThrow(GetStudyContextUseCase::notFound);
+        if (review.status() != ReviewStatus.PENDING) throw inactive();
+        return review;
     }
 
     private static LearningRequestException notFound() {

@@ -21,17 +21,19 @@ class StudyContextTest {
     final PracticeAttemptRepository attempts=mock(PracticeAttemptRepository.class);
     final ReviewItemRepository reviews=mock(ReviewItemRepository.class);
     final LearningContentClient content=mock(LearningContentClient.class);
-    final GetStudyContextUseCase useCase=new GetStudyContextUseCase(lock,lessons,practice,attempts,reviews,content);
+    final GetStudyContextUseCase useCase=new GetStudyContextUseCase(lock,lessons,practice,attempts,reviews,content,
+            mock(org.springframework.transaction.PlatformTransactionManager.class));
+    final LessonAccess.Remote remote=new LessonAccess.Remote(null,List.of(),null,Set.of(),null);
     final LearningContentClient.Lesson lesson=new LearningContentClient.Lesson(lessonId,topicId,"L","Lesson",null,1,List.of(),List.of(),LearningSkill.READING);
 
     @Test void lessonUsesExistingGateAndTrustedCourse() {
-        when(lessons.authorizeToRead(user,lessonId)).thenReturn(new LessonAccess.Context(lesson,null,true,java.util.Set.of(),List.of()));
+        when(lessons.loadForReading(user,lessonId)).thenReturn(new LessonAccess.Remote(lesson,List.of(),null,Set.of(),null));
         course();
         var result=useCase.execute(user,"LESSON",lessonId);
         assertThat(result.courseId()).isEqualTo(courseId);
         assertThat(result.sourceId()).isEqualTo(lessonId);
         verify(lock).lock(user);
-        verify(lessons).authorizeToRead(user,lessonId);
+        verify(lessons).authorizeToRead(eq(user),any(LessonAccess.Remote.class));
     }
 
     @Test void practiceAndReviewRejectSourcesOwnedByAnotherUserBeforeContentRead() {
@@ -58,10 +60,11 @@ class StudyContextTest {
 
     @Test void activePracticeChecksPracticeAccess() {
         when(attempts.findOwned(user,id)).thenReturn(Optional.of(PracticeAttempt.start(id,user,lessonId,LearningSkill.READING,UUID.randomUUID(),UUID.randomUUID(),Instant.now())));
-        when(practice.require(user,lessonId)).thenReturn(lesson);
+        when(practice.load(lessonId)).thenReturn(lesson);
+        when(practice.require(user,lesson)).thenReturn(lesson);
         course();
         assertThat(useCase.execute(user,"PRACTICE",id).courseId()).isEqualTo(courseId);
-        verify(practice).require(user,lessonId);
+        verify(practice).require(user,lesson);
     }
-    void course(){when(lessons.topic(user,topicId)).thenReturn(new TopicProgress(topicId,courseId,1,null,LearningSkill.READING,true));}
+    void course(){when(lessons.topic(eq(user),eq(topicId),any())).thenReturn(new TopicProgress(topicId,courseId,1,null,LearningSkill.READING,true));}
 }

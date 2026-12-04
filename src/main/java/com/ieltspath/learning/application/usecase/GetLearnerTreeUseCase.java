@@ -20,7 +20,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.util.ArrayList;
@@ -71,7 +70,6 @@ public class GetLearnerTreeUseCase {
         this.reserve = reserve;
     }
 
-    @Transactional(readOnly = true)
     public Result execute(UUID userId, UUID courseId) {
         List<Topic> topicSequence = content.getTopicSequence(true);
         if (topicSequence == null) topicSequence = List.of();

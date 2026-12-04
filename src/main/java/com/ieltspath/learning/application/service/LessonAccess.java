@@ -81,9 +81,13 @@ public class LessonAccess {
                 && summaries.stream().anyMatch(summary -> summary.lessonId().equals(lesson.lessonId()));
         var practiceCatalog = hasEarlierLesson ? content.topicPracticeSets(lesson.topicId()) : null;
         Set<UUID> freeCourses = lesson.courseId() == null ? Set.of() : content.getFreeCourseIds();
-        var known = curricula.find(userId).topic(lesson.topicId());
-        var sequence = known.isEmpty() || known.get().skills().isEmpty() ? refreshTopics.fetchSequence() : null;
-        return new Remote(lesson, summaries, practiceCatalog, freeCourses, sequence);
+        return new Remote(lesson, summaries, practiceCatalog, freeCourses, sequenceForTopic(userId, lesson.topicId()));
+    }
+
+    /** The topic order, read before the lock, when the topic is not yet in the learner's curriculum; otherwise null. */
+    public List<LearningContentClient.Topic> sequenceForTopic(UUID userId, UUID topicId) {
+        var known = curricula.find(userId).topic(topicId);
+        return known.isEmpty() || known.get().skills().isEmpty() ? refreshTopics.fetchSequence() : null;
     }
 
     /** The gate with its Content facts already read; the caller holds the learner's lock. */

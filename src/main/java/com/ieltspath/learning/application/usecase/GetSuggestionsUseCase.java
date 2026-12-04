@@ -24,7 +24,6 @@ import com.ieltspath.learning.domain.vo.LearningSkill;
 import com.ieltspath.learning.domain.vo.MasteryTier;
 import com.ieltspath.learning.domain.vo.TopicStatus;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.Clock;
@@ -81,7 +80,6 @@ public class GetSuggestionsUseCase {
         this.paywall = paywall;
     }
 
-    @Transactional(readOnly = true)
     public SuggestionResult execute(UUID userId) {
         Map<UUID, KnowledgePointDirectory.Entry> described = directory.describeForDisplay();
         Optional<BigDecimal> maxBand = currentBand(userId, described);

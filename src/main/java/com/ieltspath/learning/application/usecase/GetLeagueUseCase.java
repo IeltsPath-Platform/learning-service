@@ -43,7 +43,6 @@ public class GetLeagueUseCase {
         this.names = names;
     }
 
-    @Transactional(readOnly = true)
     public LeagueView view(UUID userId) {
         LocalDate week = LeagueRules.weekStart(clock.instant());
         List<Member> members = repository.table(userId, week);
