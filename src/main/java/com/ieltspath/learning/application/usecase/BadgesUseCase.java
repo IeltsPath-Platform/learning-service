@@ -57,6 +57,22 @@ public class BadgesUseCase {
                         progress(badge.code(), streak.currentDays(), maintained, level, quests))).toList();
     }
 
+    /** A badge the learner may share: held and still switched on. {@code target} is null for an uncounted badge. */
+    public record Shareable(String code, Integer target, Instant awardedAt) {}
+
+    /**
+     * The badges a learner may post to the community feed. A badge an admin switched off is left out, so it cannot be
+     * shared anew; posts already made keep it.
+     */
+    @Transactional(readOnly = true)
+    public List<Shareable> shareable(UUID userId) {
+        Map<String, Instant> held = badges.awarded(userId);
+        if (held.isEmpty()) return List.of();
+        return badges.catalog().stream().filter(badge -> badge.active() && held.containsKey(badge.code()))
+                .map(badge -> new Shareable(badge.code(), BadgeRules.target(badge.code()), held.get(badge.code())))
+                .toList();
+    }
+
     @Transactional
     public Badge setActive(String code, boolean active) {
         if (!badges.setActive(code, active)) {

@@ -108,7 +108,10 @@ public final class StreakRules {
     }
 
     private static StreakState decideEmptyDay(StreakState s, LocalDate day) {
-        boolean covered = s.freezeAvailable() && s.currentDays() > 0 && !day.isBefore(s.freezeEligibleFrom());
+        // A freeze stored without its purchase day (rows written before the day was recorded) covers any empty day,
+        // rather than failing every read of the streak.
+        boolean covered = s.freezeAvailable() && s.currentDays() > 0
+                && (s.freezeEligibleFrom() == null || !day.isBefore(s.freezeEligibleFrom()));
         if (covered) {
             boolean run = s.frozenRunEnd() != null && s.frozenRunEnd().equals(day.minusDays(1));
             return new StreakState(s.currentDays(), s.longestDays(), s.lastActive(), s.streakStart(), day, false,
