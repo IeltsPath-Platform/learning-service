@@ -79,7 +79,9 @@ public class SubmitPracticeEssayToExaminerUseCase {
         } else {
             PracticeAttempt attempt = open(userId, attemptId);
             Item item = essayItem(attempt, questionVersionId);
-            submission = transaction.execute(status -> store(userId, attemptId, item, requestId, essayText, words));
+            var lesson = access.load(attempt.lessonId()); // Content answers before any transaction or lock
+            submission = transaction.execute(status -> store(userId, attemptId, item, requestId, essayText, words,
+                    lesson));
             if (!sameEssay(submission, userId, attemptId, questionVersionId)) throw EssaySubmissionFlow.requestConflict();
         }
         // No transaction is open: the credit is spent in Access and the review is made in Assessment.
@@ -108,12 +110,13 @@ public class SubmitPracticeEssayToExaminerUseCase {
     }
 
     /** Stores the essay unless a concurrent request with the same id stored it first; that one is returned then. */
-    private WritingSubmission store(UUID userId, UUID attemptId, Item item, UUID requestId, String essayText, int words) {
+    private WritingSubmission store(UUID userId, UUID attemptId, Item item, UUID requestId, String essayText, int words,
+                                    com.ieltspath.learning.application.port.LearningContentClient.Lesson lesson) {
         lock.lock(userId);
         Optional<WritingSubmission> existing = essays.findByRequestId(requestId);
         if (existing.isPresent()) return existing.get();
         PracticeAttempt attempt = open(userId, attemptId);
-        access.require(userId, attempt.lessonId());
+        access.require(userId, lesson);
         requireNoOtherGrade(essays.latestForPractice(userId, attemptId).get(item.questionVersionId()));
         WritingSubmission submission = WritingSubmission.startPracticeForExaminer(UUID.randomUUID(), userId,
                 attempt.lessonId(), attemptId, requestId, essayText, words, EssayPrompts.of(item), clock.instant());

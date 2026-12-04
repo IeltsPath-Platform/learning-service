@@ -84,8 +84,10 @@ public class SubmitPracticeEssayUseCase {
                         "Câu hỏi này không phải là bài viết luận của bộ luyện tập."));
         flow.requireBalance(premium);
 
+        var lesson = attempt.origin() == com.ieltspath.learning.domain.vo.PracticeOrigin.FREE ? null
+                : access.load(attempt.lessonId()); // Content answers before any transaction or lock
         WritingSubmission grading = transaction.execute(status -> startGrading(userId, attemptId, item, requestId,
-                essayText, words, premium));
+                essayText, words, premium, lesson));
         return view.assemble(grading);
     }
 
@@ -106,14 +108,15 @@ public class SubmitPracticeEssayUseCase {
     }
 
     private WritingSubmission startGrading(UUID userId, UUID attemptId, Item item, UUID requestId, String essayText,
-                                           int words, boolean premium) {
+                                           int words, boolean premium,
+                                           com.ieltspath.learning.application.port.LearningContentClient.Lesson lesson) {
         lock.lock(userId);
         PracticeAttempt attempt = owned(userId, attemptId);
         if (attempt.origin() == com.ieltspath.learning.domain.vo.PracticeOrigin.FREE) {
             throw new LearningRequestException(409, "FREE_PRACTICE_ESSAY_UNSUPPORTED",
                     "Luyện tập tự do không hỗ trợ bài viết luận.");
         }
-        access.require(userId, attempt.lessonId());
+        access.require(userId, lesson);
         // The examiner's grade of this question already counts toward mastery; an AI grade on top would count it twice.
         WritingSubmission latest = essays.latestForPractice(userId, attemptId).get(item.questionVersionId());
         if (latest != null && latest.status() == WritingSubmissionStatus.AWAITING_EXAMINER

@@ -43,14 +43,20 @@ public class StartPracticeAttemptUseCase {
 
     public PracticeAttemptView execute(UUID userId, UUID lessonId, UUID packageId) {
         int heartsMax = hearts.planMax(userId); // Access answers before any transaction opens
-        return transaction.execute(status -> executeLocked(userId, lessonId, packageId, heartsMax));
+        var lesson = access.load(lessonId); // Content answers before any transaction or lock
+        var sets = content.lessonPracticeSets(lessonId);
+        PracticeAttempt attempt = transaction.execute(status -> executeLocked(userId, lessonId, packageId, heartsMax,
+                lesson, sets));
+        return view.assemble(attempt, content.getPackageVersion(attempt.packageVersionId()));
     }
 
-    private PracticeAttemptView executeLocked(UUID userId, UUID lessonId, UUID packageId, int heartsMax) {
+    private PracticeAttempt executeLocked(UUID userId, UUID lessonId, UUID packageId, int heartsMax,
+                                          LearningContentClient.Lesson lessonFromContent,
+                                          java.util.List<LearningContentClient.LessonPracticeSet> sets) {
         lock.lock(userId);
         hearts.requireHearts(userId, heartsMax);
-        var lesson = access.require(userId, lessonId);
-        var set = content.lessonPracticeSets(lessonId).stream()
+        var lesson = access.require(userId, lessonFromContent);
+        var set = sets.stream()
                 .filter(item -> item.packageId().equals(packageId)).findFirst()
                 .orElseThrow(() -> new LearningRequestException(404, "NOT_FOUND",
                         "Không tìm thấy bộ bài luyện tập này trong bài học."));
@@ -61,6 +67,6 @@ public class StartPracticeAttemptUseCase {
                     set.packageVersionId(), clock.instant());
             attempts.insert(attempt);
         }
-        return view.assemble(attempt, content.getPackageVersion(attempt.packageVersionId()));
+        return attempt;
     }
 }

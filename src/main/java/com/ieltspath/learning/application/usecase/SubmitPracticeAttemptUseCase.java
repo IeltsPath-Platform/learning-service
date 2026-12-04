@@ -146,10 +146,24 @@ public class SubmitPracticeAttemptUseCase {
 
     public PracticeSubmission execute(UUID userId, UUID attemptId, SubmitExerciseCommand command) {
         int heartsMax = hearts.planMax(userId); // Access answers before any transaction opens
-        return transaction.execute(status -> executeLocked(userId, attemptId, command, heartsMax));
+        // So does Content, for a lesson attempt that still takes answers; a repeat or a free attempt needs none.
+        var found = attempts.findOwned(userId, attemptId);
+        LearningContentClient.Lesson lesson = null;
+        LearningContentClient.PackageVersion version = null;
+        if (found.isPresent() && found.get().origin() != PracticeOrigin.FREE
+                && found.get().acceptsAnswers(command.requestId())) {
+            lesson = access.load(found.get().lessonId());
+            version = content.getPackageVersion(found.get().packageVersionId());
+        }
+        LearningContentClient.Lesson readLesson = lesson;
+        LearningContentClient.PackageVersion readVersion = version;
+        return transaction.execute(status -> executeLocked(userId, attemptId, command, heartsMax, readLesson,
+                readVersion));
     }
 
-    private PracticeSubmission executeLocked(UUID userId, UUID attemptId, SubmitExerciseCommand command, int heartsMax) {
+    private PracticeSubmission executeLocked(UUID userId, UUID attemptId, SubmitExerciseCommand command, int heartsMax,
+                                             LearningContentClient.Lesson readLesson,
+                                             LearningContentClient.PackageVersion readVersion) {
         lock.lock(userId);
         PracticeAttempt attempt = attempts.findOwned(userId, attemptId)
                 .orElseThrow(() -> new LearningRequestException(404, "NOT_FOUND", "Không tìm thấy lượt luyện tập."));
@@ -160,8 +174,11 @@ public class SubmitPracticeAttemptUseCase {
         // Free practice costs hearts too, so the gate sits before the branch that handles it.
         hearts.requireHearts(userId, heartsMax);
         if (attempt.origin() == PracticeOrigin.FREE) return freePractice.submit(userId, attempt, command);
-        var lesson = access.require(userId, attempt.lessonId());
-        var version = content.getPackageVersion(attempt.packageVersionId());
+        // The attempt can only differ from the one read first if another request changed it; then read again here.
+        boolean sameAttempt = readLesson != null && readVersion != null
+                && readLesson.lessonId().equals(attempt.lessonId());
+        var lesson = sameAttempt ? access.require(userId, readLesson) : access.require(userId, attempt.lessonId());
+        var version = sameAttempt ? readVersion : content.getPackageVersion(attempt.packageVersionId());
         Map<UUID, GradedEssay> essaysByQuestion = gradedEssays(userId, attempt, version);
         Map<UUID, Boolean> essayPassed = new HashMap<>();
         essaysByQuestion.forEach((question, essay) -> essayPassed.put(question, essay.passed()));

@@ -23,7 +23,17 @@ public class PracticeAccess {
     }
 
     public LearningContentClient.Lesson require(UUID userId, UUID lessonId) {
-        var lesson = content.getLesson(lessonId);
+        return require(userId, load(lessonId));
+    }
+
+    /** The lesson from Content; read before the caller opens a transaction or takes the learner lock. */
+    public LearningContentClient.Lesson load(UUID lessonId) {
+        return content.getLesson(lessonId);
+    }
+
+    /** The database rules for opening Practice on a lesson already read from Content. */
+    public LearningContentClient.Lesson require(UUID userId, LearningContentClient.Lesson lesson) {
+        UUID lessonId = lesson.lessonId();
         if (!completed(userId, lessonId)) {
             throw new LearningRequestException(409, "PRACTICE_LOCKED",
                     "Vui lòng hoàn thành bài học trước khi luyện tập.");
