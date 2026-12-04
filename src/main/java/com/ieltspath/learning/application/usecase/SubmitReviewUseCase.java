@@ -25,6 +25,9 @@ import com.ieltspath.learning.domain.repository.KnowledgeEvidenceRepository;
 import com.ieltspath.learning.application.service.QuestionEvents;
 import com.ieltspath.learning.application.service.MasteryProfileUpdater;
 import com.ieltspath.learning.application.service.ErrorTrapEvidence;
+import com.ieltspath.learning.application.service.ErrorTrapReviews;
+import com.ieltspath.learning.application.service.RemoteReads;
+import com.ieltspath.learning.application.service.TrapReviewCompletion;
 import com.ieltspath.learning.application.service.ErrorTrapCatalog;
 import com.ieltspath.learning.application.service.AnswerDurations;
 import com.ieltspath.learning.domain.vo.QuestionAttemptEvent;
@@ -66,6 +69,7 @@ public class SubmitReviewUseCase {
     private final MasteryProfileUpdater masteryProfiles;
     private final GamificationRecorder gamificationRecorder;
     private final ErrorTrapEvidence errorTrapEvidence;
+    private final TrapReviewCompletion trapReviews;
     private final ReviewSettings reviewSettings;
     private final TransactionTemplate transaction;
     private final ItemGrading grading = new ItemGrading();
@@ -76,8 +80,9 @@ public class SubmitReviewUseCase {
                                PracticeProgress practice, QuestionEvents questionEvents,
                                MasteryProfileUpdater masteryProfiles,
                                GamificationRecorder gamificationRecorder, ErrorTrapEvidence errorTrapEvidence,
-                               ReviewSettings reviewSettings,
+                               ReviewSettings reviewSettings, TrapReviewCompletion trapReviews,
                                PlatformTransactionManager transactionManager) {
+        this.trapReviews = trapReviews;
         this.reviewSettings = reviewSettings;
         this.gamificationRecorder = gamificationRecorder;
         this.errorTrapEvidence = errorTrapEvidence;
@@ -132,16 +137,24 @@ public class SubmitReviewUseCase {
             if (practiceSets == null) practiceSets = List.of();
         }
         List<LessonPracticeSet> preparedPracticeSets = practiceSets;
-        return transaction.execute(status -> submitWithinTransaction(userId, reviewId, command, set, graded,
-                version, trapCatalog, errorTexts, preparedPracticeSets));
+        // The question difficulties are the only read of another service the transaction still needs; RemoteReads stops it,
+        // reads them with nothing held, and runs it again, so the learner lock is never held across the call.
+        Outcome outcome = RemoteReads.run(transaction, reads -> submitWithinTransaction(userId, reviewId, command, set,
+                graded, version, trapCatalog, errorTexts, preparedPracticeSets, reads));
+        // Error-pattern reviews are an optional extra: they are created after the submission has committed.
+        trapReviews.run(userId, outcome.lessonId(), outcome.dueTraps(), null);
+        return outcome.response();
     }
 
-    private ReviewSubmissionResult submitWithinTransaction(UUID userId, UUID reviewId, SubmitReviewCommand command,
+    private record Outcome(ReviewSubmissionResult response, UUID lessonId, List<ErrorTrapReviews.DueTrap> dueTraps) { }
+
+    private Outcome submitWithinTransaction(UUID userId, UUID reviewId, SubmitReviewCommand command,
                                                             ReviewSet preparedSet, ItemGrading.Graded graded,
                                                             PackageVersion version,
                                                             ErrorTraps trapCatalog,
                                                             Map<String, com.ieltspath.learning.application.service.ErrorTypeTexts.Text> errorTexts,
-                                                            List<LessonPracticeSet> practiceSets) {
+                                                            List<LessonPracticeSet> practiceSets,
+                                                            RemoteReads reads) {
         lock.lock(userId);
         var saved = submissions.find(command.requestId());
         if (saved.isPresent()) {
@@ -150,7 +163,7 @@ public class SubmitReviewUseCase {
                     || !submission.reviewSetId().equals(command.reviewSetId())) {
                 throw new LearningRequestException(409, "REQUEST_CONFLICT", "Mã yêu cầu này đã được sử dụng cho một bài nộp khác.");
             }
-            return submission.response();
+            return new Outcome(submission.response(), null, List.of());
         }
         ReviewItem review = ownedReview(userId, reviewId);
         if (review.status() == ReviewStatus.PENDING && review.stage() == ReviewStage.THEORY) {
@@ -200,15 +213,17 @@ public class SubmitReviewUseCase {
         questionEvents.record(setEvents);
         evidence.append(userId, setAnswers);
         masteryProfiles.recordEvidence(userId, setAnswers, withoutMilestone);
-        errorTrapEvidence.createReviews(userId, review.lessonId(), setAnswers);
+        List<ErrorTrapReviews.DueTrap> dueTraps = errorTrapEvidence.dueReviews(userId, setAnswers);
 
         ReviewStatus status = review.recordSetResult(preparedSet.id(), command.requestId(), graded.correct(),
                 graded.total(), reviewSettings.unblockAfterFailedSets());
         Section first = ItemGrading.orderedSections(version).stream().findFirst().orElse(null);
         String transcript = first != null && first.audio() != null ? first.audio().transcript() : null;
         // Every set is answered once, so each set's correct answers earn XP.
+        List<UUID> correctIds = graded.correctQuestionIds();
         GamificationSummary gamification = gamificationRecorder.recordCorrectAnswers(userId, command.requestId(),
-                graded.correctQuestionIds());
+                correctIds, () -> reads.get(RemoteReads.key("questionDifficulties", correctIds),
+                        () -> gamificationRecorder.difficultiesOf(correctIds)));
         ReviewSubmissionResult response = new ReviewSubmissionResult(status.name(), passed, List.copyOf(results),
                 transcript, review.stage().name(), review.failedSets(), review.blocking(), gamification);
         reviews.save(review);
@@ -216,7 +231,7 @@ public class SubmitReviewUseCase {
         if (status != ReviewStatus.PENDING && practiceSets != null) {
             practice.refreshPassForLesson(userId, review.lessonId(), practiceSets);
         }
-        return response;
+        return new Outcome(response, review.lessonId(), dueTraps);
     }
 
     private ReviewItem ownedReview(UUID userId, UUID reviewId) {
