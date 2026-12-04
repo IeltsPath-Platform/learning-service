@@ -11,7 +11,8 @@ import com.ieltspath.learning.application.service.EssaySubmissionFlow;
 import com.ieltspath.learning.application.service.LessonAccess;
 import com.ieltspath.learning.application.service.LessonEvidenceReference;
 import com.ieltspath.learning.application.service.WritingSubmissionViewAssembler;
-import com.ieltspath.learning.application.service.WritingCriterionReviews;
+import com.ieltspath.learning.application.service.CriterionReviewCompletion;
+import com.ieltspath.learning.application.service.RemoteReads;
 import com.ieltspath.learning.domain.aggregate.WritingSubmission;
 import com.ieltspath.learning.domain.repository.KnowledgeEvidenceRepository;
 import com.ieltspath.learning.domain.service.WritingEvidenceRule;
@@ -21,6 +22,7 @@ import com.ieltspath.learning.domain.vo.QuestionAttemptEvent;
 import com.ieltspath.learning.domain.vo.QuestionEventSource;
 import com.ieltspath.learning.domain.repository.WritingSubmissionRepository;
 import com.ieltspath.learning.domain.vo.EvidenceSource;
+import com.ieltspath.learning.domain.vo.FailedWritingCriterion;
 import com.ieltspath.learning.domain.vo.KnowledgeEvidence;
 import com.ieltspath.learning.domain.vo.WritingSubmissionStatus;
 import org.slf4j.Logger;
@@ -61,7 +63,7 @@ public class SubmitLessonEssayUseCase {
     private final WritingSubmissionViewAssembler view;
     private final QuestionEvents questionEvents;
     private final MasteryProfileUpdater masteryProfiles;
-    private final WritingCriterionReviews criterionReviews;
+    private final CriterionReviewCompletion criterionCompletion;
     private final WritingEvidenceRule writingEvidence = new WritingEvidenceRule();
     private final Clock clock = Clock.systemUTC();
 
@@ -69,10 +71,10 @@ public class SubmitLessonEssayUseCase {
                                     KnowledgeEvidenceRepository evidence, WritingSubmissionRepository essays,
                                     EssaySubmissionFlow flow, PlatformTransactionManager transactionManager,
                                     WritingSubmissionViewAssembler view, QuestionEvents questionEvents,
-                                    MasteryProfileUpdater masteryProfiles, WritingCriterionReviews criterionReviews) {
+                                    MasteryProfileUpdater masteryProfiles, CriterionReviewCompletion criterionCompletion) {
         this.questionEvents = questionEvents;
         this.masteryProfiles = masteryProfiles;
-        this.criterionReviews = criterionReviews;
+        this.criterionCompletion = criterionCompletion;
         this.content = content;
         this.access = access;
         this.lock = lock;
@@ -125,9 +127,41 @@ public class SubmitLessonEssayUseCase {
 
     /** Debits a graded essay once and records it GRADED with its evidence; nothing is debited when it costs nothing. */
     public WritingSubmissionResult settle(WritingSubmission submission) {
-        return flow.charge(submission, "lesson-writing:" + submission.userId() + ":" + submission.requestId(),
-                "Lesson essay grading", (charged, ledgerEntryId) -> transaction.execute(
-                        status -> finish(charged, ledgerEntryId)));
+        Finished[] finished = new Finished[1];
+        WritingSubmissionResult result = flow.charge(submission,
+                "lesson-writing:" + submission.userId() + ":" + submission.requestId(), "Lesson essay grading",
+                (charged, ledgerEntryId) -> {
+                    finished[0] = RemoteReads.run(transaction, seeded(charged),
+                            reads -> finish(charged, ledgerEntryId, reads));
+                    return finished[0].result();
+                });
+        // Optional criterion reviews ask Content which sets are unseen, so they are made once the grade has committed.
+        if (finished[0] != null) {
+            criterionCompletion.run(finished[0].userId(), finished[0].lessonId(), finished[0].failedWriting(), List.of());
+        }
+        return result;
+    }
+
+    /** The result, and the weak criteria whose optional reviews are created after the transaction has committed. */
+    private record Finished(WritingSubmissionResult result, UUID userId, UUID lessonId,
+                            List<FailedWritingCriterion> failedWriting) {
+    }
+
+    /** The topic order the learner's catalog may need, read before the transaction when this grade will count as evidence. */
+    private RemoteReads seeded(WritingSubmission charged) {
+        RemoteReads reads = new RemoteReads();
+        if (charged.status() == WritingSubmissionStatus.GRADED) return reads;
+        if (essays.blockPassed(charged.userId(), charged.blockId(), charged.id())) return reads;
+        List<UUID> kpIds = evidenceKnowledgePoints(charged);
+        return reads.with(RemoteReads.key("knowledgePointSequence", charged.id()),
+                access.sequenceForKnowledgePoints(charged.userId(), kpIds));
+    }
+
+    private List<UUID> evidenceKnowledgePoints(WritingSubmission submission) {
+        List<UUID> questionKps = List.copyOf(new LinkedHashSet<>(submission.prompt().knowledgePointIds()));
+        var outcome = writingEvidence.derive(questionKps, submission.prompt().passBand(),
+                Boolean.TRUE.equals(submission.passed()), submission.grade());
+        return new ArrayList<>(outcome.correctByKnowledgePoint().keySet());
     }
 
     private WritingSubmission startGrading(UUID userId, LessonAccess.Remote remote, Block block, UUID requestId,
@@ -172,10 +206,12 @@ public class SubmitLessonEssayUseCase {
     }
 
     /** Learner lock before the row lock, the same order as every other learner write. */
-    private WritingSubmissionResult finish(WritingSubmission charged, UUID ledgerEntryId) {
+    private Finished finish(WritingSubmission charged, UUID ledgerEntryId, RemoteReads reads) {
         lock.lock(charged.userId());
         WritingSubmission submission = essays.findForUpdate(charged.id()).orElseThrow();
-        if (submission.status() == WritingSubmissionStatus.GRADED) return view.assemble(submission);
+        if (submission.status() == WritingSubmissionStatus.GRADED) {
+            return new Finished(view.assemble(submission), submission.userId(), submission.lessonId(), List.of());
+        }
         // Every essay before the block is first passed is new writing, so each one is evidence; none after.
         boolean firstAttempt = !essays.blockPassed(submission.userId(), submission.blockId(), submission.id());
         boolean passed = Boolean.TRUE.equals(submission.passed());
@@ -185,9 +221,12 @@ public class SubmitLessonEssayUseCase {
         questionEvents.record(List.of(QuestionAttemptEvent.of(submission.userId(), submission.prompt().questionVersionId(),
                 questionKps, passed, null, outcome.dominantErrorCode(), QuestionEventSource.LESSON_WRITING,
                 submission.id(), firstAttempt)));
+        List<FailedWritingCriterion> failedCriteria = List.of();
         if (firstAttempt) {
             List<UUID> kpIds = new ArrayList<>(outcome.correctByKnowledgePoint().keySet());
-            Set<UUID> known = access.knownKnowledgePoints(submission.userId(), kpIds);
+            Set<UUID> known = access.knownKnowledgePoints(submission.userId(), kpIds,
+                    reads.get(RemoteReads.key("knowledgePointSequence", submission.id()),
+                            () -> access.sequenceForKnowledgePoints(submission.userId(), kpIds)));
             List<KnowledgeEvidence> essayEvidence = new ArrayList<>();
             for (UUID kpId : kpIds) {
                 if (known.contains(kpId)) {
@@ -201,13 +240,13 @@ public class SubmitLessonEssayUseCase {
             evidence.append(submission.userId(), essayEvidence);
             masteryProfiles.recordEvidence(submission.userId(), essayEvidence, outcome.criterionKnowledgePoints());
             if (submission.previousSubmissionId() == null) {
-                criterionReviews.create(submission.userId(), submission.lessonId(), outcome.failedCriteria().stream()
+                failedCriteria = outcome.failedCriteria().stream()
                         .filter(criterion -> known.contains(criterion.knowledgePointId()))
-                        .map(criterion -> criterion.fromSubmission(submission.id())).toList());
+                        .map(criterion -> criterion.fromSubmission(submission.id())).toList();
             }
         }
         submission.markGraded(ledgerEntryId);
         essays.save(submission);
-        return view.assemble(submission);
+        return new Finished(view.assemble(submission), submission.userId(), submission.lessonId(), failedCriteria);
     }
 }
