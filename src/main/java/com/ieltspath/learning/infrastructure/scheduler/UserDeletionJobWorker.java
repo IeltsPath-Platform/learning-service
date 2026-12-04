@@ -69,7 +69,8 @@ public class UserDeletionJobWorker {
     /** Tables removed by the linked-record, Speaking and study-session steps; listed for the coverage test. */
     static final List<String> LINKED_TABLES = List.of(
             "diagnostic_sessions", "review_sets", "review_theory_checks", "review_items",
-            "practice_sessions", "practice_attempts", "human_review_requests", "human_review_outcomes",
+            "practice_sessions", "practice_attempts", "human_review_requests", "speaking_human_review_requests",
+            "human_review_outcomes",
             "lesson_writing_submissions", "speaking_submissions", "study_sessions");
 
     /** Tables without a user column whose event payload names the learner; cleared with the linked records. */

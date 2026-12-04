@@ -142,6 +142,7 @@ public class JdbcDeletedUserRepository implements DeletedUserRepository {
         String essays = "SELECT id FROM lesson_writing_submissions WHERE user_id = ?";
         jdbc.update("DELETE FROM human_review_requests WHERE user_id = ? OR submission_id IN (" + essays + ")", userId, userId);
         jdbc.update("DELETE FROM human_review_outcomes WHERE user_id = ? OR submission_id IN (" + essays + ")", userId, userId);
+        jdbc.update("DELETE FROM speaking_human_review_requests WHERE user_id = ?", userId);
         jdbc.update("DELETE FROM lesson_writing_submissions WHERE user_id = ?", userId);
     }
     public void deleteStudyHeartbeatReceipts(UUID userId) {
