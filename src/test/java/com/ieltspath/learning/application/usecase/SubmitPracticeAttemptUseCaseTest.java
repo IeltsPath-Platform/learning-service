@@ -47,7 +47,10 @@ class SubmitPracticeAttemptUseCaseTest {
             hearts, criterionReviews, errorTrapEvidence, speaking,
             com.ieltspath.learning.application.service.SpeakingSettingsFixture.enabled(),
             mock(com.ieltspath.learning.domain.repository.HumanReviewOutcomeRepository.class),
-            mock(org.springframework.transaction.PlatformTransactionManager.class));
+            mock(org.springframework.transaction.PlatformTransactionManager.class),
+            mock(TrapReviewCompletion.class),
+            new CriterionReviewCompletion(criterionReviews, lock,
+                    mock(org.springframework.transaction.PlatformTransactionManager.class)));
     private final UUID userId = UUID.randomUUID(), lessonId = UUID.randomUUID(), attemptId = UUID.randomUUID();
     private final UUID packageId = UUID.randomUUID(), versionId = UUID.randomUUID(), essayId = UUID.randomUUID();
     private final UUID ta = UUID.randomUUID(), cc = UUID.randomUUID(), lr = UUID.randomUUID(), gra = UUID.randomUUID();
@@ -78,7 +81,7 @@ class SubmitPracticeAttemptUseCaseTest {
                 List.of(), "Summary", new BigDecimal("5.0")));
         when(essays.latestForPractice(userId, attemptId)).thenReturn(Map.of(essayId, essay));
         when(content.practiceSetAvailability(anyList(), anyList(), eq(3))).thenReturn(Map.of(lr, 3, gra, 3));
-        when(gamification.recordCorrectAnswers(any(), any(), anyList())).thenReturn(new GamificationSummary(0, false, 0, 1, false));
+        when(gamification.recordCorrectAnswers(any(), any(), anyList(), any())).thenReturn(new GamificationSummary(0, false, 0, 1, false));
         when(gamification.current(userId)).thenReturn(new GamificationSummary(0, false, 0, 1, false));
         when(hearts.lose(userId, 0)).thenReturn(new HeartsService.Snapshot(5, 5, null, 5));
     }

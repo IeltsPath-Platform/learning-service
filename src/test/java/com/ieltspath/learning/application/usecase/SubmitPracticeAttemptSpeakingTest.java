@@ -78,13 +78,17 @@ class SubmitPracticeAttemptSpeakingTest {
     private final HeartsService hearts = mock(HeartsService.class);
     private final WritingCriterionReviews criterionReviews = mock(WritingCriterionReviews.class);
     private final ErrorTrapEvidence errorTraps = mock(ErrorTrapEvidence.class);
+    private final com.ieltspath.learning.application.service.TrapReviewCompletion trapReviews =
+            mock(com.ieltspath.learning.application.service.TrapReviewCompletion.class);
+    private final com.ieltspath.learning.application.service.CriterionReviewCompletion criterionCompletion =
+            mock(com.ieltspath.learning.application.service.CriterionReviewCompletion.class);
     private final SubmitPracticeAttemptUseCase useCase = new SubmitPracticeAttemptUseCase(lock, access, content,
             attempts, reviews, evidence, progress, mock(FirstAttemptMistakes.class),
             mock(WritingSubmissionRepository.class), mock(QuestionEvents.class), mastery,
             mock(FreePracticeSubmission.class), gamification, hearts, criterionReviews,
             errorTraps, speaking, SpeakingSettingsFixture.enabled(),
             mock(com.ieltspath.learning.domain.repository.HumanReviewOutcomeRepository.class),
-            mock(org.springframework.transaction.PlatformTransactionManager.class));
+            mock(org.springframework.transaction.PlatformTransactionManager.class), trapReviews, criterionCompletion);
 
     private final UUID userId = UUID.randomUUID(), lessonId = UUID.randomUUID(), attemptId = UUID.randomUUID();
     private final UUID packageId = UUID.randomUUID(), versionId = UUID.randomUUID(), questionId = UUID.randomUUID();
@@ -109,7 +113,7 @@ class SubmitPracticeAttemptSpeakingTest {
                 List.of(new Item(questionId, 0, "Do you like cooking?", null,
                         Map.of("type", "SPEAKING", "durationSeconds", 60), null, BigDecimal.ONE,
                         List.of(new KnowledgePointMapping(kp, BigDecimal.ONE))))))));
-        when(gamification.recordCorrectAnswers(any(), any(), anyList())).thenReturn(new GamificationSummary(0, false, 0, 1, false));
+        when(gamification.recordCorrectAnswers(any(), any(), anyList(), any())).thenReturn(new GamificationSummary(0, false, 0, 1, false));
         when(gamification.current(userId)).thenReturn(new GamificationSummary(0, false, 0, 1, false));
         when(hearts.lose(userId, 0)).thenReturn(new HeartsService.Snapshot(5, 5, null, 5));
     }
@@ -169,7 +173,7 @@ class SubmitPracticeAttemptSpeakingTest {
     @SuppressWarnings("unchecked")
     private Collection<FailedWritingCriterion> failedForSpeaking() {
         ArgumentCaptor<Collection<FailedWritingCriterion>> failed = ArgumentCaptor.forClass(Collection.class);
-        verify(criterionReviews).createForSpeaking(eq(userId), eq(lessonId), failed.capture());
+        verify(criterionCompletion).run(eq(userId), eq(lessonId), any(), failed.capture());
         return failed.getValue();
     }
 
@@ -343,7 +347,7 @@ class SubmitPracticeAttemptSpeakingTest {
 
         assertThat(result.countedAsEvidence()).isFalse();
         assertThat(appended()).isEmpty();
-        verify(criterionReviews, never()).createForSpeaking(any(), any(), any());
+        verify(criterionCompletion).run(eq(userId), eq(lessonId), eq(List.of()), eq(List.of()));
         verify(reviews, never()).promoteCriterionReviewsToBlocking(any(), any(), any());
     }
 
@@ -360,7 +364,8 @@ class SubmitPracticeAttemptSpeakingTest {
         var traps = appended().stream().filter(row -> row.source() == EvidenceSource.ERROR_TRAP).toList();
         assertThat(traps).extracting(KnowledgeEvidence::knowledgePointId).containsExactlyInAnyOrder(trapKp, other);
         assertThat(traps).allSatisfy(row -> assertThat(row.correct()).isFalse());
-        verify(errorTraps).createReviews(eq(userId), eq(lessonId), anyList(), eq(attemptId));
+        verify(errorTraps).dueReviews(eq(userId), anyList());
+        verify(trapReviews).run(eq(userId), eq(lessonId), any(), eq(attemptId));
     }
 
     @Test

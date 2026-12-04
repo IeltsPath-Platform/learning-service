@@ -51,6 +51,21 @@ public class WritingCriterionReviews {
         create(userId, lessonId, failedCriteria, limit);
     }
 
+    /** At most this many Writing reviews per submission. */
+    public int writingLimit() {
+        return limit;
+    }
+
+    /** Speaking criteria as {@link #createWithAvailability}: the availability was read before the learner's lock. */
+    public void createSpeakingWithAvailability(UUID userId, UUID lessonId, Collection<FailedWritingCriterion> failedCriteria,
+                                               Map<UUID, Integer> available) {
+        if (lessonId == null || speakingLimit <= 0 || failedCriteria.isEmpty()) return;
+        Set<UUID> pending = reviews.findPending(userId).stream().map(review -> review.knowledgePointId())
+                .collect(Collectors.toSet());
+        List<FailedWritingCriterion> selected = rule.select(failedCriteria, pending, available, speakingLimit);
+        reviews.insertCriterionPending(userId, lessonId, LearningSkill.SPEAKING, SPEAKING_TRIGGER, selected);
+    }
+
     /** As {@link #create(UUID, UUID, Collection)} with at most {@code maxReviews} new reviews, for callers that share a cap. */
     /**
      * The practice sets still unseen for the points of these weak criteria. Read before the learner's lock and transaction, as

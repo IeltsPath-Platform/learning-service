@@ -73,6 +73,17 @@ public class ErrorTrapEvidence {
         return reviews.due(userId, trapKps);
     }
 
+    /** Reads the labels now so that {@link #knownErrorTexts} can answer inside a transaction; call it before one opens. */
+    public void warmErrorTexts() {
+        errorTypeTexts.byCode();
+    }
+
+    /** The labels already read, with no call to Content; empty when no code needs one. */
+    public Map<String, ErrorTypeTexts.Text> knownErrorTexts(Collection<String> errorCodes) {
+        if (errorCodes == null || errorCodes.stream().noneMatch(java.util.Objects::nonNull)) return Map.of();
+        return errorTypeTexts.known();
+    }
+
     /** Resolves all learner-facing labels with one Content lookup for a submission. */
     public Map<String, ErrorTypeTexts.Text> errorTexts(Collection<String> errorCodes) {
         if (errorCodes == null || errorCodes.stream().noneMatch(java.util.Objects::nonNull)) {
