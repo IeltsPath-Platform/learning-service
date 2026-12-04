@@ -4,7 +4,7 @@ import com.ieltspath.learning.domain.vo.ErrorTraps;
 import com.ieltspath.learning.application.command.SubmitExerciseCommand;
 import com.ieltspath.learning.application.exception.LearningRequestException;
 import com.ieltspath.learning.application.port.LearnerLock;
-import com.ieltspath.learning.application.port.QuestionEventLog;
+import com.ieltspath.learning.application.service.QuestionEvents;
 import com.ieltspath.learning.application.service.MasteryProfileUpdater;
 import com.ieltspath.learning.application.service.AnswerDurations;
 import com.ieltspath.learning.domain.vo.QuestionAttemptEvent;
@@ -81,7 +81,7 @@ public class SubmitPracticeAttemptUseCase {
     private final WritingSubmissionRepository essays;
     private final PracticeProgress progress;
     private final FirstAttemptMistakes mistakes;
-    private final QuestionEventLog questionEvents;
+    private final QuestionEvents questionEvents;
     private final MasteryProfileUpdater masteryProfiles;
     private final FreePracticeSubmission freePractice;
     private final GamificationRecorder gamificationRecorder;
@@ -104,7 +104,7 @@ public class SubmitPracticeAttemptUseCase {
                                         PracticeAttemptRepository attempts, ReviewItemRepository reviews,
                                         KnowledgeEvidenceRepository evidence, PracticeProgress progress,
                                         FirstAttemptMistakes mistakes, WritingSubmissionRepository essays,
-                                        QuestionEventLog questionEvents, MasteryProfileUpdater masteryProfiles,
+                                        QuestionEvents questionEvents, MasteryProfileUpdater masteryProfiles,
                                         FreePracticeSubmission freePractice, GamificationRecorder gamificationRecorder,
                                         HeartsService hearts, WritingCriterionReviews criterionReviews,
                                         ErrorTrapEvidence errorTrapEvidence, SpeakingSubmissionRepository speaking,
@@ -328,7 +328,7 @@ public class SubmitPracticeAttemptUseCase {
                 graded.skillScores(), gamification);
         attempt.recordResult(command.requestId(), response, clock.instant());
         attempts.saveResult(attempt);
-        questionEvents.append(events);
+        questionEvents.record(events);
         evidence.append(userId, firstAnswers);
         masteryProfiles.recordEvidence(userId, firstAnswers, criterionOnly);
         if (counted) errorTrapEvidence.createReviews(userId, attempt.lessonId(), firstAnswers, attempt.id());

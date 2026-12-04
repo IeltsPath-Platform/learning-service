@@ -5,7 +5,7 @@ import com.ieltspath.learning.application.command.AssessmentResult.ItemResult;
 import com.ieltspath.learning.application.command.AssessmentResult.KnowledgePointJudgment;
 import com.ieltspath.learning.application.port.AssessmentResultLog;
 import com.ieltspath.learning.application.port.LearnerLock;
-import com.ieltspath.learning.application.port.QuestionEventLog;
+import com.ieltspath.learning.application.service.QuestionEvents;
 import com.ieltspath.learning.application.service.CourseOutcomeService;
 import com.ieltspath.learning.application.service.MasteryProfileUpdater;
 import com.ieltspath.learning.domain.vo.QuestionAttemptEvent;
@@ -62,7 +62,7 @@ public class ApplyAssessmentResultUseCase {
     private final CourseTestAssignmentRepository courseAssignments;
     private final com.ieltspath.learning.domain.repository.PracticeTestAssignmentRepository practiceAssignments;
     private final PlacementAssignmentCompleter assignmentCompleter;
-    private final QuestionEventLog questionEvents;
+    private final QuestionEvents questionEvents;
     private final MasteryProfileUpdater masteryProfiles;
     private final CourseOutcomeService outcomes;
     private final Clock clock = Clock.systemUTC();
@@ -80,7 +80,7 @@ public class ApplyAssessmentResultUseCase {
                                         CourseTestAssignmentRepository courseAssignments,
                                         com.ieltspath.learning.domain.repository.PracticeTestAssignmentRepository practiceAssignments,
                                         PlacementAssignmentCompleter assignmentCompleter,
-                                        QuestionEventLog questionEvents, MasteryProfileUpdater masteryProfiles,
+                                        QuestionEvents questionEvents, MasteryProfileUpdater masteryProfiles,
                                         CourseOutcomeService outcomes) {
         this.practiceAssignments = practiceAssignments;
         this.assignmentCompleter = assignmentCompleter;
@@ -126,7 +126,7 @@ public class ApplyAssessmentResultUseCase {
                     item.isCorrect(), item.score(), item.maxScore(), item.durationMs(), item.errorCode(),
                     QuestionEventSource.ASSESSMENT, item.itemResultId(), result.attemptId(), true, null));
         }
-        questionEvents.append(items);
+        questionEvents.record(items);
         if ("PLACEMENT".equals(result.assessmentType())) {
             applyPlacement(result);
             return;

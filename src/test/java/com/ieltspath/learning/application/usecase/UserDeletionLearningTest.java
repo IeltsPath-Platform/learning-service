@@ -7,7 +7,7 @@ import com.ieltspath.events.user.UserDeletedV1;
 import com.ieltspath.learning.application.command.AssessmentResult;
 import com.ieltspath.learning.application.port.AssessmentResultLog;
 import com.ieltspath.learning.application.port.LearnerLock;
-import com.ieltspath.learning.application.port.QuestionEventLog;
+import com.ieltspath.learning.application.service.QuestionEvents;
 import com.ieltspath.learning.application.service.CourseOutcomeService;
 import com.ieltspath.learning.application.service.MasteryProfileUpdater;
 import com.ieltspath.learning.application.service.PlacementAssignmentCompleter;
@@ -80,7 +80,7 @@ class UserDeletionLearningTest {
                 mock(CourseTestAssignmentRepository.class),
                 mock(PracticeTestAssignmentRepository.class),
                 mock(PlacementAssignmentCompleter.class),
-                mock(QuestionEventLog.class),
+                mock(QuestionEvents.class),
                 mock(MasteryProfileUpdater.class),
                 mock(CourseOutcomeService.class));
         useCase.setDeletedUsers(deletedUsers);

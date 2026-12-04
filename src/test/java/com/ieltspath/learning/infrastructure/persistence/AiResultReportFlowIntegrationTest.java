@@ -106,7 +106,7 @@ class AiResultReportFlowIntegrationTest {
         evidence = new JdbcKnowledgeEvidenceRepository(jdbc);
         reviews = new JdbcReviewItemRepository(named);
         essays = new JdbcAssessmentEssayLookup(named);
-        events = new JdbcQuestionEventLog(named, event -> { });
+        events = new JdbcQuestionEventLog(named);
         outbox = new JdbcPlacementSpeakingJobStore(jdbc);
         writingStore = new JdbcWritingSubmissionRepository(jdbc, JSON);
     }

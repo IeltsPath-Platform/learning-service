@@ -96,7 +96,7 @@ class AiResultReportIntegrationTest {
         reviews = new JdbcReviewItemRepository(named);
         essays = new JdbcAssessmentEssayLookup(named);
         results = new JdbcAssessmentResultLog(named);
-        events = new JdbcQuestionEventLog(named, event -> { });
+        events = new JdbcQuestionEventLog(named);
     }
 
     private static int count(String sql, Object... args) {

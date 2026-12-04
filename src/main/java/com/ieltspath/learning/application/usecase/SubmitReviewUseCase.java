@@ -22,7 +22,7 @@ import com.ieltspath.learning.application.service.ReviewSettings;
 import com.ieltspath.learning.domain.aggregate.ReviewItem;
 import com.ieltspath.learning.domain.entity.ReviewSet;
 import com.ieltspath.learning.domain.repository.KnowledgeEvidenceRepository;
-import com.ieltspath.learning.application.port.QuestionEventLog;
+import com.ieltspath.learning.application.service.QuestionEvents;
 import com.ieltspath.learning.application.service.MasteryProfileUpdater;
 import com.ieltspath.learning.application.service.ErrorTrapEvidence;
 import com.ieltspath.learning.application.service.ErrorTrapCatalog;
@@ -62,7 +62,7 @@ public class SubmitReviewUseCase {
     private final PracticeAttemptRepository attempts;
     private final ReviewSubmissionLog submissions;
     private final PracticeProgress practice;
-    private final QuestionEventLog questionEvents;
+    private final QuestionEvents questionEvents;
     private final MasteryProfileUpdater masteryProfiles;
     private final GamificationRecorder gamificationRecorder;
     private final ErrorTrapEvidence errorTrapEvidence;
@@ -73,7 +73,7 @@ public class SubmitReviewUseCase {
     public SubmitReviewUseCase(LearningContentClient content, LearnerLock lock, KnowledgeEvidenceRepository evidence,
                                ReviewItemRepository reviews, PracticeAttemptRepository attempts,
                                ReviewSubmissionLog submissions,
-                               PracticeProgress practice, QuestionEventLog questionEvents,
+                               PracticeProgress practice, QuestionEvents questionEvents,
                                MasteryProfileUpdater masteryProfiles,
                                GamificationRecorder gamificationRecorder, ErrorTrapEvidence errorTrapEvidence,
                                ReviewSettings reviewSettings,
@@ -197,7 +197,7 @@ public class SubmitReviewUseCase {
                     grade.correctAnswer(), item.explanation(), null,
                     errorTrapEvidence.feedback(graded.errorCodes().get(index), errorTexts)));
         }
-        questionEvents.append(setEvents);
+        questionEvents.record(setEvents);
         evidence.append(userId, setAnswers);
         masteryProfiles.recordEvidence(userId, setAnswers, withoutMilestone);
         errorTrapEvidence.createReviews(userId, review.lessonId(), setAnswers);

@@ -2,7 +2,7 @@ package com.ieltspath.learning.infrastructure.persistence;
 
 import com.ieltspath.learning.application.exception.LearningRequestException;
 import com.ieltspath.learning.application.port.LearningContentClient;
-import com.ieltspath.learning.application.port.QuestionEventLog;
+import com.ieltspath.learning.application.service.QuestionEvents;
 import com.ieltspath.learning.application.service.InactivityFlagSync;
 import com.ieltspath.learning.application.service.WorkItemSync;
 import com.ieltspath.learning.application.usecase.GetActivityStatsUseCase;
@@ -57,7 +57,7 @@ class InactivityAndActivityIntegrationTest {
 
     @Autowired JdbcTemplate jdbc;
     @Autowired InactivityFlagSync inactivity;
-    @Autowired QuestionEventLog questionEvents;
+    @Autowired QuestionEvents questionEvents;
     @Autowired GetActivityStatsUseCase stats;
     @Autowired WorkItemSync workItems;
     @MockitoBean LearningContentClient content;
@@ -103,7 +103,7 @@ class InactivityAndActivityIntegrationTest {
         assertEquals(0, inactivity.run(), "a second run does not open the same flag again");
         assertEquals(1, openFlags(stale));
 
-        questionEvents.append(List.of(QuestionAttemptEvent.of(stale, UUID.randomUUID(), List.of(), true, 2000L, null,
+        questionEvents.record(List.of(QuestionAttemptEvent.of(stale, UUID.randomUUID(), List.of(), true, 2000L, null,
                 QuestionEventSource.LESSON_EXERCISE, UUID.randomUUID(), true)));
 
         assertEquals(0, openFlags(stale), "answering again closes the flag");

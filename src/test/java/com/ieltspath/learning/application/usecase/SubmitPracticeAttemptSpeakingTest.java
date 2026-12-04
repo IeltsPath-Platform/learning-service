@@ -8,7 +8,7 @@ import com.ieltspath.learning.application.port.LearningContentClient.Item;
 import com.ieltspath.learning.application.port.LearningContentClient.KnowledgePointMapping;
 import com.ieltspath.learning.application.port.LearningContentClient.PackageVersion;
 import com.ieltspath.learning.application.port.LearningContentClient.Section;
-import com.ieltspath.learning.application.port.QuestionEventLog;
+import com.ieltspath.learning.application.service.QuestionEvents;
 import com.ieltspath.learning.application.service.ErrorTrapCatalog;
 import com.ieltspath.learning.application.service.ErrorTrapEvidence;
 import com.ieltspath.learning.application.service.FirstAttemptMistakes;
@@ -80,7 +80,7 @@ class SubmitPracticeAttemptSpeakingTest {
     private final ErrorTrapEvidence errorTraps = mock(ErrorTrapEvidence.class);
     private final SubmitPracticeAttemptUseCase useCase = new SubmitPracticeAttemptUseCase(lock, access, content,
             attempts, reviews, evidence, progress, mock(FirstAttemptMistakes.class),
-            mock(WritingSubmissionRepository.class), mock(QuestionEventLog.class), mastery,
+            mock(WritingSubmissionRepository.class), mock(QuestionEvents.class), mastery,
             mock(FreePracticeSubmission.class), gamification, hearts, criterionReviews,
             errorTraps, speaking, SpeakingSettingsFixture.enabled(),
             mock(com.ieltspath.learning.domain.repository.HumanReviewOutcomeRepository.class));

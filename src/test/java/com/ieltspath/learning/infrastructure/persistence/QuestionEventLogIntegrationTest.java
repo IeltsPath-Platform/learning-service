@@ -33,7 +33,7 @@ class QuestionEventLogIntegrationTest {
         source.setPassword(POSTGRES.getPassword());
         Flyway.configure().dataSource(source).locations("classpath:db/migration").target("13").load().migrate();
         jdbc = new NamedParameterJdbcTemplate(source);
-        log = new JdbcQuestionEventLog(jdbc, event -> { });
+        log = new JdbcQuestionEventLog(jdbc);
     }
 
     @Test
@@ -56,8 +56,8 @@ class QuestionEventLogIntegrationTest {
         UUID user = UUID.randomUUID();
         QuestionAttemptEvent event = QuestionAttemptEvent.of(user, UUID.randomUUID(), List.of(), false, null, "SPELLING",
                 QuestionEventSource.LESSON_EXERCISE, UUID.randomUUID(), true);
-        log.append(List.of(event));
-        log.append(List.of(event));
+        assertThat(log.append(List.of(event))).containsExactly(event);
+        assertThat(log.append(List.of(event))).as("the replay adds nothing new").isEmpty();
 
         assertThat(count("SELECT count(*) FROM question_attempt_events WHERE user_id = :user", Map.of("user", user)))
                 .isEqualTo(1);

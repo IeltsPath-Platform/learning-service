@@ -30,8 +30,8 @@ class ApplyPlacementResultUseCaseTest {
     private final CourseProgressRepository courseProgress = mock(CourseProgressRepository.class);
     private final CourseTestAssignmentRepository courseAssignments = mock(CourseTestAssignmentRepository.class);
     private final PlacementAssignmentRepository placementAssignments = mock(PlacementAssignmentRepository.class);
-    private final com.ieltspath.learning.application.port.QuestionEventLog questionEvents =
-            mock(com.ieltspath.learning.application.port.QuestionEventLog.class);
+    private final com.ieltspath.learning.application.service.QuestionEvents questionEvents =
+            mock(com.ieltspath.learning.application.service.QuestionEvents.class);
     private final com.ieltspath.learning.application.service.MasteryProfileUpdater masteryProfiles =
             mock(com.ieltspath.learning.application.service.MasteryProfileUpdater.class);
     private final ApplyAssessmentResultUseCase useCase = new ApplyAssessmentResultUseCase(

@@ -4,7 +4,6 @@ import com.ieltspath.learning.domain.vo.ErrorTraps;
 import com.ieltspath.learning.application.command.SubmitExerciseCommand;
 import com.ieltspath.learning.application.exception.LearningRequestException;
 import com.ieltspath.learning.application.port.LearningContentClient;
-import com.ieltspath.learning.application.port.QuestionEventLog;
 import com.ieltspath.learning.domain.aggregate.PracticeAttempt;
 import com.ieltspath.learning.domain.repository.KnowledgeEvidenceRepository;
 import com.ieltspath.learning.domain.repository.PracticeAttemptRepository;
@@ -35,7 +34,7 @@ import java.util.UUID;
 public class FreePracticeSubmission {
     private final KnowledgeEvidenceRepository evidence;
     private final PracticeAttemptRepository attempts;
-    private final QuestionEventLog questionEvents;
+    private final QuestionEvents questionEvents;
     private final MasteryProfileUpdater masteryProfiles;
     private final LearningContentClient content;
     private final ItemGrading grading = new ItemGrading();
@@ -48,7 +47,7 @@ public class FreePracticeSubmission {
 
     @Autowired
     public FreePracticeSubmission(KnowledgeEvidenceRepository evidence, PracticeAttemptRepository attempts,
-                                  QuestionEventLog questionEvents, MasteryProfileUpdater masteryProfiles,
+                                  QuestionEvents questionEvents, MasteryProfileUpdater masteryProfiles,
                                   LearningContentClient content, GamificationRecorder gamificationRecorder,
                                   HeartsService hearts, ErrorTrapEvidence errorTrapEvidence) {
         this.hearts = hearts;
@@ -116,7 +115,7 @@ public class FreePracticeSubmission {
                 graded.skillScores(), gamification);
         attempt.recordResult(command.requestId(), response, clock.instant());
         attempts.saveResult(attempt);
-        questionEvents.append(events);
+        questionEvents.record(events);
         evidence.append(userId, firstAnswers);
         masteryProfiles.recordEvidence(userId, firstAnswers, withoutMilestone);
         errorTrapEvidence.createReviews(userId, null, firstAnswers);
