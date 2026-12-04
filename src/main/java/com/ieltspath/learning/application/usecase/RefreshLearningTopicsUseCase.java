@@ -13,6 +13,8 @@ import com.ieltspath.learning.domain.vo.KnowledgePointCatalogEntry;
 import com.ieltspath.learning.domain.vo.LearningSkill;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -29,16 +31,19 @@ public class RefreshLearningTopicsUseCase {
     private final KnowledgePointCatalogRepository catalog;
     private final LessonProgressRepository lessons;
     private final ReviewItemRepository reviews;
+    private final TransactionTemplate transaction;
 
     public RefreshLearningTopicsUseCase(LearningContentClient content, LearnerLock lock,
                                         LearnerCurriculumRepository curricula, KnowledgePointCatalogRepository catalog,
-                                        LessonProgressRepository lessons, ReviewItemRepository reviews) {
+                                        LessonProgressRepository lessons, ReviewItemRepository reviews,
+                                        PlatformTransactionManager transactionManager) {
         this.content = content;
         this.lock = lock;
         this.curricula = curricula;
         this.catalog = catalog;
         this.lessons = lessons;
         this.reviews = reviews;
+        this.transaction = new TransactionTemplate(transactionManager);
     }
 
     /** The topic order from Content. An HTTP call: make it with no transaction and no learner lock held. */
@@ -50,12 +55,13 @@ public class RefreshLearningTopicsUseCase {
     }
 
     /**
-     * Reads the topic order, then applies it for the learner, in the caller's transaction or its own. The read is then made
-     * inside a transaction; callers that can, read first with {@link #fetchSequence} and call {@link #apply}.
+     * Reads the topic order, then applies it for the learner, in the caller's transaction or its own. The read is made
+     * before this method opens a transaction; a caller that already holds one should read first with {@link #fetchSequence}
+     * and call {@link #apply}.
      */
-    @Transactional
     public List<TopicResult> execute(UUID userId) {
-        return apply(userId, fetchSequence());
+        var sequence = fetchSequence();
+        return transaction.execute(status -> apply(userId, sequence));
     }
 
     /** Applies a topic order read from Content to the learner's curriculum; database work only, under the learner lock. */
