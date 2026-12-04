@@ -22,7 +22,8 @@ import com.ieltspath.learning.domain.vo.LearningSkill;
 import com.ieltspath.learning.domain.vo.PendingReview;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
 import java.time.Clock;
@@ -53,6 +54,7 @@ public class StartFreePracticeUseCase {
     private final PracticeAttemptRepository attempts;
     private final PracticeAttemptViewAssembler view;
     private final int reserve;
+    private final TransactionTemplate transaction;
     private final HeartsService hearts;
     private final PaywallGate paywall;
     private final Clock clock = Clock.systemUTC();
@@ -61,7 +63,9 @@ public class StartFreePracticeUseCase {
                                     LearnerCurriculumRepository curricula, ReviewItemRepository reviews,
                                     PracticeAttemptRepository attempts, PracticeAttemptViewAssembler view,
                                     HeartsService hearts, PaywallGate paywall,
-                                    @Value("${learning.free-practice.reserve:2}") int reserve) {
+                                    @Value("${learning.free-practice.reserve:2}") int reserve,
+            PlatformTransactionManager transactionManager) {
+        this.transaction = new TransactionTemplate(transactionManager);
         this.paywall = paywall;
         this.hearts = hearts;
         this.lock = lock;
@@ -74,14 +78,18 @@ public class StartFreePracticeUseCase {
         this.reserve = reserve;
     }
 
-    @Transactional
     public PracticeAttemptView execute(UUID userId, UUID knowledgePointId) {
+        int heartsMax = hearts.planMax(userId); // Access answers before any transaction opens
+        return transaction.execute(status -> executeLocked(userId, knowledgePointId, heartsMax));
+    }
+
+    private PracticeAttemptView executeLocked(UUID userId, UUID knowledgePointId, int heartsMax) {
         lock.lock(userId);
         Topic topic = topicOf(knowledgePointId);
         PaywallGate.Request paywallRequest = paywall.forLearner(userId);
         paywallRequest.requireKnowledgePointOpen(topic, point(topic, knowledgePointId));
         requireOpenCourse(userId, topic);
-        hearts.requireHearts(userId);
+        hearts.requireHearts(userId, heartsMax);
         List<PendingReview> blocking = reviews.findPending(userId).stream().filter(PendingReview::blocking)
                 .filter(review -> review.knowledgePointId().equals(knowledgePointId)).toList();
         if (!blocking.isEmpty()) throw new LearningGateException("REVIEW_REQUIRED", blocking);

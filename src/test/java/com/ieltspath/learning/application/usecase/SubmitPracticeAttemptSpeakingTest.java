@@ -83,7 +83,8 @@ class SubmitPracticeAttemptSpeakingTest {
             mock(WritingSubmissionRepository.class), mock(QuestionEvents.class), mastery,
             mock(FreePracticeSubmission.class), gamification, hearts, criterionReviews,
             errorTraps, speaking, SpeakingSettingsFixture.enabled(),
-            mock(com.ieltspath.learning.domain.repository.HumanReviewOutcomeRepository.class));
+            mock(com.ieltspath.learning.domain.repository.HumanReviewOutcomeRepository.class),
+            mock(org.springframework.transaction.PlatformTransactionManager.class));
 
     private final UUID userId = UUID.randomUUID(), lessonId = UUID.randomUUID(), attemptId = UUID.randomUUID();
     private final UUID packageId = UUID.randomUUID(), versionId = UUID.randomUUID(), questionId = UUID.randomUUID();

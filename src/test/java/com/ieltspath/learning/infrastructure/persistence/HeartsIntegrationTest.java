@@ -78,7 +78,7 @@ class HeartsIntegrationTest {
         UUID user = UUID.randomUUID();
         hearts.lose(user, 5);
 
-        HeartsDepletedException error = assertThrows(HeartsDepletedException.class, () -> hearts.requireHearts(user));
+        HeartsDepletedException error = assertThrows(HeartsDepletedException.class, () -> hearts.requireHearts(user, hearts.planMax(user)));
 
         assertEquals(5, error.getRefillCost());
         Instant next = error.getNextHeartAt();
@@ -107,7 +107,7 @@ class HeartsIntegrationTest {
         when(access.premium()).thenReturn(true);
         UUID user = UUID.randomUUID();
 
-        assertEquals(7, hearts.snapshot(user).maxHearts());
+        assertEquals(7, hearts.snapshot(user, hearts.planMax(user)).maxHearts());
     }
 
     @Test
@@ -119,7 +119,7 @@ class HeartsIntegrationTest {
 
         gamification.recordRises(user, rises);
 
-        assertEquals(5, hearts.snapshot(user).hearts());
+        assertEquals(5, hearts.snapshot(user, hearts.planMax(user)).hearts());
         verify(access, never()).debit(any(), anyInt(), anyString(), any(), anyString(), anyString());
     }
 }

@@ -15,7 +15,8 @@ import com.ieltspath.learning.domain.repository.LearnerCourseUnlockRepository;
 import com.ieltspath.learning.domain.entity.LearnerCourseUnlock;
 import com.ieltspath.learning.domain.vo.TopicStatus;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -38,12 +39,15 @@ public class ListCoursesUseCase {
     private final ReconcilePendingCourseUnlocks reconciler;
     private final AccessClient access;
     private final LearningContentClient content;
+    private final TransactionTemplate transaction;
 
     public ListCoursesUseCase(LearnerLock lock, RefreshLearningTopicsUseCase refreshTopics,
                               LearnerCurriculumRepository curricula, CourseProgressRepository courseProgress,
                               LearnerPlacementRepository placements, LessonProgressRepository lessonProgress,
                               LearnerCourseUnlockRepository unlocks, ReconcilePendingCourseUnlocks reconciler,
-                              AccessClient access, LearningContentClient content) {
+                              AccessClient access, LearningContentClient content,
+                              PlatformTransactionManager transactionManager) {
+        this.transaction = new TransactionTemplate(transactionManager);
         this.lock = lock;
         this.refreshTopics = refreshTopics;
         this.curricula = curricula;
@@ -56,11 +60,31 @@ public class ListCoursesUseCase {
         this.content = content;
     }
 
-    @Transactional
+    /**
+     * Everything that asks another service happens first, with no transaction and no lock: the debits still owed to Access,
+     * the topic order and the free courses from Content, and the plan from Access. The database work that follows is one
+     * short transaction under the learner lock.
+     */
     public List<CourseResult> execute(UUID userId) {
-        lock.lock(userId);
         reconciler.reconcile(userId);
-        List<TopicResult> refreshed = refreshTopics.execute(userId);
+        var sequence = refreshTopics.fetchSequence();
+        boolean premiumAccess = premium();
+        Set<UUID> freeCourses = Set.copyOf(content.getFreeCourseIds());
+        return transaction.execute(status -> list(userId, sequence, premiumAccess, freeCourses));
+    }
+
+    private boolean premium() {
+        try {
+            return access.premium();
+        } catch (AccessUnavailableException exception) {
+            return false;
+        }
+    }
+
+    private List<CourseResult> list(UUID userId, List<LearningContentClient.Topic> sequence, boolean premiumAccess,
+                                    Set<UUID> freeCourses) {
+        lock.lock(userId);
+        List<TopicResult> refreshed = refreshTopics.apply(userId, sequence);
         Map<UUID, TopicResult.Course> courses = new LinkedHashMap<>();
         Map<UUID, Boolean> courseHasTest = new LinkedHashMap<>();
         for (TopicResult topic : refreshed) {
@@ -97,14 +121,6 @@ public class ListCoursesUseCase {
         Map<UUID, CourseProgress> completed = courseProgress.findAll(userId);
         var placement = placements.find(userId).map(value -> value.band().value()).orElse(null);
         UUID recommended = recommended(courses, placement);
-        boolean premium;
-        try {
-            premium = access.premium();
-        } catch (AccessUnavailableException exception) {
-            premium = false;
-        }
-        final boolean premiumAccess = premium;
-        Set<UUID> freeCourses = Set.copyOf(content.getFreeCourseIds());
         return courses.values().stream().sorted(Comparator.comparing(TopicResult.Course::bandLevel))
                 .map(course -> {
                     int topicCount = total.getOrDefault(course.courseId(), 0);

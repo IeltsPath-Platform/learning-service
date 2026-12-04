@@ -17,9 +17,9 @@ import java.util.UUID;
  * Hearts of a learner. Callers hold the learner lock. The maximum follows the plan: PREMIUM has more hearts, and when
  * Access cannot say which plan a learner is on, the maximum already stored is kept.
  *
- * <p>Asking Access for the plan is an HTTP call made while the caller holds a transaction, so a submission makes it
- * once: {@link #requireHearts} opens the submission and reads the plan. The steps after it ({@link #lose},
- * {@link #refillOnLevelUp}) work on the hearts and maximum that call stored.
+ * <p>Asking Access for the plan is an HTTP call, so it happens before the caller's transaction opens, never inside it:
+ * {@link #planMax} reads the plan and the caller passes the result to {@link #requireHearts}, which opens the submission.
+ * The steps after it ({@link #lose}, {@link #refillOnLevelUp}) work on the hearts and maximum that call stored.
  */
 @Component
 public class HeartsService {
@@ -43,13 +43,25 @@ public class HeartsService {
         this.refillCost = refillCost;
     }
 
-    public Snapshot snapshot(UUID userId) {
-        return view(load(userId));
+    /**
+     * The maximum of the learner's plan: PREMIUM has more hearts, and when Access cannot say, the maximum already stored is
+     * kept. Calls Access, so call it with no transaction open.
+     */
+    public int planMax(UUID userId) {
+        try {
+            return access.premium() ? premiumMax : standardMax;
+        } catch (AccessUnavailableException unavailable) {
+            return repository.find(userId).map(Hearts::max).orElse(standardMax);
+        }
+    }
+
+    public Snapshot snapshot(UUID userId, int planMax) {
+        return view(load(userId, planMax));
     }
 
     /** Refuses a heart-costing start or submission while the learner has no hearts. */
-    public void requireHearts(UUID userId) {
-        Hearts hearts = load(userId);
+    public void requireHearts(UUID userId, int planMax) {
+        Hearts hearts = load(userId, planMax);
         if (hearts.hearts() == 0) throw new HeartsDepletedException(hearts.nextHeartAt().orElse(null), refillCost);
     }
 
@@ -61,15 +73,24 @@ public class HeartsService {
         return view(hearts);
     }
 
-    /**
-     * Buys a full refill for {@code refillCost} points. The points are taken first, under {@code requestId}, which Access
-     * treats as idempotent: a repeat of the same request costs nothing more, so a failed save can be retried safely.
-     */
-    public Snapshot refill(UUID userId, UUID requestId) {
-        Hearts hearts = load(userId);
-        if (hearts.full()) throw new LearningRequestException(409, "HEARTS_FULL",
+    /** Refuses a refill when the hearts are already full. */
+    public void requireRefillable(UUID userId, int planMax) {
+        if (load(userId, planMax).full()) throw new LearningRequestException(409, "HEARTS_FULL",
                 "Tim của bạn đang đầy, chưa cần nạp thêm.");
+    }
+
+    /**
+     * Takes {@code refillCost} points for a full refill, under {@code requestId}, which Access treats as idempotent: a repeat
+     * of the same request costs nothing more, so a failed save can be retried safely. Calls Access, so call it with no
+     * transaction open.
+     */
+    public void chargeRefill(UUID userId, UUID requestId) {
         access.debit(userId, refillCost, "HEART_REFILL", requestId, requestId.toString(), "Hồi tim");
+    }
+
+    /** Fills the hearts once the refill has been paid. */
+    public Snapshot completeRefill(UUID userId, int planMax) {
+        Hearts hearts = load(userId, planMax);
         hearts.refillFull(clock.instant());
         repository.save(hearts);
         return view(hearts);
@@ -83,9 +104,8 @@ public class HeartsService {
     }
 
     /** The learner's hearts now: the plan's maximum applied, the time regained, and saved. A new learner starts full. */
-    private Hearts load(UUID userId) {
+    private Hearts load(UUID userId, int max) {
         Instant now = clock.instant();
-        int max = maxFor(userId);
         Hearts hearts = repository.find(userId).orElseGet(() -> Hearts.start(userId, max, now));
         hearts.setMax(max, now);
         hearts.regen(now);
@@ -96,21 +116,13 @@ public class HeartsService {
     /**
      * The learner's hearts as last stored, with the time regained and no call to Access (the caller saves it): for the steps of a submission
      * that follow {@link #requireHearts}, which stored the plan's maximum. A learner with no hearts yet starts full at the
-     * standard maximum, which the next {@link #load} corrects for a PREMIUM plan.
+     * standard maximum, which the next {@link #requireHearts} corrects for a PREMIUM plan.
      */
     private Hearts loadStored(UUID userId) {
         Instant now = clock.instant();
         Hearts hearts = repository.find(userId).orElseGet(() -> Hearts.start(userId, standardMax, now));
         hearts.regen(now);
         return hearts;
-    }
-
-    private int maxFor(UUID userId) {
-        try {
-            return access.premium() ? premiumMax : standardMax;
-        } catch (AccessUnavailableException unavailable) {
-            return repository.find(userId).map(Hearts::max).orElse(standardMax);
-        }
     }
 
     private Snapshot view(Hearts hearts) {
