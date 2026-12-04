@@ -47,7 +47,4 @@ public interface DiagnosticRepository {
     List<UUID> pendingWaitingOn(UUID reviewId);
 
     void waitOn(UUID reviewId, Collection<UUID> reviewIds);
-
-    /** Counts one more time a review ran out of unseen sets for the point. */
-    void recordContentGap(UUID knowledgePointId);
 }

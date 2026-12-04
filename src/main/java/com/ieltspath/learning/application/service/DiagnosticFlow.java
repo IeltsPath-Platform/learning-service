@@ -64,10 +64,9 @@ public class DiagnosticFlow {
         return start(review, prepared);
     }
 
-    /** The review has no unseen set left, so the content team is told, and a diagnosis may follow. */
+    /** The review has no unseen set left, so a diagnosis may follow. */
     public Optional<DiagnosticSession> startWhenOutOfSets(ReviewItem review, Prepared prepared) {
         if (!review.blocking()) return Optional.empty();
-        diagnostics.recordContentGap(review.knowledgePointId());
         return start(review, prepared);
     }
 
@@ -109,7 +108,6 @@ public class DiagnosticFlow {
     public void replaceStaleSet(DiagnosticSession session, DiagnosticProbe probe,
                                 Optional<LearningContentClient.PracticeSet> next,
                                 Map<UUID, KnowledgePointDirectory.Entry> described) {
-        if (next.isEmpty()) diagnostics.recordContentGap(probe.knowledgePointId());
         diagnostics.replaceProbeSet(probe.id(), next.map(LearningContentClient.PracticeSet::packageId).orElse(null),
                 next.map(LearningContentClient.PracticeSet::packageVersionId).orElse(null));
         advance(session, described);
@@ -132,7 +130,6 @@ public class DiagnosticFlow {
                     .filter(candidate -> !unavailable.contains(candidate.packageId()))
                     .findFirst();
             set.ifPresent(found -> taken.add(found.packageId()));
-            if (set.isEmpty()) diagnostics.recordContentGap(kp);
             diagnostics.insertProbe(DiagnosticProbe.open(session.id(), kp, parent, depth,
                     set.map(LearningContentClient.PracticeSet::packageId).orElse(null),
                     set.map(LearningContentClient.PracticeSet::packageVersionId).orElse(null)));
