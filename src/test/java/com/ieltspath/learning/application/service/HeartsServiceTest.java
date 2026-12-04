@@ -28,7 +28,7 @@ class HeartsServiceTest {
         when(access.premium()).thenReturn(true);
         when(repository.find(user)).thenReturn(Optional.of(stored));
 
-        service.requireHearts(user);
+        service.requireHearts(user, service.planMax(user));
         service.lose(user, 2);
         service.refillOnLevelUp(user);
 
@@ -65,7 +65,7 @@ class HeartsServiceTest {
         when(access.premium()).thenThrow(new AccessUnavailableException(503));
         when(repository.find(user)).thenReturn(Optional.of(stored));
 
-        service.requireHearts(user);
+        service.requireHearts(user, service.planMax(user));
 
         assertEquals(7, stored.max());
     }

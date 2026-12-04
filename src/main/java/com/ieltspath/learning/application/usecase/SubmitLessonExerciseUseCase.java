@@ -36,7 +36,8 @@ import com.ieltspath.learning.domain.vo.KnowledgeEvidence;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Clock;
 import java.util.*;
@@ -61,6 +62,7 @@ public class SubmitLessonExerciseUseCase {
     private final QuestionEvents questionEvents;
     private final MasteryProfileUpdater masteryProfiles;
     private final GamificationRecorder gamificationRecorder;
+    private final TransactionTemplate transaction;
     private final HeartsService hearts;
     private final ErrorTrapEvidence errorTrapEvidence;
     private final AnswerSpecGrader grader = new AnswerSpecGrader();
@@ -72,7 +74,9 @@ public class SubmitLessonExerciseUseCase {
                                        PracticeProgress practice, LessonViewAssembler view,
                                        TopicCompletion topicCompletion, QuestionEvents questionEvents,
                                        MasteryProfileUpdater masteryProfiles, GamificationRecorder gamificationRecorder,
-                                       HeartsService hearts, ErrorTrapEvidence errorTrapEvidence) {
+                                       HeartsService hearts, ErrorTrapEvidence errorTrapEvidence,
+            PlatformTransactionManager transactionManager) {
+        this.transaction = new TransactionTemplate(transactionManager);
         this.lock = lock;
         this.access = access;
         this.submissions = submissions;
@@ -88,8 +92,12 @@ public class SubmitLessonExerciseUseCase {
         this.errorTrapEvidence = errorTrapEvidence;
     }
 
-    @Transactional
     public SubmissionResult execute(UUID userId, UUID lessonId, UUID blockId, SubmitExerciseCommand command) {
+        int heartsMax = hearts.planMax(userId); // Access answers before any transaction opens
+        return transaction.execute(status -> executeLocked(userId, lessonId, blockId, command, heartsMax));
+    }
+
+    private SubmissionResult executeLocked(UUID userId, UUID lessonId, UUID blockId, SubmitExerciseCommand command, int heartsMax) {
         lock.lock(userId);
         var saved = submissions.find(command.requestId());
         if (saved.isPresent()) {
@@ -98,7 +106,7 @@ public class SubmitLessonExerciseUseCase {
                     || !submission.blockId().equals(blockId)) throw requestConflict();
             return submission.response();
         }
-        hearts.requireHearts(userId);
+        hearts.requireHearts(userId, heartsMax);
         LessonAccess.Context context = access.authorize(userId, lessonId);
         Lesson lesson = context.lesson();
         Block block = lesson.blocks().stream().filter(item -> item.blockId().equals(blockId)

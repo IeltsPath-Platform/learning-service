@@ -38,6 +38,7 @@ class ListCoursesUnlockFieldsTest {
     @Mock ReconcilePendingCourseUnlocks reconciler;
     @Mock AccessClient access;
     @Mock com.ieltspath.learning.application.port.LearningContentClient content;
+    @Mock org.springframework.transaction.PlatformTransactionManager transactionManager;
     @InjectMocks ListCoursesUseCase useCase;
 
     @Test
@@ -49,7 +50,8 @@ class ListCoursesUnlockFieldsTest {
                 "https://cdn.example/cover.jpg", "Description",
                 Map.of(LearningSkill.READING, 100, LearningSkill.LISTENING, 120), 350,
                 Set.of(LearningSkill.READING, LearningSkill.LISTENING));
-        when(refresh.execute(user)).thenReturn(List.of(new TopicResult(topicId, "R1", "Reading", 1,
+        when(refresh.apply(org.mockito.ArgumentMatchers.eq(user), org.mockito.ArgumentMatchers.anyList()))
+                .thenReturn(List.of(new TopicResult(topicId, "R1", "Reading", 1,
                 com.ieltspath.learning.domain.vo.TopicStatus.IN_PROGRESS, 0, null, LearningSkill.READING,
                 true, course, false)));
         when(curricula.find(user)).thenReturn(LearnerCurriculum.restore(user, List.of()));

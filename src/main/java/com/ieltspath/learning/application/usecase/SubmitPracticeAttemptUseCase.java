@@ -55,7 +55,8 @@ import com.ieltspath.learning.domain.vo.PendingReview;
 import com.ieltspath.learning.domain.vo.WritingSubmissionStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
 import java.time.Clock;
@@ -85,6 +86,7 @@ public class SubmitPracticeAttemptUseCase {
     private final MasteryProfileUpdater masteryProfiles;
     private final FreePracticeSubmission freePractice;
     private final GamificationRecorder gamificationRecorder;
+    private final TransactionTemplate transaction;
     private final HeartsService hearts;
     private final WritingCriterionReviews criterionReviews;
     private final ErrorTrapEvidence errorTrapEvidence;
@@ -109,7 +111,9 @@ public class SubmitPracticeAttemptUseCase {
                                         HeartsService hearts, WritingCriterionReviews criterionReviews,
                                         ErrorTrapEvidence errorTrapEvidence, SpeakingSubmissionRepository speaking,
                                         SpeakingPracticeSettings speakingSettings,
-                                        HumanReviewOutcomeRepository outcomes) {
+                                        HumanReviewOutcomeRepository outcomes,
+            PlatformTransactionManager transactionManager) {
+        this.transaction = new TransactionTemplate(transactionManager);
         this.lock = lock;
         this.access = access;
         this.content = content;
@@ -140,8 +144,12 @@ public class SubmitPracticeAttemptUseCase {
         return wrong;
     }
 
-    @Transactional
     public PracticeSubmission execute(UUID userId, UUID attemptId, SubmitExerciseCommand command) {
+        int heartsMax = hearts.planMax(userId); // Access answers before any transaction opens
+        return transaction.execute(status -> executeLocked(userId, attemptId, command, heartsMax));
+    }
+
+    private PracticeSubmission executeLocked(UUID userId, UUID attemptId, SubmitExerciseCommand command, int heartsMax) {
         lock.lock(userId);
         PracticeAttempt attempt = attempts.findOwned(userId, attemptId)
                 .orElseThrow(() -> new LearningRequestException(404, "NOT_FOUND", "Không tìm thấy lượt luyện tập."));
@@ -150,7 +158,7 @@ public class SubmitPracticeAttemptUseCase {
             throw new LearningRequestException(409, "REQUEST_CONFLICT", "Mã yêu cầu này đã được sử dụng cho một bài nộp khác.");
         }
         // Free practice costs hearts too, so the gate sits before the branch that handles it.
-        hearts.requireHearts(userId);
+        hearts.requireHearts(userId, heartsMax);
         if (attempt.origin() == PracticeOrigin.FREE) return freePractice.submit(userId, attempt, command);
         var lesson = access.require(userId, attempt.lessonId());
         var version = content.getPackageVersion(attempt.packageVersionId());

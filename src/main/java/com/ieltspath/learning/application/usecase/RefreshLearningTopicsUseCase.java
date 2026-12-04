@@ -41,12 +41,27 @@ public class RefreshLearningTopicsUseCase {
         this.reviews = reviews;
     }
 
-    @Transactional
-    public List<TopicResult> execute(UUID userId) {
-        lock.lock(userId);
+    /** The topic order from Content. An HTTP call: make it with no transaction and no learner lock held. */
+    public List<LearningContentClient.Topic> fetchSequence() {
         var sequence = content.getTopicSequence(true);
         // Clients that predate the error-trap flag and test doubles still provide the legacy sequence.
         if (sequence == null || sequence.isEmpty()) sequence = content.getTopicSequence();
+        return sequence;
+    }
+
+    /**
+     * Reads the topic order, then applies it for the learner, in the caller's transaction or its own. The read is then made
+     * inside a transaction; callers that can, read first with {@link #fetchSequence} and call {@link #apply}.
+     */
+    @Transactional
+    public List<TopicResult> execute(UUID userId) {
+        return apply(userId, fetchSequence());
+    }
+
+    /** Applies a topic order read from Content to the learner's curriculum; database work only, under the learner lock. */
+    @Transactional
+    public List<TopicResult> apply(UUID userId, List<LearningContentClient.Topic> sequence) {
+        lock.lock(userId);
         var topics = sequence
                 .stream()
                 .filter(topic -> Boolean.TRUE.equals(topic.active()))
