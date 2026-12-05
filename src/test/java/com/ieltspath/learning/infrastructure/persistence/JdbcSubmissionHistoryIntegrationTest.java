@@ -1,9 +1,9 @@
 package com.ieltspath.learning.infrastructure.persistence;
 
-import com.ieltspath.learning.domain.aggregate.SpeakingSubmission;
-import com.ieltspath.learning.domain.repository.SubmissionHistoryRepository.Entry;
-import com.ieltspath.learning.domain.vo.SpeakingRecording;
-import com.ieltspath.learning.domain.vo.SpeakingScope;
+import com.ieltspath.learning.domain.speaking.aggregate.SpeakingSubmission;
+import com.ieltspath.learning.domain.speaking.vo.SpeakingRecording;
+import com.ieltspath.learning.domain.speaking.vo.SpeakingScope;
+import com.ieltspath.learning.domain.writing.repository.SubmissionHistoryRepository.Entry;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;

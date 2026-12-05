@@ -1,8 +1,8 @@
 package com.ieltspath.learning.infrastructure.persistence;
 
-import com.ieltspath.learning.domain.aggregate.MasteryProfile;
-import com.ieltspath.learning.domain.repository.MasteryProfileRepository;
-import com.ieltspath.learning.domain.vo.MasteryTier;
+import com.ieltspath.learning.domain.mastery.aggregate.MasteryProfile;
+import com.ieltspath.learning.domain.mastery.repository.MasteryProfileRepository;
+import com.ieltspath.learning.domain.mastery.vo.MasteryTier;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Repository;

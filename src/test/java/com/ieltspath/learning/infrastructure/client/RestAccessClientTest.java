@@ -1,8 +1,8 @@
 package com.ieltspath.learning.infrastructure.client;
 
 import com.ieltspath.commonsecurity.header.SecurityHeaders;
-import com.ieltspath.learning.application.exception.AccessUnavailableException;
-import com.ieltspath.learning.application.exception.InsufficientPointsException;
+import com.ieltspath.learning.application.shared.exception.AccessUnavailableException;
+import com.ieltspath.learning.application.shared.exception.InsufficientPointsException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;

@@ -1,14 +1,14 @@
 package com.ieltspath.learning.infrastructure.persistence;
 
-import com.ieltspath.learning.application.exception.LearningRequestException;
-import com.ieltspath.learning.application.service.BadgeService;
-import com.ieltspath.learning.application.service.QuestionEventsAppended;
-import com.ieltspath.learning.domain.vo.QuestionAttemptEvent;
-import com.ieltspath.learning.domain.vo.QuestionEventSource;
-import com.ieltspath.learning.application.service.StreakRecorder;
-import com.ieltspath.learning.application.usecase.BadgesUseCase;
-import com.ieltspath.learning.domain.repository.StreakRepository;
-import com.ieltspath.learning.domain.vo.StreakState;
+import com.ieltspath.learning.application.gamification.service.BadgeService;
+import com.ieltspath.learning.application.gamification.service.StreakRecorder;
+import com.ieltspath.learning.application.gamification.usecase.BadgesUseCase;
+import com.ieltspath.learning.application.mastery.service.QuestionEventsAppended;
+import com.ieltspath.learning.application.shared.exception.LearningRequestException;
+import com.ieltspath.learning.domain.gamification.repository.StreakRepository;
+import com.ieltspath.learning.domain.gamification.vo.StreakState;
+import com.ieltspath.learning.domain.mastery.vo.QuestionAttemptEvent;
+import com.ieltspath.learning.domain.mastery.vo.QuestionEventSource;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;

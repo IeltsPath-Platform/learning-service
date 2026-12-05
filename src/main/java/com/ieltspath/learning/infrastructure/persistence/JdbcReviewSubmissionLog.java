@@ -2,8 +2,8 @@ package com.ieltspath.learning.infrastructure.persistence;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.ieltspath.learning.application.port.ReviewSubmissionLog;
-import com.ieltspath.learning.application.result.ReviewSubmissionResult;
+import com.ieltspath.learning.application.review.port.ReviewSubmissionLog;
+import com.ieltspath.learning.application.review.result.ReviewSubmissionResult;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
 

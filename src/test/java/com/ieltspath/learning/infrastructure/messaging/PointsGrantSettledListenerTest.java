@@ -3,7 +3,7 @@ package com.ieltspath.learning.infrastructure.messaging;
 import com.ieltspath.events.messaging.MessageRetry;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.ieltspath.learning.application.service.RewardGrantService;
+import com.ieltspath.learning.application.gamification.service.RewardGrantService;
 import org.junit.jupiter.api.Test;
 import org.springframework.amqp.AmqpRejectAndDontRequeueException;
 import org.springframework.amqp.core.Message;

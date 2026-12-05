@@ -1,9 +1,9 @@
 package com.ieltspath.learning.infrastructure.persistence;
 
-import com.ieltspath.learning.application.port.LearningContentClient;
-import com.ieltspath.learning.application.port.PlacementPicker;
-import com.ieltspath.learning.application.usecase.CreatePlacementAssignment;
-import com.ieltspath.learning.domain.vo.PlacementPool;
+import com.ieltspath.learning.application.assessment.port.PlacementPicker;
+import com.ieltspath.learning.application.assessment.usecase.CreatePlacementAssignment;
+import com.ieltspath.learning.application.shared.port.LearningContentClient;
+import com.ieltspath.learning.domain.assessment.vo.PlacementPool;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;

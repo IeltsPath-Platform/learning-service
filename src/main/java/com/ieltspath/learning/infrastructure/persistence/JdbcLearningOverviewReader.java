@@ -1,6 +1,6 @@
 package com.ieltspath.learning.infrastructure.persistence;
 
-import com.ieltspath.learning.application.port.LearningOverviewReader;
+import com.ieltspath.learning.application.study.port.LearningOverviewReader;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 

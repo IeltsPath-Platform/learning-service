@@ -5,19 +5,19 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ieltspath.commonstorage.ObjectStorage;
 import com.ieltspath.events.assessment.SpeakingGradingCompletedV1;
 import com.ieltspath.events.assessment.SpeakingGradingRequestedV1;
-import com.ieltspath.learning.application.port.LearningContentClient;
-import com.ieltspath.learning.application.port.PlacementSpeakingJobStore;
-import com.ieltspath.learning.application.port.SpeechAnalysisClient;
-import com.ieltspath.learning.application.service.SpeakingGrader;
-import com.ieltspath.learning.application.service.SpeakingGradingInput;
-import com.ieltspath.learning.application.service.SpeakingPracticeSettings;
-import com.ieltspath.learning.application.service.SpeakingPromptAssembler;
-import com.ieltspath.learning.application.service.SpeakingResultAssembler;
-import com.ieltspath.learning.domain.service.PronunciationBandMapper;
-import com.ieltspath.learning.domain.service.SpeakingAnalysisSummary;
-import com.ieltspath.learning.domain.vo.SpeakingScope;
-import com.ieltspath.learning.domain.vo.SpeechAnalysis;
-import com.ieltspath.learning.domain.vo.TranscriptQuality;
+import com.ieltspath.learning.application.assessment.port.PlacementSpeakingJobStore;
+import com.ieltspath.learning.application.shared.port.LearningContentClient;
+import com.ieltspath.learning.application.speaking.port.SpeechAnalysisClient;
+import com.ieltspath.learning.application.speaking.service.SpeakingGrader;
+import com.ieltspath.learning.application.speaking.service.SpeakingGradingInput;
+import com.ieltspath.learning.application.speaking.service.SpeakingPracticeSettings;
+import com.ieltspath.learning.application.speaking.service.SpeakingPromptAssembler;
+import com.ieltspath.learning.application.speaking.service.SpeakingResultAssembler;
+import com.ieltspath.learning.domain.speaking.service.PronunciationBandMapper;
+import com.ieltspath.learning.domain.speaking.service.SpeakingAnalysisSummary;
+import com.ieltspath.learning.domain.speaking.vo.SpeakingScope;
+import com.ieltspath.learning.domain.speaking.vo.SpeechAnalysis;
+import com.ieltspath.learning.domain.speaking.vo.TranscriptQuality;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -85,7 +85,7 @@ public class PlacementSpeakingGradingJob {
             }
             var input=new SpeakingGradingInput(SpeakingScope.PART,answers,TranscriptQuality.of(analyses),
                     SpeakingAnalysisSummary.of(analyses,PronunciationBandMapper.INTERIM,10),
-                    com.ieltspath.learning.application.service.SpeakingHistorySummarizer.LearnerContext.empty(),
+                    com.ieltspath.learning.application.speaking.service.SpeakingHistorySummarizer.LearnerContext.empty(),
                     List.of(),settings.maxInputChars());
             var prepared=grader.prepare(rubric,input);
             var result=grader.grade(prepared,input);

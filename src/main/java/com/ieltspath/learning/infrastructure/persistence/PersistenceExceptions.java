@@ -1,8 +1,8 @@
 package com.ieltspath.learning.infrastructure.persistence;
 
-import com.ieltspath.learning.domain.exception.InvalidDataException;
+import com.ieltspath.learning.domain.shared.exception.InvalidDataException;
 
-import com.ieltspath.learning.domain.exception.ConflictException;
+import com.ieltspath.learning.domain.shared.exception.ConflictException;
 import org.springframework.dao.DataIntegrityViolationException;
 
 import java.sql.SQLException;

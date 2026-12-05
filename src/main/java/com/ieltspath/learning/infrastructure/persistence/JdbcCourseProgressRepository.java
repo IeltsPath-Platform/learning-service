@@ -1,7 +1,7 @@
 package com.ieltspath.learning.infrastructure.persistence;
 
-import com.ieltspath.learning.domain.aggregate.CourseProgress;
-import com.ieltspath.learning.domain.repository.CourseProgressRepository;
+import com.ieltspath.learning.domain.curriculum.aggregate.CourseProgress;
+import com.ieltspath.learning.domain.curriculum.repository.CourseProgressRepository;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 

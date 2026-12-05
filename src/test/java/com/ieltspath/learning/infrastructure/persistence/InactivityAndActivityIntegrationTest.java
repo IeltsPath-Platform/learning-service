@@ -1,13 +1,13 @@
 package com.ieltspath.learning.infrastructure.persistence;
 
-import com.ieltspath.learning.application.exception.LearningRequestException;
-import com.ieltspath.learning.application.port.LearningContentClient;
-import com.ieltspath.learning.application.service.QuestionEvents;
-import com.ieltspath.learning.application.service.InactivityFlagSync;
-import com.ieltspath.learning.application.service.WorkItemSync;
-import com.ieltspath.learning.application.usecase.GetActivityStatsUseCase;
-import com.ieltspath.learning.domain.vo.QuestionAttemptEvent;
-import com.ieltspath.learning.domain.vo.QuestionEventSource;
+import com.ieltspath.learning.application.mastery.service.QuestionEvents;
+import com.ieltspath.learning.application.shared.exception.LearningRequestException;
+import com.ieltspath.learning.application.shared.port.LearningContentClient;
+import com.ieltspath.learning.application.staff.service.InactivityFlagSync;
+import com.ieltspath.learning.application.staff.service.WorkItemSync;
+import com.ieltspath.learning.application.study.usecase.GetActivityStatsUseCase;
+import com.ieltspath.learning.domain.mastery.vo.QuestionAttemptEvent;
+import com.ieltspath.learning.domain.mastery.vo.QuestionEventSource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;

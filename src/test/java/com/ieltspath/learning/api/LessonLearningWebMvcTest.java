@@ -4,39 +4,38 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ieltspath.commonsecurity.config.CommonSecurityAutoConfiguration;
 import com.ieltspath.commonsecurity.currentuser.CurrentUserProvider;
-import com.ieltspath.learning.api.controller.LessonLearningController;
-import com.ieltspath.learning.api.controller.PracticeController;
-import com.ieltspath.learning.api.controller.ReviewController;
-import com.ieltspath.learning.api.dto.response.ReviewResponse;
-import com.ieltspath.learning.api.dto.response.ReviewSubmissionResponse;
-import com.ieltspath.learning.application.command.SubmitExerciseCommand;
-import com.ieltspath.learning.application.exception.LearningRequestException;
-import com.ieltspath.learning.application.result.*;
-import com.ieltspath.learning.application.usecase.AssignTopicTestUseCase;
-import com.ieltspath.learning.application.usecase.CompleteLessonUseCase;
-import com.ieltspath.learning.application.usecase.GetLessonPracticeSetsUseCase;
-import com.ieltspath.learning.application.usecase.GetLessonUseCase;
-import com.ieltspath.learning.application.usecase.GetMasteryUseCase;
-import com.ieltspath.learning.application.usecase.GetPracticeAttemptUseCase;
-import com.ieltspath.learning.application.usecase.ReviewPracticeAttemptUseCase;
-import com.ieltspath.learning.application.usecase.GetReviewUseCase;
-import com.ieltspath.learning.application.usecase.GetTopicLessonsUseCase;
-import com.ieltspath.learning.application.usecase.ListReviewsUseCase;
-import com.ieltspath.learning.application.usecase.RefreshLearningTopicsUseCase;
-import com.ieltspath.learning.application.usecase.StartPracticeAttemptUseCase;
-import com.ieltspath.learning.application.usecase.SubmitLessonExerciseUseCase;
-import com.ieltspath.learning.application.usecase.SubmitPracticeAttemptUseCase;
-import com.ieltspath.learning.application.usecase.SubmitPracticeEssayUseCase;
-import com.ieltspath.learning.application.usecase.SubmitReviewUseCase;
-import com.ieltspath.learning.application.usecase.SubmitTheoryCheckUseCase;
-import com.ieltspath.learning.domain.exception.LearningGateException;
-import com.ieltspath.learning.domain.vo.LearningSkill;
-import com.ieltspath.learning.domain.vo.PracticeSubmission;
-import com.ieltspath.learning.domain.vo.PendingReview;
-import com.ieltspath.learning.domain.vo.ReviewListEntry;
-import com.ieltspath.learning.domain.vo.ReviewStage;
-import com.ieltspath.learning.domain.vo.ReviewStatus;
-import com.ieltspath.learning.domain.vo.TopicStatus;
+import com.ieltspath.learning.api.curriculum.controller.LessonLearningController;
+import com.ieltspath.learning.api.practice.controller.PracticeController;
+import com.ieltspath.learning.api.review.controller.ReviewController;
+import com.ieltspath.learning.api.review.dto.response.ReviewResponse;
+import com.ieltspath.learning.api.review.dto.response.ReviewSubmissionResponse;
+import com.ieltspath.learning.application.assessment.usecase.AssignTopicTestUseCase;
+import com.ieltspath.learning.application.curriculum.command.SubmitExerciseCommand;
+import com.ieltspath.learning.application.curriculum.usecase.CompleteLessonUseCase;
+import com.ieltspath.learning.application.curriculum.usecase.GetLessonUseCase;
+import com.ieltspath.learning.application.curriculum.usecase.GetTopicLessonsUseCase;
+import com.ieltspath.learning.application.curriculum.usecase.RefreshLearningTopicsUseCase;
+import com.ieltspath.learning.application.curriculum.usecase.SubmitLessonExerciseUseCase;
+import com.ieltspath.learning.application.mastery.usecase.GetMasteryUseCase;
+import com.ieltspath.learning.application.practice.usecase.GetLessonPracticeSetsUseCase;
+import com.ieltspath.learning.application.practice.usecase.GetPracticeAttemptUseCase;
+import com.ieltspath.learning.application.practice.usecase.ReviewPracticeAttemptUseCase;
+import com.ieltspath.learning.application.practice.usecase.StartPracticeAttemptUseCase;
+import com.ieltspath.learning.application.practice.usecase.SubmitPracticeAttemptUseCase;
+import com.ieltspath.learning.application.review.usecase.GetReviewUseCase;
+import com.ieltspath.learning.application.review.usecase.ListReviewsUseCase;
+import com.ieltspath.learning.application.review.usecase.SubmitReviewUseCase;
+import com.ieltspath.learning.application.review.usecase.SubmitTheoryCheckUseCase;
+import com.ieltspath.learning.application.shared.exception.LearningRequestException;
+import com.ieltspath.learning.application.writing.usecase.SubmitPracticeEssayUseCase;
+import com.ieltspath.learning.domain.curriculum.exception.LearningGateException;
+import com.ieltspath.learning.domain.curriculum.vo.TopicStatus;
+import com.ieltspath.learning.domain.practice.vo.PracticeSubmission;
+import com.ieltspath.learning.domain.review.vo.PendingReview;
+import com.ieltspath.learning.domain.review.vo.ReviewListEntry;
+import com.ieltspath.learning.domain.review.vo.ReviewStage;
+import com.ieltspath.learning.domain.review.vo.ReviewStatus;
+import com.ieltspath.learning.domain.shared.vo.LearningSkill;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -72,6 +71,16 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import com.ieltspath.learning.application.curriculum.result.LessonResult;
+import com.ieltspath.learning.application.curriculum.result.SubmissionResult;
+import com.ieltspath.learning.application.curriculum.result.TopicLessonsResult;
+import com.ieltspath.learning.application.curriculum.result.TopicResult;
+import com.ieltspath.learning.application.mastery.result.MasteryResult;
+import com.ieltspath.learning.application.practice.result.PracticeAttemptView;
+import com.ieltspath.learning.application.review.result.ReviewResult;
+import com.ieltspath.learning.application.review.result.ReviewSubmissionResult;
+import com.ieltspath.learning.application.speaking.result.SpeakingSubmissionResult;
+import com.ieltspath.learning.application.writing.result.WritingSubmissionResult;
 
 @WebMvcTest(controllers = {LessonLearningController.class, ReviewController.class, PracticeController.class}, properties = {
         "spring.config.import=",
@@ -122,8 +131,8 @@ class LessonLearningWebMvcTest {
     @MockitoBean ReviewPracticeAttemptUseCase reviewPractice;
     @MockitoBean SubmitPracticeAttemptUseCase submitPractice;
     @MockitoBean SubmitPracticeEssayUseCase submitPracticeEssay;
-    @MockitoBean com.ieltspath.learning.application.usecase.SubmitPracticeEssayToExaminerUseCase submitPracticeEssayToExaminer;
-    @MockitoBean com.ieltspath.learning.application.usecase.CreateLessonSpeakingSubmissionUseCase createLessonSpeaking;
+    @MockitoBean com.ieltspath.learning.application.writing.usecase.SubmitPracticeEssayToExaminerUseCase submitPracticeEssayToExaminer;
+    @MockitoBean com.ieltspath.learning.application.speaking.usecase.CreateLessonSpeakingSubmissionUseCase createLessonSpeaking;
 
     @BeforeEach
     void verifiedIdentity() {
@@ -156,7 +165,7 @@ class LessonLearningWebMvcTest {
         UUID essay = UUID.randomUUID();
         UUID examiner = UUID.randomUUID();
         when(submitPracticeEssayToExaminer.execute(USER, attemptId, QUESTION, REQUEST, "My essay", examiner))
-                .thenReturn(new com.ieltspath.learning.application.result.WritingSubmissionResult(essay, "AWAITING_EXAMINER",
+                .thenReturn(new com.ieltspath.learning.application.writing.result.WritingSubmissionResult(essay, "AWAITING_EXAMINER",
                         "TASK_1", 2, null, null, null, null, null, null, null, "My essay"));
         String request = json.writeValueAsString(Map.of("requestId", REQUEST, "essayText", "My essay", "examinerId", examiner));
 
@@ -172,9 +181,9 @@ class LessonLearningWebMvcTest {
         UUID attemptId = UUID.randomUUID();
         UUID submission = UUID.randomUUID();
         when(createLessonSpeaking.execute(USER, attemptId, REQUEST, true))
-                .thenReturn(new com.ieltspath.learning.application.result.SpeakingSubmissionResult(submission,
-                        UUID.randomUUID(), com.ieltspath.learning.domain.vo.SpeakingScope.FULL,
-                        com.ieltspath.learning.domain.vo.SpeakingSubmissionStatus.UPLOADING, 5, null,
+                .thenReturn(new com.ieltspath.learning.application.speaking.result.SpeakingSubmissionResult(submission,
+                        UUID.randomUUID(), com.ieltspath.learning.domain.speaking.vo.SpeakingScope.FULL,
+                        com.ieltspath.learning.domain.speaking.vo.SpeakingSubmissionStatus.UPLOADING, 5, null,
                         java.time.Instant.now(), java.util.List.of()));
         String request = json.writeValueAsString(Map.of("requestId", REQUEST, "consent", true));
 
@@ -227,8 +236,8 @@ class LessonLearningWebMvcTest {
         UUID attemptId = UUID.randomUUID();
         var view = new PracticeAttemptView(attemptId, UUID.randomUUID(), UUID.randomUUID(), null, null,
                 List.of(new LessonResult.Question(QUESTION, 1, "Question", null, null)));
-        var saved = new com.ieltspath.learning.domain.vo.PracticeSubmission(attemptId, 1, 1, 1.0, true, true,
-                List.of(new com.ieltspath.learning.domain.vo.PracticeSubmission.Answer(QUESTION, true, "B", "Because.")),
+        var saved = new com.ieltspath.learning.domain.practice.vo.PracticeSubmission(attemptId, 1, 1, 1.0, true, true,
+                List.of(new com.ieltspath.learning.domain.practice.vo.PracticeSubmission.Answer(QUESTION, true, "B", "Because.")),
                 null, List.of());
         when(reviewPractice.execute(USER, attemptId)).thenReturn(new ReviewPracticeAttemptUseCase.Result(view, saved));
 
@@ -253,7 +262,7 @@ class LessonLearningWebMvcTest {
 
     @Test
     void anExerciseSubmissionCarriesTheXpAndHeartsOfTheSubmission() throws Exception {
-        var summary = new com.ieltspath.learning.domain.vo.GamificationSummary(40, false, 1240, 2, false, 1, 4,
+        var summary = new com.ieltspath.learning.domain.gamification.vo.GamificationSummary(40, false, 1240, 2, false, 1, 4,
                 Instant.parse("2026-10-18T05:00:00Z"));
         when(submitLessonExerciseUseCase.execute(eq(USER), eq(LESSON), eq(BLOCK), any())).thenReturn(new SubmissionResult(
                 true, true, List.of(new SubmissionResult.AnswerResult(QUESTION, true, "A", "Why")), summary));
@@ -272,7 +281,7 @@ class LessonLearningWebMvcTest {
 
     @Test
     void aSubmissionThatCostsNoHeartsOmitsTheHeartFields() throws Exception {
-        var reviewSummary = new com.ieltspath.learning.domain.vo.GamificationSummary(10, true, 510, 1, false);
+        var reviewSummary = new com.ieltspath.learning.domain.gamification.vo.GamificationSummary(10, true, 510, 1, false);
         var review = new ReviewSubmissionResult("DONE", true,
                 List.of(new SubmissionResult.AnswerResult(QUESTION, true, "A", "Why")), null, "PRACTICE", 0,
                 reviewSummary);
@@ -286,13 +295,13 @@ class LessonLearningWebMvcTest {
 
     @Test
     void aPracticeSubmissionResponseKeepsTheGamificationBlock() throws Exception {
-        var summary = new com.ieltspath.learning.domain.vo.GamificationSummary(60, false, 300, 1, false, 2, 3,
+        var summary = new com.ieltspath.learning.domain.gamification.vo.GamificationSummary(60, false, 300, 1, false, 2, 3,
                 Instant.parse("2026-10-18T05:00:00Z"));
-        var submission = new com.ieltspath.learning.domain.vo.PracticeSubmission(UUID.randomUUID(), 3, 5, 60.0, false,
+        var submission = new com.ieltspath.learning.domain.practice.vo.PracticeSubmission(UUID.randomUUID(), 3, 5, 60.0, false,
                 true, List.of(), null, List.of(), List.of(), summary);
 
         JsonNode block = json.valueToTree(
-                com.ieltspath.learning.api.dto.response.PracticeSubmissionResponse.from(submission)).path("gamification");
+                com.ieltspath.learning.api.practice.dto.response.PracticeSubmissionResponse.from(submission)).path("gamification");
 
         assertEquals(60, block.path("xpEarned").asInt());
         assertEquals(3, block.path("heartsRemaining").asInt());
@@ -301,7 +310,7 @@ class LessonLearningWebMvcTest {
     @Test
     void aLearnerWithNoHeartsIsRefusedWithTheTimeOfTheNextHeartAndTheRefillPrice() throws Exception {
         when(submitLessonExerciseUseCase.execute(eq(USER), eq(LESSON), eq(BLOCK), any())).thenThrow(
-                new com.ieltspath.learning.domain.exception.HeartsDepletedException(
+                new com.ieltspath.learning.domain.gamification.exception.HeartsDepletedException(
                         Instant.parse("2026-10-18T05:00:00Z"), 5));
 
         mvc.perform(authenticated(submission(validBody())))
@@ -588,7 +597,7 @@ class LessonLearningWebMvcTest {
     @Test
     void paywallGateMapsToForbiddenWithExplicitCode() throws Exception {
         when(completeLessonUseCase.execute(USER, LESSON)).thenThrow(
-                new com.ieltspath.learning.domain.exception.LearningGateException("PAYWALL", List.of()));
+                new com.ieltspath.learning.domain.curriculum.exception.LearningGateException("PAYWALL", List.of()));
 
         JsonNode response = body(mvc.perform(authenticated(post("/api/learning/lessons/{id}/complete", LESSON)))
                 .andExpect(status().isForbidden()).andReturn());

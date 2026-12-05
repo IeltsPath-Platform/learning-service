@@ -1,6 +1,6 @@
 package com.ieltspath.learning.infrastructure.persistence;
 
-import com.ieltspath.learning.domain.repository.DeletedUserRepository;
+import com.ieltspath.learning.domain.shared.repository.DeletedUserRepository;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 

@@ -1,16 +1,20 @@
 package com.ieltspath.learning.api.dto.response;
 
-import com.ieltspath.learning.application.result.ErrorTrapResult;
-import com.ieltspath.learning.application.result.SubmissionResult;
-import com.ieltspath.learning.application.result.ReviewSubmissionResult;
-import com.ieltspath.learning.application.result.DiagnosticProbeSubmissionResult;
-import com.ieltspath.learning.domain.vo.PracticeSubmission;
+import com.ieltspath.learning.application.curriculum.result.SubmissionResult;
+import com.ieltspath.learning.application.mastery.result.ErrorTrapResult;
+import com.ieltspath.learning.application.review.result.DiagnosticProbeSubmissionResult;
+import com.ieltspath.learning.application.review.result.ReviewSubmissionResult;
+import com.ieltspath.learning.domain.practice.vo.PracticeSubmission;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import com.ieltspath.learning.api.curriculum.dto.response.SubmissionResponse;
+import com.ieltspath.learning.api.practice.dto.response.PracticeSubmissionResponse;
+import com.ieltspath.learning.api.review.dto.response.DiagnosticProbeResponse;
+import com.ieltspath.learning.api.review.dto.response.ReviewSubmissionResponse;
 
 class ErrorTrapFeedbackResponseTest {
     private static final ErrorTrapResult ERROR = new ErrorTrapResult("TFNG_NG_AS_FALSE", "Not Given as False",

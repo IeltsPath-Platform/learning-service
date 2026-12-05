@@ -1,6 +1,6 @@
 package com.ieltspath.learning.infrastructure.scheduler;
 
-import com.ieltspath.learning.application.service.MasteryProfileMaintenance;
+import com.ieltspath.learning.application.mastery.service.MasteryProfileMaintenance;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;

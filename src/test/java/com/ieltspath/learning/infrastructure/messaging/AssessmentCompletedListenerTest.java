@@ -1,7 +1,7 @@
 package com.ieltspath.learning.infrastructure.messaging;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.ieltspath.learning.application.usecase.ApplyAssessmentResultUseCase;
+import com.ieltspath.learning.application.assessment.usecase.ApplyAssessmentResultUseCase;
 import com.rabbitmq.client.AMQP;
 import com.rabbitmq.client.Channel;
 import org.junit.jupiter.api.Test;

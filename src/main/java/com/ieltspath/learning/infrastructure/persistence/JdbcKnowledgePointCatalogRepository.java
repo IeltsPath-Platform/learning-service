@@ -1,8 +1,8 @@
 package com.ieltspath.learning.infrastructure.persistence;
 
-import com.ieltspath.learning.domain.repository.KnowledgePointCatalogRepository;
-import com.ieltspath.learning.domain.vo.KnowledgePointCatalogEntry;
-import com.ieltspath.learning.domain.vo.LearningSkill;
+import com.ieltspath.learning.domain.mastery.repository.KnowledgePointCatalogRepository;
+import com.ieltspath.learning.domain.mastery.vo.KnowledgePointCatalogEntry;
+import com.ieltspath.learning.domain.shared.vo.LearningSkill;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 

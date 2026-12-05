@@ -1,7 +1,7 @@
 package com.ieltspath.learning.infrastructure.persistence;
 
-import com.ieltspath.learning.domain.repository.RemediationFlagRepository;
-import com.ieltspath.learning.domain.vo.RemediationFlag;
+import com.ieltspath.learning.domain.staff.repository.RemediationFlagRepository;
+import com.ieltspath.learning.domain.staff.vo.RemediationFlag;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;

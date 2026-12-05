@@ -1,10 +1,10 @@
 package com.ieltspath.learning.infrastructure.scheduler;
 
-import com.ieltspath.learning.application.exception.LearningRequestException;
-import com.ieltspath.learning.application.service.EssaySubmissionFlow;
-import com.ieltspath.learning.application.usecase.SettleWritingSubmissionUseCase;
-import com.ieltspath.learning.domain.aggregate.WritingSubmission;
-import com.ieltspath.learning.domain.repository.WritingSubmissionRepository;
+import com.ieltspath.learning.application.shared.exception.LearningRequestException;
+import com.ieltspath.learning.application.writing.service.EssaySubmissionFlow;
+import com.ieltspath.learning.application.writing.usecase.SettleWritingSubmissionUseCase;
+import com.ieltspath.learning.domain.writing.aggregate.WritingSubmission;
+import com.ieltspath.learning.domain.writing.repository.WritingSubmissionRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;

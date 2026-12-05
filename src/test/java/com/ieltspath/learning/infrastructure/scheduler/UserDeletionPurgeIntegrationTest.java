@@ -5,7 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ieltspath.commonstorage.ObjectStorage;
 import com.ieltspath.events.assessment.SpeakingGradingCompletedV1;
 import com.ieltspath.events.learning.AiResultReportResolvedV1;
-import com.ieltspath.learning.application.service.SpeakingPracticeSettings;
+import com.ieltspath.learning.application.speaking.service.SpeakingPracticeSettings;
 import com.ieltspath.learning.infrastructure.persistence.JdbcDeletedUserRepository;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeAll;

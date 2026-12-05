@@ -1,8 +1,8 @@
 package com.ieltspath.learning.infrastructure.persistence;
 
-import com.ieltspath.learning.domain.aggregate.LearnerPlacement;
-import com.ieltspath.learning.domain.repository.LearnerPlacementRepository;
-import com.ieltspath.learning.domain.vo.BandLevel;
+import com.ieltspath.learning.domain.assessment.aggregate.LearnerPlacement;
+import com.ieltspath.learning.domain.assessment.repository.LearnerPlacementRepository;
+import com.ieltspath.learning.domain.shared.vo.BandLevel;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 

@@ -2,7 +2,7 @@ package com.ieltspath.learning.infrastructure.scheduler;
 
 import com.ieltspath.commonstorage.ObjectStorage;
 import com.ieltspath.commonstorage.StorageException;
-import com.ieltspath.learning.application.service.SpeakingPracticeSettings;
+import com.ieltspath.learning.application.speaking.service.SpeakingPracticeSettings;
 import com.ieltspath.learning.infrastructure.persistence.JdbcDeletedUserRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;

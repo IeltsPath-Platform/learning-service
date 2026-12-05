@@ -1,7 +1,7 @@
 package com.ieltspath.learning.infrastructure.adapter;
 
-import com.ieltspath.learning.application.port.LearnerGoalClient;
-import com.ieltspath.learning.domain.repository.LearningGoalRepository;
+import com.ieltspath.learning.application.study.port.LearnerGoalClient;
+import com.ieltspath.learning.domain.study.repository.LearningGoalRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;

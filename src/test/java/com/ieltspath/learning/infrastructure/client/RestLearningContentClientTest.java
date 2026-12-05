@@ -1,9 +1,9 @@
 package com.ieltspath.learning.infrastructure.client;
 
 import com.ieltspath.commonsecurity.header.SecurityHeaders;
-import com.ieltspath.learning.application.exception.LearningRequestException;
-import com.ieltspath.learning.domain.vo.LearningSkill;
-import com.ieltspath.learning.domain.vo.PlacementPool;
+import com.ieltspath.learning.application.shared.exception.LearningRequestException;
+import com.ieltspath.learning.domain.assessment.vo.PlacementPool;
+import com.ieltspath.learning.domain.shared.vo.LearningSkill;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;

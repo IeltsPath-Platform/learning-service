@@ -1,7 +1,7 @@
 package com.ieltspath.learning.infrastructure.adapter;
 
-import com.ieltspath.learning.domain.aggregate.StudySession;
-import com.ieltspath.learning.domain.repository.StudySessionRepository;
+import com.ieltspath.learning.domain.study.aggregate.StudySession;
+import com.ieltspath.learning.domain.study.repository.StudySessionRepository;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Repository;

@@ -1,7 +1,7 @@
 package com.ieltspath.learning.infrastructure.persistence;
 
-import com.ieltspath.learning.domain.repository.LeagueRepository;
-import com.ieltspath.learning.domain.service.LeagueRules;
+import com.ieltspath.learning.domain.gamification.repository.LeagueRepository;
+import com.ieltspath.learning.domain.gamification.service.LeagueRules;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 

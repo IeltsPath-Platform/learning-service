@@ -2,7 +2,7 @@ package com.ieltspath.learning.infrastructure.messaging;
 
 import com.ieltspath.events.points.PointsGrantMessaging;
 
-import com.ieltspath.learning.domain.repository.RewardGrantRepository;
+import com.ieltspath.learning.domain.gamification.repository.RewardGrantRepository;
 import com.ieltspath.learning.infrastructure.scheduler.RewardGrantRelayJob;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;

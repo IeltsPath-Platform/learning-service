@@ -2,34 +2,34 @@ package com.ieltspath.learning.infrastructure.persistence;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ieltspath.events.assessment.EssayGradingRequestedV1;
-import com.ieltspath.learning.application.port.QuestionEventLog.PracticeAnswer;
-import com.ieltspath.learning.application.result.TestEssayGrade;
-import com.ieltspath.learning.application.service.AiResultEvidenceDrop;
+import com.ieltspath.learning.application.assessment.result.TestEssayGrade;
+import com.ieltspath.learning.application.mastery.port.QuestionEventLog.PracticeAnswer;
+import com.ieltspath.learning.application.mastery.service.LessonEvidenceReference;
 import com.ieltspath.learning.application.service.AiResultReportFixtures;
-import com.ieltspath.learning.application.service.AiResultSubjects;
-import com.ieltspath.learning.application.service.LessonEvidenceReference;
-import com.ieltspath.learning.application.service.ReportedResult;
-import com.ieltspath.learning.domain.aggregate.AiResultReport;
-import com.ieltspath.learning.domain.aggregate.PracticeAttempt;
-import com.ieltspath.learning.domain.aggregate.SpeakingSubmission;
-import com.ieltspath.learning.domain.aggregate.WritingSubmission;
-import com.ieltspath.learning.domain.repository.PracticeAttemptRepository;
-import com.ieltspath.learning.domain.repository.RewardGrantRepository.PendingGrant;
-import com.ieltspath.learning.domain.repository.SpeakingSubmissionRepository;
-import com.ieltspath.learning.domain.repository.WritingSubmissionRepository;
-import com.ieltspath.learning.domain.vo.AiResultReportFault;
-import com.ieltspath.learning.domain.vo.AiResultReportReason;
-import com.ieltspath.learning.domain.vo.AiResultReportStatus;
-import com.ieltspath.learning.domain.vo.AiResultSubjectType;
-import com.ieltspath.learning.domain.vo.KnowledgeEvidence;
-import com.ieltspath.learning.domain.vo.QuestionAttemptEvent;
-import com.ieltspath.learning.domain.vo.QuestionEventSource;
-import com.ieltspath.learning.domain.vo.EvidenceSource;
-import com.ieltspath.learning.domain.vo.ReviewStatus;
-import com.ieltspath.learning.domain.vo.SpeakingSubmissionStatus;
-import com.ieltspath.learning.domain.vo.StaffRecords.Queue;
-import com.ieltspath.learning.domain.vo.StaffRecords.WorkKind;
-import com.ieltspath.learning.domain.vo.StaffRecords.WorkStatus;
+import com.ieltspath.learning.application.staff.service.AiResultEvidenceDrop;
+import com.ieltspath.learning.application.staff.service.AiResultSubjects;
+import com.ieltspath.learning.application.staff.service.ReportedResult;
+import com.ieltspath.learning.domain.gamification.repository.RewardGrantRepository.PendingGrant;
+import com.ieltspath.learning.domain.mastery.vo.EvidenceSource;
+import com.ieltspath.learning.domain.mastery.vo.KnowledgeEvidence;
+import com.ieltspath.learning.domain.mastery.vo.QuestionAttemptEvent;
+import com.ieltspath.learning.domain.mastery.vo.QuestionEventSource;
+import com.ieltspath.learning.domain.practice.aggregate.PracticeAttempt;
+import com.ieltspath.learning.domain.practice.repository.PracticeAttemptRepository;
+import com.ieltspath.learning.domain.review.vo.ReviewStatus;
+import com.ieltspath.learning.domain.speaking.aggregate.SpeakingSubmission;
+import com.ieltspath.learning.domain.speaking.repository.SpeakingSubmissionRepository;
+import com.ieltspath.learning.domain.speaking.vo.SpeakingSubmissionStatus;
+import com.ieltspath.learning.domain.staff.aggregate.AiResultReport;
+import com.ieltspath.learning.domain.staff.vo.AiResultReportFault;
+import com.ieltspath.learning.domain.staff.vo.AiResultReportReason;
+import com.ieltspath.learning.domain.staff.vo.AiResultReportStatus;
+import com.ieltspath.learning.domain.staff.vo.AiResultSubjectType;
+import com.ieltspath.learning.domain.staff.vo.StaffRecords.Queue;
+import com.ieltspath.learning.domain.staff.vo.StaffRecords.WorkKind;
+import com.ieltspath.learning.domain.staff.vo.StaffRecords.WorkStatus;
+import com.ieltspath.learning.domain.writing.aggregate.WritingSubmission;
+import com.ieltspath.learning.domain.writing.repository.WritingSubmissionRepository;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -668,9 +668,9 @@ class AiResultReportIntegrationTest {
         UUID elsewhere = UUID.randomUUID();
         UUID lesson = UUID.randomUUID();
 
-        reviews.insertPending(user, List.of(new com.ieltspath.learning.domain.service.ReviewRule.ReviewCandidate(fromAttempt,
+        reviews.insertPending(user, List.of(new com.ieltspath.learning.domain.review.service.ReviewRule.ReviewCandidate(fromAttempt,
                 lesson, null)), false, "ERROR_PATTERN", attempt);
-        reviews.insertPending(user, List.of(new com.ieltspath.learning.domain.service.ReviewRule.ReviewCandidate(elsewhere,
+        reviews.insertPending(user, List.of(new com.ieltspath.learning.domain.review.service.ReviewRule.ReviewCandidate(elsewhere,
                 lesson, null)), false, "ERROR_PATTERN");
 
         assertThat(jdbc.queryForObject("SELECT source_attempt_id FROM review_items WHERE user_id = ? AND knowledge_point_id = ?",

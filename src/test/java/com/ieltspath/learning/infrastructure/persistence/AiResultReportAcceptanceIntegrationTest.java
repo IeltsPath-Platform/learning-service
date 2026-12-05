@@ -2,38 +2,38 @@ package com.ieltspath.learning.infrastructure.persistence;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ieltspath.events.assessment.EssayGradingRequestedV1;
-import com.ieltspath.learning.application.exception.AiResultReportException;
-import com.ieltspath.learning.application.result.TestEssayGrade;
-import com.ieltspath.learning.application.service.AiResultEvidenceDrop;
+import com.ieltspath.learning.application.assessment.result.TestEssayGrade;
+import com.ieltspath.learning.application.mastery.service.ErrorTrapCatalog;
+import com.ieltspath.learning.application.mastery.service.LessonEvidenceReference;
+import com.ieltspath.learning.application.mastery.service.MasteryProfileUpdater;
+import com.ieltspath.learning.application.review.usecase.GetReviewBasketSummaryUseCase;
 import com.ieltspath.learning.application.service.AiResultReportFixtures;
-import com.ieltspath.learning.application.service.AiResultReportSettings;
-import com.ieltspath.learning.application.service.AiResultReviewEffects;
-import com.ieltspath.learning.application.service.AiResultSubjects;
-import com.ieltspath.learning.application.service.ErrorTrapCatalog;
-import com.ieltspath.learning.application.service.LessonEvidenceReference;
-import com.ieltspath.learning.application.service.MasteryProfileUpdater;
-import com.ieltspath.learning.application.usecase.CreateAiResultReportUseCase;
-import com.ieltspath.learning.application.usecase.GetReviewBasketSummaryUseCase;
-import com.ieltspath.learning.application.usecase.ResolveAiResultReportUseCase;
-import com.ieltspath.learning.domain.aggregate.AiResultReport;
-import com.ieltspath.learning.domain.aggregate.SpeakingSubmission;
-import com.ieltspath.learning.domain.aggregate.WritingSubmission;
-import com.ieltspath.learning.domain.repository.MasteryProfileRepository;
-import com.ieltspath.learning.domain.repository.SpeakingSubmissionRepository;
-import com.ieltspath.learning.domain.repository.WritingSubmissionRepository;
-import com.ieltspath.learning.domain.vo.AiResultReportDecision;
-import com.ieltspath.learning.domain.vo.AiResultReportFault;
-import com.ieltspath.learning.domain.vo.AiResultReportReason;
-import com.ieltspath.learning.domain.vo.AiResultReportStatus;
-import com.ieltspath.learning.domain.vo.AiResultSubjectType;
-import com.ieltspath.learning.domain.vo.EssayPrompt;
-import com.ieltspath.learning.domain.vo.EvidenceSource;
-import com.ieltspath.learning.domain.vo.KnowledgeEvidence;
-import com.ieltspath.learning.domain.vo.QuestionAttemptEvent;
-import com.ieltspath.learning.domain.vo.QuestionEventSource;
-import com.ieltspath.learning.domain.vo.SpeakingSubmissionStatus;
-import com.ieltspath.learning.domain.vo.StaffRecords.Queue;
-import com.ieltspath.learning.domain.vo.StaffRecords.WorkKind;
+import com.ieltspath.learning.application.staff.exception.AiResultReportException;
+import com.ieltspath.learning.application.staff.service.AiResultEvidenceDrop;
+import com.ieltspath.learning.application.staff.service.AiResultReportSettings;
+import com.ieltspath.learning.application.staff.service.AiResultReviewEffects;
+import com.ieltspath.learning.application.staff.service.AiResultSubjects;
+import com.ieltspath.learning.application.staff.usecase.CreateAiResultReportUseCase;
+import com.ieltspath.learning.application.staff.usecase.ResolveAiResultReportUseCase;
+import com.ieltspath.learning.domain.mastery.repository.MasteryProfileRepository;
+import com.ieltspath.learning.domain.mastery.vo.EvidenceSource;
+import com.ieltspath.learning.domain.mastery.vo.KnowledgeEvidence;
+import com.ieltspath.learning.domain.mastery.vo.QuestionAttemptEvent;
+import com.ieltspath.learning.domain.mastery.vo.QuestionEventSource;
+import com.ieltspath.learning.domain.speaking.aggregate.SpeakingSubmission;
+import com.ieltspath.learning.domain.speaking.repository.SpeakingSubmissionRepository;
+import com.ieltspath.learning.domain.speaking.vo.SpeakingSubmissionStatus;
+import com.ieltspath.learning.domain.staff.aggregate.AiResultReport;
+import com.ieltspath.learning.domain.staff.vo.AiResultReportDecision;
+import com.ieltspath.learning.domain.staff.vo.AiResultReportFault;
+import com.ieltspath.learning.domain.staff.vo.AiResultReportReason;
+import com.ieltspath.learning.domain.staff.vo.AiResultReportStatus;
+import com.ieltspath.learning.domain.staff.vo.AiResultSubjectType;
+import com.ieltspath.learning.domain.staff.vo.StaffRecords.Queue;
+import com.ieltspath.learning.domain.staff.vo.StaffRecords.WorkKind;
+import com.ieltspath.learning.domain.writing.aggregate.WritingSubmission;
+import com.ieltspath.learning.domain.writing.repository.WritingSubmissionRepository;
+import com.ieltspath.learning.domain.writing.vo.EssayPrompt;
 import com.ieltspath.learning.infrastructure.scheduler.RowSeeder;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeAll;
@@ -263,7 +263,7 @@ class AiResultReportAcceptanceIntegrationTest {
         WritingSubmission essay = AiResultReportFixtures.practiceEssay(user, attempt, AiResultReportFixtures.prompt(
                 essayQuestion, List.of(essayOnly, shared)), AiResultReportFixtures.grade(), 3, ledger);
         when(writing.findOwned(essay.id(), user)).thenReturn(Optional.of(essay));
-        when(traps.load()).thenReturn(new com.ieltspath.learning.domain.vo.ErrorTraps(Map.of(), Map.of(), Map.of()));
+        when(traps.load()).thenReturn(new com.ieltspath.learning.domain.mastery.vo.ErrorTraps(Map.of(), Map.of(), Map.of()));
         // The evidence the attempt wrote, and evidence that must stay.
         UUID ownPractice = LessonEvidenceReference.forPracticeSet(request, essayQuestion, essayOnly);
         UUID ownShared = LessonEvidenceReference.forPracticeSet(request, essayQuestion, shared);
@@ -375,7 +375,7 @@ class AiResultReportAcceptanceIntegrationTest {
                 ledger, question);
         when(speaking.findOwned(submission.id(), user)).thenReturn(Optional.of(submission));
         when(speaking.findLatestForAttempt(user, attempt)).thenReturn(Optional.of(submission));
-        when(traps.load()).thenReturn(new com.ieltspath.learning.domain.vo.ErrorTraps(Map.of(),
+        when(traps.load()).thenReturn(new com.ieltspath.learning.domain.mastery.vo.ErrorTraps(Map.of(),
                 Map.of(trap, parent, legacyTrap, legacyParent), Map.of()));
         UUID spoken = LessonEvidenceReference.forPracticeSet(request, question, spokenPoint);
         UUID spokenTrap = LessonEvidenceReference.forPracticeSet(request, question, trap);
@@ -545,7 +545,7 @@ class AiResultReportAcceptanceIntegrationTest {
             WritingSubmission essay = AiResultReportFixtures.freeEssay(user, AiResultReportFixtures.prompt(UUID.randomUUID(),
                     List.of()), AiResultReportFixtures.grade(), 0, null).gradedAt(Instant.now());
             when(subjects.find(user, AiResultSubjectType.WRITING_SUBMISSION, id))
-                    .thenReturn(Optional.of(new com.ieltspath.learning.application.service.ReportedResult.Writing(essay)));
+                    .thenReturn(Optional.of(new com.ieltspath.learning.application.staff.service.ReportedResult.Writing(essay)));
         }
         return subjects;
     }
@@ -649,13 +649,13 @@ class AiResultReportAcceptanceIntegrationTest {
 
         assertThat(reviews.findPending(user)).extracting(pending -> pending.reviewId()).containsExactly(requiredReview);
         assertThat(summary.execute(user).required()).isEqualTo(1);
-        assertThat(reviews.list(user, com.ieltspath.learning.domain.vo.ReviewStatus.PENDING, null, 10))
+        assertThat(reviews.list(user, com.ieltspath.learning.domain.review.vo.ReviewStatus.PENDING, null, 10))
                 .extracting(entry -> entry.reviewId()).containsExactly(requiredReview);
-        assertThat(reviews.list(user, com.ieltspath.learning.domain.vo.ReviewStatus.DONE, null, 10))
+        assertThat(reviews.list(user, com.ieltspath.learning.domain.review.vo.ReviewStatus.DONE, null, 10))
                 .extracting(entry -> entry.reviewId()).containsExactly(doneReview);
-        assertThat(reviews.list(user, com.ieltspath.learning.domain.vo.ReviewStatus.SKIPPED, null, 10))
+        assertThat(reviews.list(user, com.ieltspath.learning.domain.review.vo.ReviewStatus.SKIPPED, null, 10))
                 .extracting(entry -> entry.reviewId()).containsExactly(skippedReview);
-        assertThat(reviews.list(user, com.ieltspath.learning.domain.vo.ReviewStatus.CANCELLED, null, 10))
+        assertThat(reviews.list(user, com.ieltspath.learning.domain.review.vo.ReviewStatus.CANCELLED, null, 10))
                 .extracting(entry -> entry.reviewId()).containsExactly(optionalReview);
         assertThat(reviews.findForTopic(user, List.of(lesson)).pending()).extracting(pending -> pending.reviewId())
                 .containsExactly(requiredReview);

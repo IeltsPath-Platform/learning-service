@@ -3,7 +3,7 @@ package com.ieltspath.learning.infrastructure.messaging;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ieltspath.events.messaging.DeadLetterParking;
 import com.ieltspath.events.messaging.UserDeletedMessageHandler;
-import com.ieltspath.learning.application.usecase.RecordUserDeletionUseCase;
+import com.ieltspath.learning.application.shared.usecase.RecordUserDeletionUseCase;
 import com.rabbitmq.client.Channel;
 import org.springframework.amqp.core.Message;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;

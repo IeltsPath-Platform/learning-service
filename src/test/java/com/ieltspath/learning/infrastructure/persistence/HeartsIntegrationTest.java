@@ -1,12 +1,12 @@
 package com.ieltspath.learning.infrastructure.persistence;
 
-import com.ieltspath.learning.application.exception.LearningRequestException;
-import com.ieltspath.learning.application.port.AccessClient;
-import com.ieltspath.learning.application.port.LearningContentClient;
-import com.ieltspath.learning.application.service.GamificationRecorder;
-import com.ieltspath.learning.application.service.HeartsService;
-import com.ieltspath.learning.application.usecase.HeartsUseCase;
-import com.ieltspath.learning.domain.exception.HeartsDepletedException;
+import com.ieltspath.learning.application.gamification.service.GamificationRecorder;
+import com.ieltspath.learning.application.gamification.service.HeartsService;
+import com.ieltspath.learning.application.gamification.usecase.HeartsUseCase;
+import com.ieltspath.learning.application.shared.exception.LearningRequestException;
+import com.ieltspath.learning.application.shared.port.AccessClient;
+import com.ieltspath.learning.application.shared.port.LearningContentClient;
+import com.ieltspath.learning.domain.gamification.exception.HeartsDepletedException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;

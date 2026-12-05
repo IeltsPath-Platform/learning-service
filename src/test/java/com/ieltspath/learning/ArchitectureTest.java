@@ -1,8 +1,16 @@
 package com.ieltspath.learning;
 
+import java.util.ArrayDeque;
+import java.util.Collection;
+import java.util.Deque;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.function.Predicate;
 
+import com.tngtech.archunit.core.domain.Dependency;
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.importer.ImportOption;
@@ -12,7 +20,7 @@ import com.tngtech.archunit.lang.ArchCondition;
 import com.tngtech.archunit.lang.ArchRule;
 import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
-import com.ieltspath.learning.application.port.TopicCatalog;
+import com.ieltspath.learning.application.shared.port.TopicCatalog;
 import org.junit.jupiter.api.Test;
 
 import java.util.Set;
@@ -27,15 +35,31 @@ class ArchitectureTest {
     private static final String DESCRIPTION_NO_PERSISTENCE = "application and domain do not use JDBC or EntityManager";
 
     private static final Set<String> FRESH_CONTENT_READERS = Set.of(
-            "com.ieltspath.learning.application.usecase.RefreshLearningTopicsUseCase",
-            "com.ieltspath.learning.application.usecase.StartFreePracticeUseCase",
-            "com.ieltspath.learning.application.usecase.StartBasketReviewUseCase",
-            "com.ieltspath.learning.application.service.DiagnosticPreparation",
-            "com.ieltspath.learning.application.usecase.GetLearnerTreeUseCase");
+            "com.ieltspath.learning.application.curriculum.usecase.RefreshLearningTopicsUseCase",
+            "com.ieltspath.learning.application.practice.usecase.StartFreePracticeUseCase",
+            "com.ieltspath.learning.application.review.usecase.StartBasketReviewUseCase",
+            "com.ieltspath.learning.application.review.service.DiagnosticPreparation",
+            "com.ieltspath.learning.application.curriculum.usecase.GetLearnerTreeUseCase");
 
     @ArchTest
     static void respectArchitecture(JavaClasses importedClasses) {
         rulesFor("com.ieltspath.learning").forEach(rule -> freeze(rule).check(importedClasses));
+    }
+
+    /**
+     * Sub-modules (curriculum, practice, review, ...) of the application layer must not depend on each other in a cycle.
+     * Each dependency between two modules that lies on a cycle is one violation, so the frozen set stays small and
+     * stable; a new dependency on a cycle turns the build red.
+     */
+    @ArchTest
+    static void applicationModulesAreFreeOfCycles(JavaClasses importedClasses) {
+        freeze(modulesAreFreeOfCycles("application")).check(importedClasses);
+    }
+
+    /** The same for the domain layer. */
+    @ArchTest
+    static void domainModulesAreFreeOfCycles(JavaClasses importedClasses) {
+        freeze(modulesAreFreeOfCycles("domain")).check(importedClasses);
     }
 
     @Test
@@ -75,6 +99,69 @@ class ArchitectureTest {
                 dependencyRule(root, "", "Supabase SDK and storage provider internals stay in common-storage", target ->
                         inPackage(target, "io.github.jan.supabase") || inPackage(target, "com.supabase")
                                 || inPackage(target, "com.ieltspath.commonstorage.supabase")));
+    }
+
+    private static ArchRule modulesAreFreeOfCycles(String layer) {
+        String prefix = "com.ieltspath.learning." + layer + ".";
+        String description = layer + " modules are free of cycles";
+        return classes().that().resideInAPackage("com.ieltspath.learning." + layer + "..")
+                .should(new ArchCondition<JavaClass>(description) {
+                    private final Map<String, Set<String>> edges = new TreeMap<>();
+
+                    @Override
+                    public void init(Collection<JavaClass> allObjectsToTest) {
+                        edges.clear();
+                    }
+
+                    @Override
+                    public void check(JavaClass source, ConditionEvents events) {
+                        String from = moduleOf(source, prefix);
+                        if (from == null) {
+                            return;
+                        }
+                        for (Dependency dependency : source.getDirectDependenciesFromSelf()) {
+                            String to = moduleOf(dependency.getTargetClass(), prefix);
+                            if (to != null && !to.equals(from)) {
+                                edges.computeIfAbsent(from, key -> new TreeSet<>()).add(to);
+                            }
+                        }
+                    }
+
+                    @Override
+                    public void finish(ConditionEvents events) {
+                        edges.forEach((from, targets) -> targets.stream()
+                                .filter(to -> reaches(edges, to, from))
+                                .forEach(to -> {
+                                    String edge = layer + "." + from + " -> " + layer + "." + to;
+                                    events.add(SimpleConditionEvent.violated(edge,
+                                            edge + " lies on a dependency cycle between modules"));
+                                }));
+                    }
+                }).as(description).allowEmptyShould(true);
+    }
+
+    private static String moduleOf(JavaClass type, String prefix) {
+        String packageName = type.getPackageName() + ".";
+        if (!packageName.startsWith(prefix)) {
+            return null;
+        }
+        String rest = packageName.substring(prefix.length());
+        return rest.isEmpty() ? null : rest.substring(0, rest.indexOf('.'));
+    }
+
+    private static boolean reaches(Map<String, Set<String>> edges, String start, String target) {
+        Set<String> seen = new HashSet<>();
+        Deque<String> pending = new ArrayDeque<>(List.of(start));
+        while (!pending.isEmpty()) {
+            String current = pending.pop();
+            if (current.equals(target)) {
+                return true;
+            }
+            if (seen.add(current)) {
+                pending.addAll(edges.getOrDefault(current, Set.of()));
+            }
+        }
+        return false;
     }
 
     private static ArchRule persistenceRule(String root) {

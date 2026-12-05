@@ -1,7 +1,7 @@
 package com.ieltspath.learning.infrastructure.persistence;
 
-import com.ieltspath.learning.domain.aggregate.CourseTestAssignment;
-import com.ieltspath.learning.domain.repository.CourseTestAssignmentRepository;
+import com.ieltspath.learning.domain.assessment.aggregate.CourseTestAssignment;
+import com.ieltspath.learning.domain.assessment.repository.CourseTestAssignmentRepository;
 import org.springframework.jdbc.core.RowCallbackHandler;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;

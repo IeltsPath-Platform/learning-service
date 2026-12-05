@@ -2,18 +2,18 @@ package com.ieltspath.learning.api;
 
 import com.ieltspath.commonsecurity.config.CommonSecurityAutoConfiguration;
 import com.ieltspath.commonsecurity.currentuser.CurrentUserProvider;
-import com.ieltspath.learning.api.controller.CourseController;
-import com.ieltspath.learning.api.controller.PlacementController;
-import com.ieltspath.learning.application.exception.LearningRequestException;
-import com.ieltspath.learning.application.result.PlacementAssignmentResult;
-import com.ieltspath.learning.application.result.PlacementTestOptionsResult;
-import com.ieltspath.learning.application.usecase.AssignCourseTestUseCase;
-import com.ieltspath.learning.application.usecase.AssignPlacementTestUseCase;
-import com.ieltspath.learning.application.usecase.GetPlacementTestOptionsUseCase;
-import com.ieltspath.learning.application.usecase.ReleasePlacementAssignmentUseCase;
-import com.ieltspath.learning.domain.vo.PlacementPool;
-import com.ieltspath.learning.application.usecase.ListCoursesUseCase;
-import com.ieltspath.learning.application.usecase.UnlockCourseUseCase;
+import com.ieltspath.learning.api.assessment.controller.PlacementController;
+import com.ieltspath.learning.api.curriculum.controller.CourseController;
+import com.ieltspath.learning.application.assessment.result.PlacementAssignmentResult;
+import com.ieltspath.learning.application.assessment.result.PlacementTestOptionsResult;
+import com.ieltspath.learning.application.assessment.usecase.AssignCourseTestUseCase;
+import com.ieltspath.learning.application.assessment.usecase.AssignPlacementTestUseCase;
+import com.ieltspath.learning.application.assessment.usecase.GetPlacementTestOptionsUseCase;
+import com.ieltspath.learning.application.assessment.usecase.ReleasePlacementAssignmentUseCase;
+import com.ieltspath.learning.application.curriculum.usecase.ListCoursesUseCase;
+import com.ieltspath.learning.application.curriculum.usecase.UnlockCourseUseCase;
+import com.ieltspath.learning.application.shared.exception.LearningRequestException;
+import com.ieltspath.learning.domain.assessment.vo.PlacementPool;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
@@ -39,7 +39,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(controllers = {LearningSecurityWebMvcTest.ProtectedController.class, CourseController.class,
-        PlacementController.class, com.ieltspath.learning.api.controller.LearningStatisticsController.class}, properties = {
+        PlacementController.class, com.ieltspath.learning.api.study.controller.LearningStatisticsController.class}, properties = {
         "spring.config.import=",
         "spring.cloud.config.enabled=false",
         "eureka.client.enabled=false",
@@ -72,13 +72,13 @@ class LearningSecurityWebMvcTest {
     @MockitoBean UnlockCourseUseCase unlockCourse;
     @MockitoBean AssignCourseTestUseCase assignCourseTest;
     @MockitoBean GetPlacementTestOptionsUseCase placementOptions;
-    @MockitoBean com.ieltspath.learning.application.usecase.GetLegacyPlacementTestUseCase legacyPlacement;
+    @MockitoBean com.ieltspath.learning.application.assessment.usecase.GetLegacyPlacementTestUseCase legacyPlacement;
     @MockitoBean AssignPlacementTestUseCase assignPlacement;
     @MockitoBean ReleasePlacementAssignmentUseCase releasePlacement;
 
-    @MockitoBean com.ieltspath.learning.application.usecase.GetLearningProgressStatisticsUseCase statistics;
-    @MockitoBean com.ieltspath.learning.application.usecase.GetStudyContextUseCase studyContext;
-    @MockitoBean com.ieltspath.learning.application.usecase.GetLearningOverviewUseCase overview;
+    @MockitoBean com.ieltspath.learning.application.study.usecase.GetLearningProgressStatisticsUseCase statistics;
+    @MockitoBean com.ieltspath.learning.application.study.usecase.GetStudyContextUseCase studyContext;
+    @MockitoBean com.ieltspath.learning.application.study.usecase.GetLearningOverviewUseCase overview;
 
     @Test
     void anonymousOverviewIsUnauthorized() throws Exception {
@@ -99,7 +99,7 @@ class LearningSecurityWebMvcTest {
         when(currentUser.requireUserId()).thenReturn(userId);
         var now = java.time.Instant.parse("2026-11-08T05:00:00Z");
         when(overview.execute(userId)).thenReturn(
-                new com.ieltspath.learning.application.result.LearningOverviewStatistics(now, now, 120, 7));
+                new com.ieltspath.learning.application.study.result.LearningOverviewStatistics(now, now, 120, 7));
         mockMvc.perform(get("/api/learning/statistics/overview").param("userId", UUID.randomUUID().toString())
                         .param("page", "100").header("X-User-Id", UUID.randomUUID().toString()))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.completedLessons").value(7))
@@ -129,7 +129,7 @@ class LearningSecurityWebMvcTest {
         UUID course = UUID.randomUUID();
         when(currentUser.requireUserId()).thenReturn(userId);
         when(studyContext.execute(userId, "LESSON", source)).thenReturn(
-                new com.ieltspath.learning.application.result.StudyContextResult("LESSON", source, course));
+                new com.ieltspath.learning.application.study.result.StudyContextResult("LESSON", source, course));
         mockMvc.perform(get("/api/learning/statistics/study-context").param("sourceType", "LESSON")
                 .param("sourceId", source.toString()).header("X-User-Id", UUID.randomUUID().toString()))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.courseId").value(course.toString()))
@@ -207,7 +207,7 @@ class LearningSecurityWebMvcTest {
         UUID versionId = UUID.randomUUID();
         when(currentUser.requireUserId()).thenReturn(userId);
         when(legacyPlacement.execute(userId)).thenReturn(
-                new com.ieltspath.learning.application.result.PlacementTestResult(packageId, versionId));
+                new com.ieltspath.learning.application.assessment.result.PlacementTestResult(packageId, versionId));
 
         mockMvc.perform(get("/api/learning/placement-test"))
                 .andExpect(status().isOk())

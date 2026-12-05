@@ -1,19 +1,18 @@
 package com.ieltspath.learning.infrastructure.persistence;
 
-import com.ieltspath.learning.application.command.AssessmentResult;
-import com.ieltspath.learning.application.command.AssessmentResult.ItemResult;
-import com.ieltspath.learning.application.command.AssessmentResult.KnowledgePointJudgment;
-import com.ieltspath.learning.application.command.SubmitExerciseCommand;
-import com.ieltspath.learning.application.command.SubmitReviewCommand;
-import com.ieltspath.learning.application.exception.LearningRequestException;
-import com.ieltspath.learning.application.port.AccessClient;
-import com.ieltspath.learning.application.port.LearningContentClient;
-import com.ieltspath.learning.application.port.LearningContentClient.*;
-import com.ieltspath.learning.application.result.ReviewBasketResult;
-import com.ieltspath.learning.application.service.ReviewReevaluation;
-import com.ieltspath.learning.application.service.ErrorTrapReviews;
-import com.ieltspath.learning.application.usecase.*;
-import com.ieltspath.learning.domain.vo.LearningSkill;
+import com.ieltspath.learning.application.assessment.command.AssessmentResult.ItemResult;
+import com.ieltspath.learning.application.assessment.command.AssessmentResult.KnowledgePointJudgment;
+import com.ieltspath.learning.application.assessment.command.AssessmentResult;
+import com.ieltspath.learning.application.curriculum.command.SubmitExerciseCommand;
+import com.ieltspath.learning.application.review.command.SubmitReviewCommand;
+import com.ieltspath.learning.application.review.result.ReviewBasketResult;
+import com.ieltspath.learning.application.review.service.ErrorTrapReviews;
+import com.ieltspath.learning.application.review.service.ReviewReevaluation;
+import com.ieltspath.learning.application.shared.exception.LearningRequestException;
+import com.ieltspath.learning.application.shared.port.AccessClient;
+import com.ieltspath.learning.application.shared.port.LearningContentClient.*;
+import com.ieltspath.learning.application.shared.port.LearningContentClient;
+import com.ieltspath.learning.domain.shared.vo.LearningSkill;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -42,6 +41,15 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.verify;
+import com.ieltspath.learning.application.assessment.usecase.ApplyAssessmentResultUseCase;
+import com.ieltspath.learning.application.curriculum.usecase.CompleteLessonUseCase;
+import com.ieltspath.learning.application.curriculum.usecase.GetLessonUseCase;
+import com.ieltspath.learning.application.curriculum.usecase.RefreshLearningTopicsUseCase;
+import com.ieltspath.learning.application.review.usecase.GetReviewBasketSummaryUseCase;
+import com.ieltspath.learning.application.review.usecase.GetReviewBasketUseCase;
+import com.ieltspath.learning.application.review.usecase.GetReviewUseCase;
+import com.ieltspath.learning.application.review.usecase.StartBasketReviewUseCase;
+import com.ieltspath.learning.application.review.usecase.SubmitReviewUseCase;
 
 /** The review basket, optional reviews, and the rule that only blocking reviews hold a learner back. */
 @SpringBootTest(properties = {
@@ -694,7 +702,7 @@ class ReviewBasketIntegrationTest {
         assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM review_items WHERE user_id = ? AND status = 'PENDING'",
                 Integer.class, user));
         assertDoesNotThrow(() -> getLesson.execute(user, lesson), "completed lessons stay readable for revision");
-        assertEquals("REVIEW_REQUIRED", assertThrows(com.ieltspath.learning.domain.exception.LearningGateException.class,
+        assertEquals("REVIEW_REQUIRED", assertThrows(com.ieltspath.learning.domain.curriculum.exception.LearningGateException.class,
                 () -> completeLesson.execute(user, lesson)).getCode());
     }
 

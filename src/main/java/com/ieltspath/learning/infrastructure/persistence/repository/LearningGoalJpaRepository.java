@@ -1,6 +1,6 @@
 package com.ieltspath.learning.infrastructure.persistence.repository;
 
-import com.ieltspath.learning.domain.vo.GoalStatus;
+import com.ieltspath.learning.domain.study.vo.GoalStatus;
 import com.ieltspath.learning.infrastructure.persistence.entity.LearningGoalJpaEntity;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;

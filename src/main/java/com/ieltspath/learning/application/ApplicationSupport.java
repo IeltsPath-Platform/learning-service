@@ -1,9 +1,9 @@
 package com.ieltspath.learning.application;
 
-import com.ieltspath.learning.application.query.PageQuery;
-import com.ieltspath.learning.application.result.PageResult;
-import com.ieltspath.learning.domain.exception.ResourceNotFoundException;
-import com.ieltspath.learning.domain.vo.OwnedPage;
+import com.ieltspath.learning.application.shared.query.PageQuery;
+import com.ieltspath.learning.application.shared.result.PageResult;
+import com.ieltspath.learning.domain.shared.exception.ResourceNotFoundException;
+import com.ieltspath.learning.domain.shared.vo.OwnedPage;
 
 public final class ApplicationSupport {
     private ApplicationSupport() {

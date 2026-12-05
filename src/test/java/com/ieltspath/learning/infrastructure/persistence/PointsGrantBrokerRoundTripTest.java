@@ -4,7 +4,7 @@ import com.ieltspath.events.points.PointsGrantMessaging;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.ieltspath.learning.domain.repository.RewardGrantRepository;
+import com.ieltspath.learning.domain.gamification.repository.RewardGrantRepository;
 import com.ieltspath.learning.infrastructure.messaging.RewardGrantMessagingConfig;
 import com.ieltspath.learning.infrastructure.scheduler.RewardGrantRelayJob;
 import org.junit.jupiter.api.BeforeEach;

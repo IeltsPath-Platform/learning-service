@@ -1,7 +1,7 @@
 package com.ieltspath.learning.infrastructure.messaging;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.ieltspath.learning.application.command.HumanReviewResult;
+import com.ieltspath.learning.application.writing.command.HumanReviewResult;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;

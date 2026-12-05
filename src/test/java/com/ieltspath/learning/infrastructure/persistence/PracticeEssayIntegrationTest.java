@@ -1,29 +1,29 @@
 package com.ieltspath.learning.infrastructure.persistence;
 
-import com.ieltspath.learning.application.command.SubmitExerciseCommand;
-import com.ieltspath.learning.application.command.SubmitReviewCommand;
-import com.ieltspath.learning.application.exception.InsufficientPointsException;
-import com.ieltspath.learning.application.exception.LearningRequestException;
-import com.ieltspath.learning.application.port.AccessClient;
-import com.ieltspath.learning.application.port.LearningContentClient;
-import com.ieltspath.learning.application.port.LearningContentClient.*;
-import com.ieltspath.learning.application.port.LlmClient;
-import com.ieltspath.learning.application.usecase.GetLessonPracticeSetsUseCase;
-import com.ieltspath.learning.application.usecase.GetPracticeAttemptUseCase;
-import com.ieltspath.learning.application.usecase.RefreshLearningTopicsUseCase;
-import com.ieltspath.learning.application.usecase.StartPracticeAttemptUseCase;
-import com.ieltspath.learning.application.usecase.SubmitLessonExerciseUseCase;
-import com.ieltspath.learning.application.usecase.SubmitPracticeAttemptUseCase;
-import com.ieltspath.learning.application.usecase.SubmitPracticeEssayUseCase;
-import com.ieltspath.learning.application.usecase.GetReviewBasketUseCase;
-import com.ieltspath.learning.application.usecase.GetReviewUseCase;
-import com.ieltspath.learning.application.usecase.StartBasketReviewUseCase;
-import com.ieltspath.learning.application.usecase.SubmitReviewUseCase;
-import com.ieltspath.learning.domain.repository.ReviewItemRepository;
-import com.ieltspath.learning.domain.vo.LearningSkill;
-import com.ieltspath.learning.domain.vo.PracticeStatus;
-import com.ieltspath.learning.domain.vo.PracticeSubmission;
-import com.ieltspath.learning.domain.vo.WritingGrade;
+import com.ieltspath.learning.application.curriculum.command.SubmitExerciseCommand;
+import com.ieltspath.learning.application.curriculum.usecase.RefreshLearningTopicsUseCase;
+import com.ieltspath.learning.application.curriculum.usecase.SubmitLessonExerciseUseCase;
+import com.ieltspath.learning.application.practice.usecase.GetLessonPracticeSetsUseCase;
+import com.ieltspath.learning.application.practice.usecase.GetPracticeAttemptUseCase;
+import com.ieltspath.learning.application.practice.usecase.StartPracticeAttemptUseCase;
+import com.ieltspath.learning.application.practice.usecase.SubmitPracticeAttemptUseCase;
+import com.ieltspath.learning.application.review.command.SubmitReviewCommand;
+import com.ieltspath.learning.application.review.usecase.GetReviewBasketUseCase;
+import com.ieltspath.learning.application.review.usecase.GetReviewUseCase;
+import com.ieltspath.learning.application.review.usecase.StartBasketReviewUseCase;
+import com.ieltspath.learning.application.review.usecase.SubmitReviewUseCase;
+import com.ieltspath.learning.application.shared.exception.InsufficientPointsException;
+import com.ieltspath.learning.application.shared.exception.LearningRequestException;
+import com.ieltspath.learning.application.shared.port.AccessClient;
+import com.ieltspath.learning.application.shared.port.LearningContentClient.*;
+import com.ieltspath.learning.application.shared.port.LearningContentClient;
+import com.ieltspath.learning.application.shared.port.LlmClient;
+import com.ieltspath.learning.application.writing.usecase.SubmitPracticeEssayUseCase;
+import com.ieltspath.learning.domain.practice.vo.PracticeStatus;
+import com.ieltspath.learning.domain.practice.vo.PracticeSubmission;
+import com.ieltspath.learning.domain.review.repository.ReviewItemRepository;
+import com.ieltspath.learning.domain.shared.vo.LearningSkill;
+import com.ieltspath.learning.domain.writing.vo.WritingGrade;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -100,14 +100,14 @@ class PracticeEssayIntegrationTest {
             + "and fresh air helps them focus. ").repeat(4);
 
     @Autowired JdbcTemplate jdbc;
-    @Autowired com.ieltspath.learning.application.service.WritingSettings writingSettings;
+    @Autowired com.ieltspath.learning.application.writing.service.WritingSettings writingSettings;
     @Autowired RefreshLearningTopicsUseCase topics;
     @Autowired SubmitLessonExerciseUseCase submitExercise;
     @Autowired GetLessonPracticeSetsUseCase practiceSets;
     @Autowired StartPracticeAttemptUseCase startPractice;
     @Autowired GetPracticeAttemptUseCase getPractice;
     @Autowired SubmitPracticeEssayUseCase submitEssay;
-    @Autowired com.ieltspath.learning.application.usecase.GetWritingSubmissionUseCase getWritingSubmission;
+    @Autowired com.ieltspath.learning.application.writing.usecase.GetWritingSubmissionUseCase getWritingSubmission;
     @Autowired com.ieltspath.learning.infrastructure.scheduler.WritingGradingJob writingGradingJob;
     @Autowired SubmitPracticeAttemptUseCase submitPractice;
     @Autowired GetReviewBasketUseCase basket;
@@ -330,7 +330,7 @@ class PracticeEssayIntegrationTest {
         assertEquals(Set.of(LR_KP, GRA_KP), pending.stream().map(review -> review.knowledgePointId()).collect(java.util.stream.Collectors.toSet()));
         assertTrue(pending.stream().allMatch(review -> !review.blocking() && review.skill() == LearningSkill.WRITING
                 && review.triggerKind().equals("WRITING_CRITERION") && review.lessonId().equals(LESSON)));
-        var listed = reviewRepository.list(USER, com.ieltspath.learning.domain.vo.ReviewStatus.PENDING, LearningSkill.WRITING, 20);
+        var listed = reviewRepository.list(USER, com.ieltspath.learning.domain.review.vo.ReviewStatus.PENDING, LearningSkill.WRITING, 20);
         assertEquals(2, listed.size());
         assertTrue(listed.stream().allMatch(review -> !review.blocking() && review.lessonId().equals(LESSON)));
         assertTrue(reviewRepository.findPracticeByLessons(USER, List.of(LESSON)).isEmpty());
@@ -458,7 +458,7 @@ class PracticeEssayIntegrationTest {
         return new Rubric("IELTS_WRITING", task, 1, "source", criteria, List.of());
     }
     /** What the web does: send the essay, let the grading job run, then read it, which settles a grade still owed. */
-    private com.ieltspath.learning.application.result.WritingSubmissionResult sendEssay(UUID user, UUID first, UUID question,
+    private com.ieltspath.learning.application.writing.result.WritingSubmissionResult sendEssay(UUID user, UUID first, UUID question,
                                                                                     UUID request, String essay) {
         var sent = submitEssay.execute(user, first, question, request, essay);
         if (!"GRADING".equals(sent.status())) return sent;

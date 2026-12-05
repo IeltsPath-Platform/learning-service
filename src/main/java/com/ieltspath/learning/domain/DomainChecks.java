@@ -1,6 +1,6 @@
 package com.ieltspath.learning.domain;
 
-import com.ieltspath.learning.domain.exception.InvalidDataException;
+import com.ieltspath.learning.domain.shared.exception.InvalidDataException;
 
 import java.util.UUID;
 

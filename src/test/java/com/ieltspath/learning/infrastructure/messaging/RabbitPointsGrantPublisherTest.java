@@ -1,7 +1,7 @@
 package com.ieltspath.learning.infrastructure.messaging;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.ieltspath.learning.domain.repository.RewardGrantRepository.PendingGrant;
+import com.ieltspath.learning.domain.gamification.repository.RewardGrantRepository.PendingGrant;
 import org.junit.jupiter.api.Test;
 import org.springframework.amqp.core.Message;
 import org.springframework.amqp.core.MessageBuilder;

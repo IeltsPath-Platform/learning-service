@@ -3,7 +3,7 @@ package com.ieltspath.learning.infrastructure.messaging;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ieltspath.events.assessment.HumanReviewCompletedV1;
-import com.ieltspath.learning.application.command.HumanReviewResult;
+import com.ieltspath.learning.application.writing.command.HumanReviewResult;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;

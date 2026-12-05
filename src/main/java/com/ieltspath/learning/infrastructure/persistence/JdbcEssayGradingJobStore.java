@@ -1,9 +1,9 @@
 package com.ieltspath.learning.infrastructure.persistence;
 
-import com.ieltspath.learning.application.port.PlacementSpeakingJobStore.Job;
-import com.ieltspath.learning.application.port.PlacementSpeakingJobStore.OutboxEvent;
-import com.ieltspath.learning.application.port.PlacementSpeakingJobStore.Stored;
-import com.ieltspath.learning.application.port.EssayGradingJobStore;
+import com.ieltspath.learning.application.assessment.port.PlacementSpeakingJobStore.Job;
+import com.ieltspath.learning.application.assessment.port.PlacementSpeakingJobStore.OutboxEvent;
+import com.ieltspath.learning.application.assessment.port.PlacementSpeakingJobStore.Stored;
+import com.ieltspath.learning.application.writing.port.EssayGradingJobStore;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Propagation;

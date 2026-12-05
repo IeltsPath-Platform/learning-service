@@ -1,11 +1,10 @@
 package com.ieltspath.learning.infrastructure.persistence;
 
-import com.ieltspath.learning.application.command.AssessmentResult;
-import com.ieltspath.learning.application.exception.LearningRequestException;
-import com.ieltspath.learning.application.port.LearningContentClient;
-import com.ieltspath.learning.application.service.ReviewReevaluation;
-import com.ieltspath.learning.application.usecase.*;
-import com.ieltspath.learning.domain.vo.LearningSkill;
+import com.ieltspath.learning.application.assessment.command.AssessmentResult;
+import com.ieltspath.learning.application.review.service.ReviewReevaluation;
+import com.ieltspath.learning.application.shared.exception.LearningRequestException;
+import com.ieltspath.learning.application.shared.port.LearningContentClient;
+import com.ieltspath.learning.domain.shared.vo.LearningSkill;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -27,6 +26,9 @@ import java.util.concurrent.*;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
+import com.ieltspath.learning.application.assessment.usecase.ApplyAssessmentResultUseCase;
+import com.ieltspath.learning.application.assessment.usecase.AssignPracticeTestUseCase;
+import com.ieltspath.learning.application.practice.usecase.ListPracticeTestsUseCase;
 
 @SpringBootTest(properties={"spring.config.import=", "spring.cloud.config.enabled=false", "eureka.client.enabled=false",
         "spring.jpa.hibernate.ddl-auto=validate", "spring.jpa.open-in-view=false", "management.health.rabbit.enabled=false",

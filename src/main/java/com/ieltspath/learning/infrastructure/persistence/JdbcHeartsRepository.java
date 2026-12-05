@@ -1,7 +1,7 @@
 package com.ieltspath.learning.infrastructure.persistence;
 
-import com.ieltspath.learning.domain.aggregate.Hearts;
-import com.ieltspath.learning.domain.repository.HeartsRepository;
+import com.ieltspath.learning.domain.gamification.aggregate.Hearts;
+import com.ieltspath.learning.domain.gamification.repository.HeartsRepository;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 

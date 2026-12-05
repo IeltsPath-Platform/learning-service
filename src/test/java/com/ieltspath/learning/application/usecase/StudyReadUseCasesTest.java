@@ -1,17 +1,17 @@
 package com.ieltspath.learning.application.usecase;
 
-import com.ieltspath.learning.application.exception.LearningRequestException;
-import com.ieltspath.learning.application.query.PageQuery;
-import com.ieltspath.learning.application.service.LearnerTimezones;
-import com.ieltspath.learning.domain.aggregate.LearningActivity;
-import com.ieltspath.learning.domain.exception.InvalidDataException;
-import com.ieltspath.learning.domain.repository.ActivityRepository;
-import com.ieltspath.learning.domain.repository.LearningActivityRepository;
-import com.ieltspath.learning.domain.repository.StreakRepository;
-import com.ieltspath.learning.domain.service.StreakRules;
-import com.ieltspath.learning.domain.vo.ActivityCounts;
-import com.ieltspath.learning.domain.vo.OwnedPage;
-import com.ieltspath.learning.domain.vo.StreakState;
+import com.ieltspath.learning.application.shared.exception.LearningRequestException;
+import com.ieltspath.learning.application.shared.query.PageQuery;
+import com.ieltspath.learning.application.study.service.LearnerTimezones;
+import com.ieltspath.learning.domain.gamification.repository.StreakRepository;
+import com.ieltspath.learning.domain.gamification.service.StreakRules;
+import com.ieltspath.learning.domain.gamification.vo.StreakState;
+import com.ieltspath.learning.domain.shared.exception.InvalidDataException;
+import com.ieltspath.learning.domain.shared.vo.OwnedPage;
+import com.ieltspath.learning.domain.study.aggregate.LearningActivity;
+import com.ieltspath.learning.domain.study.repository.ActivityRepository;
+import com.ieltspath.learning.domain.study.repository.LearningActivityRepository;
+import com.ieltspath.learning.domain.study.vo.ActivityCounts;
 import org.junit.jupiter.api.Test;
 
 import java.time.Instant;
@@ -31,6 +31,9 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import com.ieltspath.learning.application.gamification.usecase.GetStreaksUseCase;
+import com.ieltspath.learning.application.study.usecase.GetActivityStatsUseCase;
+import com.ieltspath.learning.application.study.usecase.ListLearningActivitiesUseCase;
 
 /** Reads of study data: streaks of many learners, admin activity statistics and a learner's activity list. */
 class StudyReadUseCasesTest {

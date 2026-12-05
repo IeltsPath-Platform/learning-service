@@ -7,7 +7,7 @@ import com.ieltspath.commonobservability.Correlation;
 import com.ieltspath.commonobservability.CorrelationIdFilter;
 import com.ieltspath.commonobservability.CorrelationListenerAdvice;
 import com.ieltspath.events.points.PointsGrantMessaging;
-import com.ieltspath.learning.application.service.RewardGrantService;
+import com.ieltspath.learning.application.gamification.service.RewardGrantService;
 import com.ieltspath.learning.infrastructure.messaging.RabbitPointsGrantPublisher;
 import com.ieltspath.learning.infrastructure.persistence.JdbcRewardGrantRepository;
 import com.ieltspath.learning.infrastructure.scheduler.RewardGrantRelayJob;

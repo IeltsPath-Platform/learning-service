@@ -1,7 +1,7 @@
 package com.ieltspath.learning.infrastructure.client;
 
-import com.ieltspath.learning.application.exception.AccessUnavailableException;
-import com.ieltspath.learning.application.port.AccessClient;
+import com.ieltspath.learning.application.shared.exception.AccessUnavailableException;
+import com.ieltspath.learning.application.shared.port.AccessClient;
 
 import java.util.UUID;
 

@@ -1,13 +1,13 @@
 package com.ieltspath.learning.infrastructure.persistence;
 
-import com.ieltspath.learning.domain.repository.ReviewItemRepository;
-import com.ieltspath.learning.domain.repository.DiagnosticRepository;
-import com.ieltspath.learning.domain.service.LessonAccessGate;
-import com.ieltspath.learning.domain.vo.LearningSkill;
-import com.ieltspath.learning.domain.vo.PracticeReviewCandidate;
-import com.ieltspath.learning.domain.vo.ReviewStage;
-import com.ieltspath.learning.domain.vo.ReviewStatus;
-import com.ieltspath.learning.domain.vo.TopicStatus;
+import com.ieltspath.learning.domain.curriculum.service.LessonAccessGate;
+import com.ieltspath.learning.domain.curriculum.vo.TopicStatus;
+import com.ieltspath.learning.domain.review.repository.DiagnosticRepository;
+import com.ieltspath.learning.domain.review.repository.ReviewItemRepository;
+import com.ieltspath.learning.domain.review.vo.PracticeReviewCandidate;
+import com.ieltspath.learning.domain.review.vo.ReviewStage;
+import com.ieltspath.learning.domain.review.vo.ReviewStatus;
+import com.ieltspath.learning.domain.shared.vo.LearningSkill;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;

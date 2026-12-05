@@ -1,7 +1,7 @@
 package com.ieltspath.learning.infrastructure.messaging;
 
-import com.ieltspath.learning.application.command.AssessmentResult;
-import com.ieltspath.learning.application.usecase.ApplyAssessmentResultUseCase;
+import com.ieltspath.learning.application.assessment.command.AssessmentResult;
+import com.ieltspath.learning.application.assessment.usecase.ApplyAssessmentResultUseCase;
 import com.ieltspath.events.messaging.DeadLetterParking;
 import com.rabbitmq.client.Channel;
 import org.slf4j.Logger;

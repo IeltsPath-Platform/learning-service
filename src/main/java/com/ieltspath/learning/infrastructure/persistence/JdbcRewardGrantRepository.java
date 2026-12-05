@@ -1,6 +1,6 @@
 package com.ieltspath.learning.infrastructure.persistence;
 
-import com.ieltspath.learning.domain.repository.RewardGrantRepository;
+import com.ieltspath.learning.domain.gamification.repository.RewardGrantRepository;
 import com.ieltspath.commonobservability.Correlation;
 import com.ieltspath.commonobservability.OutboxTraceContext;
 import org.springframework.beans.factory.annotation.Autowired;

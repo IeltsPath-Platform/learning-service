@@ -1,7 +1,7 @@
 package com.ieltspath.learning.infrastructure.persistence;
 
-import com.ieltspath.learning.domain.repository.StreakRepository;
-import com.ieltspath.learning.domain.vo.StreakState;
+import com.ieltspath.learning.domain.gamification.repository.StreakRepository;
+import com.ieltspath.learning.domain.gamification.vo.StreakState;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 

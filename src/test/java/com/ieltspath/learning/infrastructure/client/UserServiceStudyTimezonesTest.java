@@ -1,6 +1,6 @@
 package com.ieltspath.learning.infrastructure.client;
 
-import com.ieltspath.learning.domain.repository.StudySessionRepository;
+import com.ieltspath.learning.domain.study.repository.StudySessionRepository;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;

@@ -1,9 +1,9 @@
 package com.ieltspath.learning.infrastructure.scheduler;
 
 import com.ieltspath.commonstorage.ObjectStorage;
-import com.ieltspath.learning.application.service.SpeakingPracticeSettings;
-import com.ieltspath.learning.domain.aggregate.SpeakingSubmission;
-import com.ieltspath.learning.domain.repository.SpeakingSubmissionRepository;
+import com.ieltspath.learning.application.speaking.service.SpeakingPracticeSettings;
+import com.ieltspath.learning.domain.speaking.aggregate.SpeakingSubmission;
+import com.ieltspath.learning.domain.speaking.repository.SpeakingSubmissionRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Lazy;

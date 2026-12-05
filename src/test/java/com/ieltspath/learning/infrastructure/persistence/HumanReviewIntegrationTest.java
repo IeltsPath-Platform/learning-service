@@ -1,16 +1,16 @@
 package com.ieltspath.learning.infrastructure.persistence;
 
-import com.ieltspath.learning.application.command.HumanReviewResult;
-import com.ieltspath.learning.application.exception.LearningRequestException;
-import com.ieltspath.learning.application.port.HumanReviewClient;
-import com.ieltspath.learning.application.port.LearningContentClient;
-import com.ieltspath.learning.application.service.LessonEvidenceReference;
-import com.ieltspath.learning.application.usecase.ApplyHumanReviewResultUseCase;
-import com.ieltspath.learning.application.usecase.HumanReviewUseCase;
-import com.ieltspath.learning.application.usecase.ListExaminerReviewsUseCase;
-import com.ieltspath.learning.domain.repository.KnowledgeEvidenceRepository;
-import com.ieltspath.learning.domain.vo.EvidenceSource;
-import com.ieltspath.learning.domain.vo.KnowledgeEvidence;
+import com.ieltspath.learning.application.mastery.service.LessonEvidenceReference;
+import com.ieltspath.learning.application.shared.exception.LearningRequestException;
+import com.ieltspath.learning.application.shared.port.LearningContentClient;
+import com.ieltspath.learning.application.staff.usecase.ListExaminerReviewsUseCase;
+import com.ieltspath.learning.application.writing.command.HumanReviewResult;
+import com.ieltspath.learning.application.writing.port.HumanReviewClient;
+import com.ieltspath.learning.application.writing.usecase.ApplyHumanReviewResultUseCase;
+import com.ieltspath.learning.application.writing.usecase.HumanReviewUseCase;
+import com.ieltspath.learning.domain.mastery.repository.KnowledgeEvidenceRepository;
+import com.ieltspath.learning.domain.mastery.vo.EvidenceSource;
+import com.ieltspath.learning.domain.mastery.vo.KnowledgeEvidence;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;

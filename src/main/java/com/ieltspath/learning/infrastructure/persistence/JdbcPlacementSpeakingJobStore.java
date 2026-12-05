@@ -2,7 +2,7 @@ package com.ieltspath.learning.infrastructure.persistence;
 
 import com.ieltspath.commonobservability.Correlation;
 import com.ieltspath.commonobservability.OutboxTraceContext;
-import com.ieltspath.learning.application.port.PlacementSpeakingJobStore;
+import com.ieltspath.learning.application.assessment.port.PlacementSpeakingJobStore;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;

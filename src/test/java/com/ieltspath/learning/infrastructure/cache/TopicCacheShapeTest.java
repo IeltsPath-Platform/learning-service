@@ -1,6 +1,6 @@
 package com.ieltspath.learning.infrastructure.cache;
 
-import com.ieltspath.learning.application.port.LearningContentClient;
+import com.ieltspath.learning.application.shared.port.LearningContentClient;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.RecordComponent;

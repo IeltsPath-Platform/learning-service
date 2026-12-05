@@ -1,6 +1,6 @@
 package com.ieltspath.learning.infrastructure.persistence;
 
-import com.ieltspath.learning.application.port.LearningContentClient;
+import com.ieltspath.learning.application.shared.port.LearningContentClient;
 
 import java.util.List;
 import java.util.UUID;

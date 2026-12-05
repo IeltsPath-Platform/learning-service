@@ -1,6 +1,6 @@
 package com.ieltspath.learning.infrastructure.persistence.mapper;
 
-import com.ieltspath.learning.domain.aggregate.LearningGoal;
+import com.ieltspath.learning.domain.study.aggregate.LearningGoal;
 import com.ieltspath.learning.infrastructure.persistence.entity.LearningGoalJpaEntity;
 import org.mapstruct.Mapper;
 

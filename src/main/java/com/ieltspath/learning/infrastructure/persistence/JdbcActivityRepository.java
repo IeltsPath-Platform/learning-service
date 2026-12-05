@@ -1,7 +1,7 @@
 package com.ieltspath.learning.infrastructure.persistence;
 
-import com.ieltspath.learning.domain.repository.ActivityRepository;
-import com.ieltspath.learning.domain.vo.ActivityCounts;
+import com.ieltspath.learning.domain.study.repository.ActivityRepository;
+import com.ieltspath.learning.domain.study.vo.ActivityCounts;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 

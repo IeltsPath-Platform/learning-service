@@ -11,7 +11,10 @@ import java.lang.reflect.AnnotatedElement;
 import java.util.ArrayList;
 import java.util.List;
 
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import com.ieltspath.learning.api.shared.controller.DeadLetterAdminController;
+import com.ieltspath.learning.api.study.controller.ActivityStatsController;
 
 class BusinessControllerRoleConventionTest {
     @Test
@@ -20,7 +23,10 @@ class BusinessControllerRoleConventionTest {
         scanner.addIncludeFilter(new AnnotationTypeFilter(Controller.class));
         List<String> violations = new ArrayList<>();
 
-        for (var candidate : scanner.findCandidateComponents("com.ieltspath.learning.api.controller")) {
+        var candidates = scanner.findCandidateComponents("com.ieltspath.learning.api");
+        assertFalse(candidates.isEmpty(), "No controllers found: the scanned package is wrong");
+
+        for (var candidate : candidates) {
             Class<?> controller = Class.forName(candidate.getBeanClassName());
             // Administrators' own views: activity statistics.
             // Dead-letter replay is an operator task on the message broker, not a business capability.

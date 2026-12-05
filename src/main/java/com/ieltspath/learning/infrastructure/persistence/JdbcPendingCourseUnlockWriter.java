@@ -1,9 +1,9 @@
 package com.ieltspath.learning.infrastructure.persistence;
 
-import com.ieltspath.learning.application.port.PendingCourseUnlockWriter;
-import com.ieltspath.learning.domain.entity.LearnerCourseUnlock;
-import com.ieltspath.learning.domain.repository.LearnerCourseUnlockRepository;
-import com.ieltspath.learning.domain.vo.LearningSkill;
+import com.ieltspath.learning.application.curriculum.port.PendingCourseUnlockWriter;
+import com.ieltspath.learning.domain.curriculum.entity.LearnerCourseUnlock;
+import com.ieltspath.learning.domain.curriculum.repository.LearnerCourseUnlockRepository;
+import com.ieltspath.learning.domain.shared.vo.LearningSkill;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
