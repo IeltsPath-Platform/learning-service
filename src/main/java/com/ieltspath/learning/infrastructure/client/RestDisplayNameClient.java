@@ -1,6 +1,7 @@
 package com.ieltspath.learning.infrastructure.client;
 
 import com.ieltspath.commonsecurity.header.SecurityHeaders;
+import com.ieltspath.commonresilience.DownstreamRequestFactory;
 import com.ieltspath.commonresilience.CallKind;
 import com.ieltspath.commonresilience.ResilientCall;
 import com.ieltspath.learning.application.port.DisplayNameClient;
@@ -9,7 +10,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
-import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 
@@ -32,9 +32,7 @@ public class RestDisplayNameClient implements DisplayNameClient {
     public RestDisplayNameClient(RestClient.Builder builder,
                                  @Value("${learning.user.base-url:http://localhost:8081}") String userBaseUrl,
                                  ResilientCall resilientCall) {
-        SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();
-        requestFactory.setConnectTimeout(Duration.ofSeconds(2));
-        requestFactory.setReadTimeout(Duration.ofSeconds(3));
+        var requestFactory = DownstreamRequestFactory.create(Duration.ofSeconds(3));
         restClient = builder.requestFactory(requestFactory).baseUrl(userBaseUrl).build();
         this.resilientCall = resilientCall;
     }
