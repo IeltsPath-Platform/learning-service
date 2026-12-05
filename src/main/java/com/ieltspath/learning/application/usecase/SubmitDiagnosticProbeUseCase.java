@@ -19,6 +19,8 @@ import com.ieltspath.learning.application.service.ItemGrading;
 import com.ieltspath.learning.application.service.LessonEvidenceReference;
 import com.ieltspath.learning.application.service.MasteryProfileUpdater;
 import com.ieltspath.learning.application.service.ErrorTrapEvidence;
+import com.ieltspath.learning.application.service.ErrorTrapReviews;
+import com.ieltspath.learning.application.service.TrapReviewCompletion;
 import com.ieltspath.learning.application.service.ErrorTrapCatalog;
 import com.ieltspath.learning.application.service.DiagnosticPreparation;
 import com.ieltspath.learning.domain.repository.DiagnosticRepository;
@@ -62,6 +64,7 @@ public class SubmitDiagnosticProbeUseCase {
     private final MasteryProfileUpdater masteryProfiles;
     private final DiagnosticFlow flow;
     private final ErrorTrapEvidence errorTrapEvidence;
+    private final TrapReviewCompletion trapReviews;
     private final DiagnosticPreparation preparation;
     private final ObjectMapper json;
     private final TransactionTemplate transaction;
@@ -73,7 +76,8 @@ public class SubmitDiagnosticProbeUseCase {
                                         KnowledgeEvidenceRepository evidence, QuestionEvents questionEvents,
                                         MasteryProfileUpdater masteryProfiles, DiagnosticFlow flow,
                                         ErrorTrapEvidence errorTrapEvidence, DiagnosticPreparation preparation,
-                                        ObjectMapper json, PlatformTransactionManager transactionManager) {
+                                        ObjectMapper json, PlatformTransactionManager transactionManager,
+                                        TrapReviewCompletion trapReviews) {
         this.lock = lock;
         this.diagnostics = diagnostics;
         this.attempts = attempts;
@@ -84,6 +88,7 @@ public class SubmitDiagnosticProbeUseCase {
         this.masteryProfiles = masteryProfiles;
         this.flow = flow;
         this.errorTrapEvidence = errorTrapEvidence;
+        this.trapReviews = trapReviews;
         this.preparation = preparation;
         this.json = json;
         this.transaction = new TransactionTemplate(transactionManager);
@@ -124,7 +129,11 @@ public class SubmitDiagnosticProbeUseCase {
                     ? preparation.describeOnly() : preparation.forSources(userId, List.of(owned.knowledgePointId()));
             ProbeSubmissionRead read = transaction.execute(status -> submitUnderLock(userId, sessionId, probeId,
                     command, owned, version, graded, trapCatalog, errorTexts, diagnosticData));
-            if (!read.retry()) return read.result();
+            if (!read.retry()) {
+                // Optional error-pattern reviews ask Content, so they are made once the submission has committed.
+                trapReviews.run(userId, null, read.dueTraps(), null);
+                return read.result();
+            }
         }
         throw new LearningRequestException(409, "PROBE_CLOSED", "Câu hỏi kiểm tra chẩn đoán đã thay đổi trong lúc nộp.");
     }
@@ -144,7 +153,7 @@ public class SubmitDiagnosticProbeUseCase {
                 && command.requestId().equals(probe.requestId());
         if (replay) {
             var stored = diagnostics.probeResponse(probe.id());
-            if (stored.isPresent()) return ProbeSubmissionRead.done(readResponse(stored.get()));
+            if (stored.isPresent()) return ProbeSubmissionRead.done(readResponse(stored.get()), List.of());
         }
         if (replay && !preparedProbe.packageVersionId().equals(probe.packageVersionId())) {
             return ProbeSubmissionRead.retryRead();
@@ -157,7 +166,8 @@ public class SubmitDiagnosticProbeUseCase {
             throw new LearningRequestException(409, "PROBE_CLOSED", "Câu hỏi kiểm tra chẩn đoán đã đóng.");
         }
         if (!replay && candidatesBecameStale(userId, diagnosticData)) return ProbeSubmissionRead.retryRead();
-        if (!replay) record(userId, probe, command, graded, trapCatalog, diagnosticData);
+        List<ErrorTrapReviews.DueTrap> dueTraps = replay ? List.of()
+                : record(userId, probe, command, graded, trapCatalog, diagnosticData);
         List<SubmissionResult.AnswerResult> results = new ArrayList<>();
         for (int index = 0; index < graded.items().size(); index++) {
             Item item = graded.items().get(index);
@@ -174,7 +184,7 @@ public class SubmitDiagnosticProbeUseCase {
                 graded.correct(), graded.total(), List.copyOf(results), transcript, current.status().name(),
                 current.conclusionKnowledgePointIds());
         if (!replay) saveResponse(probeId, result);
-        return ProbeSubmissionRead.done(result);
+        return ProbeSubmissionRead.done(result, dueTraps);
     }
 
     private boolean candidatesBecameStale(UUID userId, DiagnosticFlow.Prepared prepared) {
@@ -184,8 +194,9 @@ public class SubmitDiagnosticProbeUseCase {
                 && candidates.stream().allMatch(candidate -> assigned.contains(candidate.packageId())));
     }
 
-    private void record(UUID userId, DiagnosticProbe probe, SubmitExerciseCommand command, ItemGrading.Graded graded,
-                        ErrorTraps trapCatalog, DiagnosticFlow.Prepared diagnosticData) {
+    private List<ErrorTrapReviews.DueTrap> record(UUID userId, DiagnosticProbe probe, SubmitExerciseCommand command,
+                                                  ItemGrading.Graded graded, ErrorTraps trapCatalog,
+                                                  DiagnosticFlow.Prepared diagnosticData) {
         UUID probedPoint = probe.knowledgePointId();
         Map<UUID, Long> durations = AnswerDurations.of(command.answers());
         List<KnowledgeEvidence> answers = new ArrayList<>();
@@ -212,7 +223,7 @@ public class SubmitDiagnosticProbeUseCase {
         questionEvents.record(events);
         evidence.append(userId, answers);
         masteryProfiles.recordEvidence(userId, answers, withoutMilestone);
-        errorTrapEvidence.createReviews(userId, null, answers);
+        List<ErrorTrapReviews.DueTrap> dueTraps = errorTrapEvidence.dueReviews(userId, answers);
 
         boolean passed = PassMark.passes(graded.correct(), graded.total());
         diagnostics.answerProbe(probe.id(), graded.correct(), graded.total(), passed, command.requestId());
@@ -221,13 +232,15 @@ public class SubmitDiagnosticProbeUseCase {
                 DiagnosticProbe.Status.ANSWERED, graded.correct(), graded.total(), passed, command.requestId(), null);
         flow.afterAnswer(diagnostics.findSession(userId, probe.sessionId()).orElseThrow(), answered, passed,
                 diagnosticData);
+        return dueTraps;
     }
 
-    private record ProbeSubmissionRead(DiagnosticProbeSubmissionResult result, boolean retry) {
-        static ProbeSubmissionRead done(DiagnosticProbeSubmissionResult result) {
-            return new ProbeSubmissionRead(result, false);
+    private record ProbeSubmissionRead(DiagnosticProbeSubmissionResult result, List<ErrorTrapReviews.DueTrap> dueTraps,
+                                       boolean retry) {
+        static ProbeSubmissionRead done(DiagnosticProbeSubmissionResult result, List<ErrorTrapReviews.DueTrap> dueTraps) {
+            return new ProbeSubmissionRead(result, dueTraps, false);
         }
-        static ProbeSubmissionRead retryRead() { return new ProbeSubmissionRead(null, true); }
+        static ProbeSubmissionRead retryRead() { return new ProbeSubmissionRead(null, List.of(), true); }
     }
 
     private void saveResponse(UUID probeId, DiagnosticProbeSubmissionResult result) {
