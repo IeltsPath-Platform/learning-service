@@ -1,6 +1,7 @@
 package com.ieltspath.learning.infrastructure.client;
 
 import com.ieltspath.commonsecurity.header.SecurityHeaders;
+import com.ieltspath.commonresilience.DownstreamRequestFactory;
 import com.ieltspath.commonresilience.CallKind;
 import com.ieltspath.commonresilience.DownstreamUnavailableException;
 import com.ieltspath.commonresilience.ResilientCall;
@@ -15,7 +16,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpHeaders;
-import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
@@ -41,9 +41,7 @@ public class RestLearningContentClient implements LearningContentClient {
     public RestLearningContentClient(RestClient.Builder builder,
                                      @Value("${learning.content.base-url:http://localhost:8082}") String contentBaseUrl,
                                      ResilientCall resilientCall, LearningWorkerTokenProvider workerTokens) {
-        SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();
-        requestFactory.setConnectTimeout(Duration.ofSeconds(2));
-        requestFactory.setReadTimeout(Duration.ofSeconds(5));
+        var requestFactory = DownstreamRequestFactory.create();
         restClient = builder.requestFactory(requestFactory).baseUrl(contentBaseUrl).build();
         this.resilientCall = resilientCall;
         this.workerToken = () -> java.util.Optional.of(workerTokens.token());
