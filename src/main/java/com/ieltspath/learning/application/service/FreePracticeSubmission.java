@@ -60,9 +60,22 @@ public class FreePracticeSubmission {
         this.gamificationRecorder = gamificationRecorder;
     }
 
-    /** The caller has checked that the attempt is the learner's, open, and that this request id is new. */
-    public PracticeSubmission submit(UUID userId, PracticeAttempt attempt, SubmitExerciseCommand command) {
-        var version = content.getPackageVersion(attempt.packageVersionId());
+    /**
+     * The answer, and the error-pattern reviews it made due: the caller creates those with {@link TrapReviewCompletion} once
+     * the submission has committed, because finding their practice sets asks Content.
+     */
+    public record Result(PracticeSubmission response, List<ErrorTrapReviews.DueTrap> dueTraps) {
+        public static Result of(PracticeSubmission response) { return new Result(response, List.of()); }
+    }
+
+    /**
+     * The caller has checked that the attempt is the learner's, open, and that this request id is new, and runs this in a
+     * transaction under {@link RemoteReads}: what Content answers (the package, the error texts, the question difficulties) is
+     * asked outside the transaction, and this runs again with the answer. Nothing is written before the last of those reads.
+     */
+    public Result submit(UUID userId, PracticeAttempt attempt, SubmitExerciseCommand command, RemoteReads reads) {
+        var version = reads.get(RemoteReads.key("packageVersion", attempt.packageVersionId()),
+                () -> content.getPackageVersion(attempt.packageVersionId()));
         if (ItemGrading.orderedItems(version).stream().anyMatch(ItemGrading::isEssay)) {
             throw new LearningRequestException(409, "FREE_PRACTICE_ESSAY_UNSUPPORTED",
                     "Luyện tập tự do không hỗ trợ bài viết luận.");
@@ -77,7 +90,9 @@ public class FreePracticeSubmission {
         List<PracticeSubmission.Answer> results = new ArrayList<>();
         ErrorTraps trapCatalog = errorTrapEvidence.loadIfNeeded(
                 graded.items().stream().anyMatch(item -> item.answerSpec().get("distractors") instanceof Map<?, ?>));
-        Map<String, ErrorTypeTexts.Text> errorTexts = errorTrapEvidence.errorTexts(graded.errorCodes());
+        // Content is asked for the texts only when some answer carries an error code, as before.
+        Map<String, ErrorTypeTexts.Text> errorTexts = graded.errorCodes().stream().noneMatch(java.util.Objects::nonNull)
+                ? Map.of() : reads.get(RemoteReads.key("errorTexts"), () -> errorTrapEvidence.errorTexts(graded.errorCodes()));
         Set<UUID> withoutMilestone = new java.util.HashSet<>();
         for (int index = 0; index < graded.items().size(); index++) {
             var item = graded.items().get(index);
@@ -101,8 +116,11 @@ public class FreePracticeSubmission {
                     errorTrapEvidence.practiceFeedback(graded.errorCodes().get(index), errorTexts),
                     submitted.get(item.questionVersionId())));
         }
+        List<UUID> correctQuestionIds = graded.correctQuestionIds();
         GamificationSummary xp = counted
-                ? gamificationRecorder.recordCorrectAnswers(userId, command.requestId(), graded.correctQuestionIds())
+                ? gamificationRecorder.recordCorrectAnswers(userId, command.requestId(), correctQuestionIds,
+                        () -> reads.get(RemoteReads.key("questionDifficulties", correctQuestionIds),
+                                () -> gamificationRecorder.difficultiesOf(correctQuestionIds)))
                 : gamificationRecorder.current(userId);
         int wrong = 0;
         for (int index = 0; index < graded.items().size(); index++) {
@@ -118,7 +136,6 @@ public class FreePracticeSubmission {
         questionEvents.record(events);
         evidence.append(userId, firstAnswers);
         masteryProfiles.recordEvidence(userId, firstAnswers, withoutMilestone);
-        errorTrapEvidence.createReviews(userId, null, firstAnswers);
-        return response;
+        return new Result(response, errorTrapEvidence.dueReviews(userId, firstAnswers));
     }
 }
