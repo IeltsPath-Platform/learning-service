@@ -33,7 +33,8 @@ class GetTopicLessonsLockedTopicTest {
     private final PaywallGate paywall = mock(PaywallGate.class);
     private final PaywallGate.Request request = mock(PaywallGate.Request.class);
     private final GetTopicLessonsUseCase useCase =
-            new GetTopicLessonsUseCase(content, access, progress, practice, paywall);
+            new GetTopicLessonsUseCase(content, content, access, progress, practice, paywall,
+                    mock(org.springframework.transaction.PlatformTransactionManager.class));
     private final UUID user = UUID.randomUUID();
     private final UUID topic = UUID.randomUUID();
     private final UUID course = UUID.randomUUID();
@@ -45,9 +46,11 @@ class GetTopicLessonsLockedTopicTest {
 
     private void lockedTopic(boolean hasTest) {
         var progressRow = new TopicProgress(topic, 2, null, LearningSkill.READING, hasTest);
-        when(access.topic(user, topic)).thenReturn(progressRow);
+        when(access.topic(org.mockito.ArgumentMatchers.eq(user), org.mockito.ArgumentMatchers.eq(topic), any()))
+                .thenReturn(progressRow);
         when(access.status(user, topic)).thenReturn(TopicStatus.LOCKED);
-        when(paywall.forLearner(user)).thenReturn(request);
+        when(paywall.forLearner(org.mockito.ArgumentMatchers.eq(user), org.mockito.ArgumentMatchers.<Set<UUID>>any()))
+                .thenReturn(request);
         when(content.getTopicLessons(topic)).thenReturn(List.of(lesson("L2", 2, 5), lesson("L1", 1, 4)));
         when(request.freePreview(any(), any())).thenReturn(false);
     }
@@ -65,6 +68,8 @@ class GetTopicLessonsLockedTopicTest {
         assertTrue(result.lessons().stream().allMatch(row -> row.blockingReviewId() == null));
         verify(progress, never()).findByTopic(any(), any());
         verify(practice, never()).forTopic(any(), any(), any());
+        verify(practice, never()).forTopic(any(), any(), any(), any());
+        verify(content, never()).topicPracticeSets(any());
     }
 
     @Test
