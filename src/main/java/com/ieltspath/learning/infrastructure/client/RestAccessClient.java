@@ -1,6 +1,7 @@
 package com.ieltspath.learning.infrastructure.client;
 
 import com.ieltspath.commonsecurity.header.SecurityHeaders;
+import com.ieltspath.commonresilience.DownstreamRequestFactory;
 import com.ieltspath.commonresilience.CallKind;
 import com.ieltspath.commonresilience.DownstreamUnavailableException;
 import com.ieltspath.commonresilience.ResilientCall;
@@ -11,13 +12,11 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
-import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
 
-import java.time.Duration;
 import java.util.UUID;
 import java.util.function.Supplier;
 
@@ -33,9 +32,7 @@ public class RestAccessClient implements AccessClient {
     public RestAccessClient(RestClient.Builder builder,
                             @Value("${learning.access.base-url:http://localhost:8084}") String accessBaseUrl,
                             ResilientCall resilientCall, LearningWorkerTokenProvider workerTokens) {
-        SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();
-        requestFactory.setConnectTimeout(Duration.ofSeconds(2));
-        requestFactory.setReadTimeout(Duration.ofSeconds(5));
+        var requestFactory = DownstreamRequestFactory.create();
         restClient = builder.requestFactory(requestFactory).baseUrl(accessBaseUrl).build();
         this.resilientCall = resilientCall;
         this.workerToken = () -> java.util.Optional.of(workerTokens.token());
