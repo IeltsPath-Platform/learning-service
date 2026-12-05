@@ -29,6 +29,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.containers.PostgreSQLContainer;
@@ -107,10 +108,14 @@ class LessonSubmissionIntegrationTest {
     @Autowired LearnerCurriculumRepository curricula;
     @Autowired KnowledgePointCatalogRepository catalogs;
     @Autowired PlatformTransactionManager transactions;
+    @Autowired com.ieltspath.learning.application.review.service.ErrorTypeTexts errorTypeTexts;
     @MockitoBean LearningContentClient content;
 
     @BeforeEach
     void resetDataAndCurriculum() {
+        // The error type texts are kept in memory for minutes (30 seconds after a failed read); a test that made Content
+        // fail or return nothing would otherwise leak that into the next one.
+        ReflectionTestUtils.setField(errorTypeTexts, "entry", null);
         LearningContentClientTestSupport.stubLessonAccessSummaries(content);
         jdbc.execute("""
                 TRUNCATE review_theory_checks, diagnostic_probes, diagnostic_sessions,review_sets, review_items, practice_attempts, lesson_practice_passes,
