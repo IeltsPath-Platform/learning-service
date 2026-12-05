@@ -1,5 +1,6 @@
 package com.ieltspath.learning.application.review.usecase;
 
+import com.ieltspath.learning.application.shared.port.PracticeContent;
 import com.ieltspath.learning.application.curriculum.service.CompletedLessonLocator;
 import com.ieltspath.learning.application.mastery.result.ErrorTrapResult;
 import com.ieltspath.learning.application.mastery.service.ErrorTrapCatalog;
@@ -8,7 +9,6 @@ import com.ieltspath.learning.application.review.result.ReviewBasketResult.Optio
 import com.ieltspath.learning.application.review.result.ReviewBasketResult.RequiredItem;
 import com.ieltspath.learning.application.review.result.ReviewBasketResult;
 import com.ieltspath.learning.application.review.service.ErrorTypeTexts;
-import com.ieltspath.learning.application.shared.port.LearningContentClient;
 import com.ieltspath.learning.domain.mastery.aggregate.MasteryProfile;
 import com.ieltspath.learning.domain.mastery.repository.MasteryProfileRepository;
 import com.ieltspath.learning.domain.mastery.service.MainErrorRule;
@@ -41,7 +41,7 @@ public class GetReviewBasketUseCase {
     private final MasteryProfileRepository profiles;
     private final ReviewItemRepository reviews;
     private final PracticeAttemptRepository attempts;
-    private final LearningContentClient content;
+    private final PracticeContent content;
     private final KnowledgePointDirectory directory;
     private final ErrorTrapCatalog errorTraps;
     private final ErrorTypeTexts errorTypeTexts;
@@ -51,7 +51,7 @@ public class GetReviewBasketUseCase {
 
     @Autowired
     public GetReviewBasketUseCase(MasteryProfileRepository profiles, ReviewItemRepository reviews,
-                                  PracticeAttemptRepository attempts, LearningContentClient content,
+                                  PracticeAttemptRepository attempts, PracticeContent content,
                                   KnowledgePointDirectory directory, ErrorTrapCatalog errorTraps,
                                   ErrorTypeTexts errorTypeTexts, CompletedLessonLocator lessonLocator,
                                   @Value("${learning.free-practice.reserve:2}") int reserve) {

@@ -1,12 +1,12 @@
 package com.ieltspath.learning.application.shared.service;
 
+import com.ieltspath.learning.application.shared.port.CurriculumContent;
 import com.ieltspath.learning.application.shared.exception.AccessUnavailableException;
 import com.ieltspath.learning.application.shared.port.AccessClient;
 import com.ieltspath.learning.application.shared.port.LearningContentClient.KnowledgePoint;
 import com.ieltspath.learning.application.shared.port.LearningContentClient.Lesson;
 import com.ieltspath.learning.application.shared.port.LearningContentClient.LessonSummary;
 import com.ieltspath.learning.application.shared.port.LearningContentClient.Topic;
-import com.ieltspath.learning.application.shared.port.LearningContentClient;
 import com.ieltspath.learning.domain.curriculum.aggregate.LessonProgress;
 import com.ieltspath.learning.domain.curriculum.entity.LearnerCourseUnlock;
 import com.ieltspath.learning.domain.curriculum.exception.LearningGateException;
@@ -32,10 +32,10 @@ public class PaywallGate {
     private final AccessClient access;
     private final LearnerCourseUnlockRepository unlocks;
     private final LessonProgressRepository progress;
-    private final LearningContentClient content;
+    private final CurriculumContent content;
 
     public PaywallGate(AccessClient access, LearnerCourseUnlockRepository unlocks,
-                       LessonProgressRepository progress, LearningContentClient content) {
+                       LessonProgressRepository progress, CurriculumContent content) {
         this.access = access;
         this.unlocks = unlocks;
         this.progress = progress;

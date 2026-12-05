@@ -1,11 +1,10 @@
 package com.ieltspath.learning.application.practice.usecase;
 
+import com.ieltspath.learning.application.shared.port.PracticeContent;
 import com.ieltspath.learning.application.curriculum.command.SubmitExerciseCommand;
 import com.ieltspath.learning.application.gamification.service.GamificationRecorder;
 import com.ieltspath.learning.application.gamification.service.HeartsService;
-import com.ieltspath.learning.application.mastery.service.ErrorTrapCatalog;
 import com.ieltspath.learning.application.mastery.service.ErrorTrapEvidence;
-import com.ieltspath.learning.application.mastery.service.FirstAttemptMistakes;
 import com.ieltspath.learning.application.mastery.service.LessonEvidenceReference;
 import com.ieltspath.learning.application.mastery.service.MasteryProfileUpdater;
 import com.ieltspath.learning.application.mastery.service.QuestionEvents;
@@ -13,7 +12,10 @@ import com.ieltspath.learning.application.practice.service.AnswerDurations;
 import com.ieltspath.learning.application.practice.service.FreePracticeSubmission;
 import com.ieltspath.learning.application.practice.service.ItemGrading;
 import com.ieltspath.learning.application.practice.service.PracticeAccess;
+import com.ieltspath.learning.application.practice.service.PracticeAnswerSources;
+import com.ieltspath.learning.application.practice.service.PracticeAnswerSources.GradedEssay;
 import com.ieltspath.learning.application.practice.service.PracticeProgress;
+import com.ieltspath.learning.application.practice.service.PracticeReviewPlanner;
 import com.ieltspath.learning.application.practice.service.SubmittedAnswers;
 import com.ieltspath.learning.application.review.service.CriterionReviewCompletion;
 import com.ieltspath.learning.application.review.service.ErrorTrapReviews;
@@ -21,12 +23,8 @@ import com.ieltspath.learning.application.review.service.TrapReviewCompletion;
 import com.ieltspath.learning.application.shared.exception.LearningRequestException;
 import com.ieltspath.learning.application.shared.port.LearnerLock;
 import com.ieltspath.learning.application.shared.port.LearningContentClient.Item;
-import com.ieltspath.learning.application.shared.port.LearningContentClient.LessonPracticeSet;
 import com.ieltspath.learning.application.shared.port.LearningContentClient.PackageVersion;
-import com.ieltspath.learning.application.shared.port.LearningContentClient;
 import com.ieltspath.learning.application.shared.service.RemoteReads;
-import com.ieltspath.learning.application.speaking.service.SpeakingPracticeBand;
-import com.ieltspath.learning.application.speaking.service.SpeakingPracticeSettings;
 import com.ieltspath.learning.application.speaking.service.SpeakingResultSignals;
 import com.ieltspath.learning.application.writing.service.WritingCriterionReviews;
 import com.ieltspath.learning.domain.curriculum.service.LessonHintPolicy;
@@ -45,19 +43,12 @@ import com.ieltspath.learning.domain.practice.vo.PracticeOrigin;
 import com.ieltspath.learning.domain.practice.vo.PracticeSubmission;
 import com.ieltspath.learning.domain.review.repository.ReviewItemRepository;
 import com.ieltspath.learning.domain.review.service.PracticeReviewRule;
-import com.ieltspath.learning.domain.review.service.ReviewRule;
-import com.ieltspath.learning.domain.review.vo.PendingReview;
 import com.ieltspath.learning.domain.review.vo.PracticeReviewCandidate;
 import com.ieltspath.learning.domain.review.vo.PromotedReview;
 import com.ieltspath.learning.domain.shared.vo.LearningSkill;
 import com.ieltspath.learning.domain.speaking.aggregate.SpeakingSubmission;
-import com.ieltspath.learning.domain.speaking.repository.SpeakingSubmissionRepository;
-import com.ieltspath.learning.domain.speaking.vo.SpeakingSubmissionStatus;
 import com.ieltspath.learning.domain.writing.aggregate.WritingSubmission;
-import com.ieltspath.learning.domain.writing.repository.HumanReviewOutcomeRepository;
-import com.ieltspath.learning.domain.writing.repository.WritingSubmissionRepository;
 import com.ieltspath.learning.domain.writing.vo.FailedWritingCriterion;
-import com.ieltspath.learning.domain.writing.vo.WritingSubmissionStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -71,22 +62,18 @@ import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
-import java.util.Optional;
-import java.util.stream.Collectors;
 
 @Service
 public class SubmitPracticeAttemptUseCase {
-    private static final int MIN_SET_QUESTIONS = 3;
-    private static final Set<String> SUGGESTION_TRIGGERS = Set.of("PRACTICE", "ERROR_PATTERN");
     private final LearnerLock lock;
     private final PracticeAccess access;
-    private final LearningContentClient content;
+    private final PracticeContent content;
     private final PracticeAttemptRepository attempts;
     private final ReviewItemRepository reviews;
     private final KnowledgeEvidenceRepository evidence;
-    private final WritingSubmissionRepository essays;
     private final PracticeProgress progress;
-    private final FirstAttemptMistakes mistakes;
+    private final PracticeReviewPlanner reviewPlanner;
+    private final PracticeAnswerSources answerSources;
     private final QuestionEvents questionEvents;
     private final MasteryProfileUpdater masteryProfiles;
     private final FreePracticeSubmission freePractice;
@@ -95,30 +82,23 @@ public class SubmitPracticeAttemptUseCase {
     private final HeartsService hearts;
     private final WritingCriterionReviews criterionReviews;
     private final ErrorTrapEvidence errorTrapEvidence;
-    private final SpeakingSubmissionRepository speaking;
-    private final SpeakingPracticeSettings speakingSettings;
-    private final HumanReviewOutcomeRepository outcomes;
     private final TrapReviewCompletion trapReviews;
     private final CriterionReviewCompletion criterionCompletion;
-    private com.ieltspath.learning.domain.staff.repository.AiResultReportRepository aiReports;
     private final ItemGrading grading = new ItemGrading();
     private final LessonHintPolicy hints = new LessonHintPolicy();
-    private final PracticeReviewRule reviewRule = new PracticeReviewRule();
     private final WritingEvidenceRule writingEvidence = new WritingEvidenceRule();
     private final SpeakingEvidenceRule speakingEvidence = new SpeakingEvidenceRule();
     private final Clock clock = Clock.systemUTC();
 
     @Autowired
-    public SubmitPracticeAttemptUseCase(LearnerLock lock, PracticeAccess access, LearningContentClient content,
+    public SubmitPracticeAttemptUseCase(LearnerLock lock, PracticeAccess access, PracticeContent content,
                                         PracticeAttemptRepository attempts, ReviewItemRepository reviews,
                                         KnowledgeEvidenceRepository evidence, PracticeProgress progress,
-                                        FirstAttemptMistakes mistakes, WritingSubmissionRepository essays,
+                                        PracticeReviewPlanner reviewPlanner, PracticeAnswerSources answerSources,
                                         QuestionEvents questionEvents, MasteryProfileUpdater masteryProfiles,
                                         FreePracticeSubmission freePractice, GamificationRecorder gamificationRecorder,
                                         HeartsService hearts, WritingCriterionReviews criterionReviews,
-                                        ErrorTrapEvidence errorTrapEvidence, SpeakingSubmissionRepository speaking,
-                                        SpeakingPracticeSettings speakingSettings,
-                                        HumanReviewOutcomeRepository outcomes,
+                                        ErrorTrapEvidence errorTrapEvidence,
             PlatformTransactionManager transactionManager, TrapReviewCompletion trapReviews,
             CriterionReviewCompletion criterionCompletion) {
         this.trapReviews = trapReviews;
@@ -131,8 +111,8 @@ public class SubmitPracticeAttemptUseCase {
         this.reviews = reviews;
         this.evidence = evidence;
         this.progress = progress;
-        this.mistakes = mistakes;
-        this.essays = essays;
+        this.reviewPlanner = reviewPlanner;
+        this.answerSources = answerSources;
         this.questionEvents = questionEvents;
         this.masteryProfiles = masteryProfiles;
         this.freePractice = freePractice;
@@ -140,9 +120,6 @@ public class SubmitPracticeAttemptUseCase {
         this.hearts = hearts;
         this.criterionReviews = criterionReviews;
         this.errorTrapEvidence = errorTrapEvidence;
-        this.speaking = speaking;
-        this.speakingSettings = speakingSettings;
-        this.outcomes = outcomes;
     }
 
     /** Wrong objective answers; essay and recorded items are graded by someone else and never cost a heart. */
@@ -211,24 +188,18 @@ public class SubmitPracticeAttemptUseCase {
         var lesson = access.require(userId, reads.get(RemoteReads.key("lesson", lessonId), () -> access.load(lessonId)));
         var version = reads.get(RemoteReads.key("packageVersion", attempt.packageVersionId()),
                 () -> content.getPackageVersion(attempt.packageVersionId()));
-        Map<UUID, GradedEssay> essaysByQuestion = gradedEssays(userId, attempt, version);
+        Map<UUID, GradedEssay> essaysByQuestion = answerSources.gradedEssays(userId, attempt, version);
         Map<UUID, Boolean> essayPassed = new HashMap<>();
         essaysByQuestion.forEach((question, essay) -> essayPassed.put(question, essay.passed()));
-        Map<UUID, SpeakingSubmission> recordedByQuestion = gradedRecordings(userId, attempt, version);
+        Map<UUID, SpeakingSubmission> recordedByQuestion = answerSources.gradedRecordings(userId, attempt, version);
         Map<UUID, Item> itemsByQuestion = new HashMap<>();
         ItemGrading.orderedItems(version).forEach(item -> itemsByQuestion.put(item.questionVersionId(), item));
         recordedByQuestion.forEach((question, answer) ->
-                essayPassed.put(question, recordedPassed(itemsByQuestion.get(question), answer)));
+                essayPassed.put(question, answerSources.recordedPassed(itemsByQuestion.get(question), answer)));
         var graded = grading.grade(version, command.answers(), "Bộ bài luyện tập", essayPassed);
         // A grading whose score an examiner found wrong (an accepted report) still decides the pass, but is no evidence
         // and raises no review: the learner may submit the set after the report was decided.
-        Set<UUID> gradingIds = new HashSet<>();
-        essaysByQuestion.values().forEach(essay -> {
-            if (essay.submission() != null && essay.submission().id() != null) gradingIds.add(essay.submission().id());
-        });
-        recordedByQuestion.values().forEach(recording -> { if (recording.id() != null) gradingIds.add(recording.id()); });
-        Set<UUID> discreditedGradings = aiReports == null || gradingIds.isEmpty()
-                ? Set.of() : aiReports.acceptedForScore(userId, gradingIds);
+        Set<UUID> discreditedGradings = answerSources.discreditedGradings(userId, essaysByQuestion, recordedByQuestion);
         Set<UUID> revealed = attempts.revealedPackageIds(userId);
         boolean counted = !revealed.contains(attempt.packageId());
         List<KnowledgeEvidence> firstAnswers = new ArrayList<>();
@@ -289,7 +260,7 @@ public class SubmitPracticeAttemptUseCase {
             } else if (recorded != null) {
                 // Only a speech the grader could trust is evidence; otherwise the answer is shown but moves nothing.
                 if (SpeakingResultSignals.usableAsEvidence(recorded)) {
-                    var spoken = speakingEvidence.derive(kps, BigDecimal.valueOf(passBandOf(item)), grade.correct(),
+                    var spoken = speakingEvidence.derive(kps, BigDecimal.valueOf(answerSources.passBandOf(item)), grade.correct(),
                             SpeakingResultSignals.criteria(recorded), SpeakingResultSignals.errorCodes(recorded),
                             trapCatalog == null ? Map.of() : trapCatalog.trapKpByCode());
                     evidenceByKp.putAll(spoken.correctByKnowledgePoint());
@@ -329,45 +300,11 @@ public class SubmitPracticeAttemptUseCase {
                     submittedAnswers.get(item.questionVersionId())));
         }
         criterionOnly.removeAll(itemKps);
-        List<PracticeReviewCandidate> candidates = List.of();
-        List<PromotedReview> promoted = List.of();
-        if (counted && !graded.passed()) {
-            Set<UUID> kps = new HashSet<>();
-            for (var item : outcomes) kps.addAll(item.knowledgePointIds());
-            Set<UUID> excluded = new HashSet<>(revealed);
-            excluded.add(attempt.packageId());
-            List<UUID> availabilityPoints = kps.stream().sorted(Comparator.comparing(UUID::toString)).toList();
-            List<UUID> availabilityExcluded = excluded.stream().sorted(Comparator.comparing(UUID::toString)).toList();
-            Map<UUID, Integer> availability = kps.isEmpty() ? Map.of()
-                    : reads.get(RemoteReads.key("practiceSetAvailability", availabilityPoints, availabilityExcluded),
-                            () -> unseenSets(availabilityPoints, availabilityExcluded));
-            Set<UUID> blockingKps = new HashSet<>();
-            Set<UUID> suggestionKps = new HashSet<>();
-            Set<UUID> otherOptionalKps = new HashSet<>();
-            for (PendingReview review : reviews.findPending(userId)) {
-                if (review.blocking()) blockingKps.add(review.knowledgePointId());
-                else if (SUGGESTION_TRIGGERS.contains(review.triggerKind())) suggestionKps.add(review.knowledgePointId());
-                else otherOptionalKps.add(review.knowledgePointId());
-            }
-            var needs = reviewNeeds(graded, outcomes, outcomesBySkill, blockingKps, availability);
-            // Weak again while the system's suggestion is still pending: that review now blocks.
-            Set<UUID> repeatKps = needs.stream().map(PracticeReviewRule.Need::knowledgePointId)
-                    .filter(suggestionKps::contains).collect(Collectors.toSet());
-            promoted = reviews.promoteSuggestionsToBlocking(userId, repeatKps);
-            // First weakness: a suggestion. A point holding a review the learner picked gets no second review.
-            var fresh = needs.stream().filter(need -> !suggestionKps.contains(need.knowledgePointId())
-                    && !otherOptionalKps.contains(need.knowledgePointId())).toList();
-            Set<UUID> wrongInLesson = fresh.isEmpty() ? Set.of() : mistakes.of(userId, lesson);
-            Map<UUID, LearningSkill> kpSkills = new HashMap<>();
-            if (!fresh.isEmpty()) evidence.findMasteryHistories(userId).stream().filter(history -> history.skill() != null)
-                    .forEach(history -> kpSkills.put(history.knowledgePointId(), history.skill()));
-            candidates = fresh.stream().map(need -> {
-                var start = ReviewRule.initialStage(need.kpPercent(), wrongInLesson.contains(need.knowledgePointId()));
-                return new PracticeReviewCandidate(UUID.randomUUID(), attempt.lessonId(), need.knowledgePointId(),
-                        kpSkills.getOrDefault(need.knowledgePointId(), attempt.skill()), attempt.id(), need.kpPercent(),
-                        start.stage(), start.theoryReason(), false);
-            }).toList();
-        }
+        var reviewPlan = counted && !graded.passed()
+                ? reviewPlanner.plan(userId, attempt, lesson, graded, outcomes, outcomesBySkill, revealed, reads)
+                : PracticeReviewPlanner.Plan.none();
+        List<PracticeReviewCandidate> candidates = reviewPlan.candidates();
+        List<PromotedReview> promoted = reviewPlan.promoted();
         String transcript = ItemGrading.orderedSections(version).stream().filter(section -> section.audio() != null)
                 .map(section -> section.audio().transcript()).findFirst().orElse(null);
         List<PracticeSubmission.ReviewCreated> created = new ArrayList<>();
@@ -399,105 +336,5 @@ public class SubmitPracticeAttemptUseCase {
                 reads.get(RemoteReads.key("lessonSets", lessonId), () -> progress.lessonSets(lessonId)));
         return new Outcome(response, dueTraps, counted ? failedCriteria : List.of(), counted ? failedSpeaking : List.of(),
                 lessonId, attempt.id());
-    }
-
-    private Map<UUID, Integer> unseenSets(List<UUID> points, List<UUID> excluded) {
-        var counts = content.practiceSetAvailability(points, excluded, MIN_SET_QUESTIONS);
-        return counts == null ? Map.of() : counts;
-    }
-
-    /** An essay the attempt counts: its submission, whether it passed, and whether an examiner (not the AI) graded it. */
-    @Autowired(required = false)
-    void setAiReports(com.ieltspath.learning.domain.staff.repository.AiResultReportRepository aiReports) {
-        this.aiReports = aiReports;
-    }
-
-    private record GradedEssay(WritingSubmission submission, boolean passed, boolean byExaminer) { }
-
-    /**
-     * The newest submission of each essay of the set, keyed by question. An essay is ready when the AI has graded it, or when an
-     * examiner has graded it (its result is applied). Otherwise the learner is asked to wait.
-     */
-    private Map<UUID, GradedEssay> gradedEssays(UUID userId, PracticeAttempt attempt, PackageVersion version) {
-        var essayItems = ItemGrading.orderedItems(version).stream().filter(ItemGrading::isEssay).toList();
-        if (essayItems.isEmpty()) return Map.of();
-        var latest = essays.latestForPractice(userId, attempt.id());
-        Map<UUID, GradedEssay> graded = new HashMap<>();
-        for (var item : essayItems) {
-            var submission = latest.get(item.questionVersionId());
-            if (submission != null && submission.status() == WritingSubmissionStatus.GRADED) {
-                graded.put(item.questionVersionId(), new GradedEssay(submission, Boolean.TRUE.equals(submission.passed()), false));
-                continue;
-            }
-            var examiner = submission == null || submission.status() != WritingSubmissionStatus.AWAITING_EXAMINER
-                    ? Optional.<HumanReviewOutcomeRepository.ExaminerResult>empty()
-                    : outcomes.resultOf(submission.id());
-            if (examiner.isEmpty()) {
-                throw new LearningRequestException(409, "ESSAY_NOT_GRADED",
-                        "Vui lòng nộp tất cả bài viết trong bộ đề và chờ chấm xong trước.");
-            }
-            graded.put(item.questionVersionId(), new GradedEssay(submission, examiner.get().passed(), true));
-        }
-        return graded;
-    }
-
-    /**
-     * The recorded answer of the attempt, which must be GRADED before the attempt can be submitted. One submission
-     * answers every recorded item of the set, so each of them must be one of its questions.
-     */
-    private Map<UUID, SpeakingSubmission> gradedRecordings(UUID userId, PracticeAttempt attempt, PackageVersion version) {
-        var recordedItems = ItemGrading.orderedItems(version).stream().filter(ItemGrading::isSpeaking).toList();
-        if (recordedItems.isEmpty()) return Map.of();
-        SpeakingSubmission answer = speaking.findLatestForAttempt(userId, attempt.id())
-                .filter(found -> found.status() == SpeakingSubmissionStatus.GRADED)
-                .orElseThrow(() -> new LearningRequestException(409, "SPEAKING_NOT_GRADED",
-                        "Vui lòng ghi âm câu trả lời và chờ chấm xong trước."));
-        Map<UUID, SpeakingSubmission> graded = new HashMap<>();
-        for (var item : recordedItems) {
-            if (answer.recordingFor(item.questionVersionId()).isEmpty()) {
-                throw new LearningRequestException(409, "SPEAKING_NOT_GRADED",
-                        "Vui lòng ghi âm câu trả lời và chờ chấm xong trước.");
-            }
-            graded.put(item.questionVersionId(), answer);
-        }
-        return graded;
-    }
-
-    /** Passes at the item's own band, or at the practice default when the item names none. */
-    private boolean recordedPassed(Item item, SpeakingSubmission answer) {
-        BigDecimal band = SpeakingPracticeBand.of(answer);
-        return band != null && band.doubleValue() >= passBandOf(item);
-    }
-
-    /** The item's own pass band, or the practice default when the item names none. */
-    private double passBandOf(Item item) {
-        return item != null && item.answerSpec().get("passBand") instanceof Number band ? band.doubleValue()
-                : speakingSettings.passBand();
-    }
-
-    /**
-     * Each objective skill below the pass mark is judged on its own items, so a weak Listening part of a mixed set
-     * does not send its Reading knowledge points to review. Writing criteria use optional reviews separately. A set whose sections name
-     * no skill is judged as a whole.
-     */
-    private List<PracticeReviewRule.Need> reviewNeeds(ItemGrading.Graded graded,
-                                                      List<PracticeReviewRule.ItemOutcome> outcomes,
-                                                      Map<LearningSkill, List<PracticeReviewRule.ItemOutcome>> bySkill,
-                                                      Set<UUID> pending, Map<UUID, Integer> availability) {
-        if (graded.skillScores().isEmpty()) {
-            return reviewRule.derive(graded.percent(), true, outcomes, pending, availability);
-        }
-        List<PracticeReviewRule.Need> needs = new ArrayList<>();
-        Set<UUID> claimed = new HashSet<>(pending);
-        for (var score : graded.skillScores()) {
-            if (score.passed() || score.skill() == LearningSkill.WRITING) continue;
-            // A skill whose only items were recorded answers has no objective item to review.
-            if (!bySkill.containsKey(score.skill())) continue;
-            var skillNeeds = reviewRule.derive(score.percent(), true, bySkill.get(score.skill()), claimed,
-                    availability);
-            skillNeeds.forEach(need -> claimed.add(need.knowledgePointId()));
-            needs.addAll(skillNeeds);
-        }
-        return needs;
     }
 }

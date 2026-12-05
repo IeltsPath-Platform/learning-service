@@ -1,12 +1,14 @@
 package com.ieltspath.learning.application.curriculum.usecase;
 
+import com.ieltspath.learning.application.shared.port.KnowledgeContent;
+import com.ieltspath.learning.application.shared.port.PracticeContent;
+import com.ieltspath.learning.application.shared.port.CurriculumContent;
 import com.ieltspath.learning.application.curriculum.service.LessonAccess;
 import com.ieltspath.learning.application.shared.exception.AccessUnavailableException;
 import com.ieltspath.learning.application.shared.exception.LearningRequestException;
 import com.ieltspath.learning.application.shared.port.LearningContentClient.KnowledgePoint;
 import com.ieltspath.learning.application.shared.port.LearningContentClient.LessonSummary;
 import com.ieltspath.learning.application.shared.port.LearningContentClient.Topic;
-import com.ieltspath.learning.application.shared.port.LearningContentClient;
 import com.ieltspath.learning.application.shared.service.PaywallGate;
 import com.ieltspath.learning.application.study.result.LearnerReportResult.ErrorTrapPoint;
 import com.ieltspath.learning.domain.curriculum.repository.LearnerCurriculumRepository;
@@ -51,14 +53,16 @@ public class GetLearnerTreeUseCase {
     private final MasteryProfileRepository profiles;
     private final ReviewItemRepository reviews;
     private final PracticeAttemptRepository attempts;
-    private final LearningContentClient content;
+    private final CurriculumContent curriculumContent;
+    private final PracticeContent practiceContent;
+    private final KnowledgeContent knowledgeContent;
     private final int reserve;
     private final PaywallGate paywall;
     private final LessonProgressRepository lessonProgress;
 
     public GetLearnerTreeUseCase(LearnerCurriculumRepository curricula, MasteryProfileRepository profiles,
                                  ReviewItemRepository reviews, PracticeAttemptRepository attempts,
-                                 LearningContentClient content,
+                                 CurriculumContent curriculumContent, PracticeContent practiceContent, KnowledgeContent knowledgeContent,
                                  PaywallGate paywall,
                                  LessonProgressRepository lessonProgress,
                                  @Value("${learning.free-practice.reserve:2}") int reserve) {
@@ -66,7 +70,9 @@ public class GetLearnerTreeUseCase {
         this.profiles = profiles;
         this.reviews = reviews;
         this.attempts = attempts;
-        this.content = content;
+        this.curriculumContent = curriculumContent;
+        this.practiceContent = practiceContent;
+        this.knowledgeContent = knowledgeContent;
         this.paywall = paywall;
         this.lessonProgress = lessonProgress;
         this.reserve = reserve;
@@ -74,12 +80,12 @@ public class GetLearnerTreeUseCase {
 
     @Transactional(readOnly = true)
     public Result execute(UUID userId, UUID courseId) {
-        List<Topic> topicSequence = content.getTopicSequence(true);
+        List<Topic> topicSequence = curriculumContent.getTopicSequence(true);
         if (topicSequence == null) topicSequence = List.of();
         List<Topic> selectedTopics = topicSequence.stream()
                 .filter(topic -> topic.course() != null && courseId.equals(topic.course().courseId())).toList();
         if (selectedTopics.isEmpty()) {
-            topicSequence = content.getTopicSequence();
+            topicSequence = curriculumContent.getTopicSequence();
             if (topicSequence == null) topicSequence = List.of();
             selectedTopics = topicSequence.stream().filter(topic -> topic.course() != null
                     && courseId.equals(topic.course().courseId())).toList();
@@ -116,9 +122,9 @@ public class GetLearnerTreeUseCase {
                             point.name(), profile.tier().name(),
                             profile.mastery(), profile.evidenceCount()));
         }
-        Map<UUID, List<UUID>> prerequisites = content.prerequisites(parentIds);
+        Map<UUID, List<UUID>> prerequisites = knowledgeContent.prerequisites(parentIds);
         if (prerequisites == null) prerequisites = Map.of();
-        Map<UUID, Integer> unseen = parentIds.isEmpty() ? Map.of() : content.practiceSetAvailability(parentIds, excluded(userId),
+        Map<UUID, Integer> unseen = parentIds.isEmpty() ? Map.of() : practiceContent.practiceSetAvailability(parentIds, excluded(userId),
                 GetReviewBasketUseCase.MIN_SET_QUESTIONS);
         Set<UUID> grandfatheredPoints = ids.isEmpty() ? Set.of()
                 : lessonProgress.findGrandfatheredKnowledgePointIds(userId);
@@ -196,7 +202,7 @@ public class GetLearnerTreeUseCase {
         for (int level = 0; level < REFERENCE_DEPTH && !frontier.isEmpty(); level++) {
             List<UUID> wanted = frontier.stream().filter(owner::containsKey).sorted(Comparator.comparing(UUID::toString)).toList();
             if (wanted.isEmpty()) break;
-            Map<UUID, List<UUID>> next = content.prerequisites(wanted);
+            Map<UUID, List<UUID>> next = knowledgeContent.prerequisites(wanted);
             if (next == null) next = Map.of();
             for (UUID id : wanted) {
                 Topic topic = owner.get(id);
@@ -247,7 +253,7 @@ public class GetLearnerTreeUseCase {
         for (Topic topic : topics.stream().sorted(Comparator.comparingInt(Topic::sortOrder)).toList()) {
             List<LessonSummary> lessons;
             try {
-                lessons = LessonAccess.orderedLessons(content.getTopicLessons(topic.topicId()));
+                lessons = LessonAccess.orderedLessons(curriculumContent.getTopicLessons(topic.topicId()));
             } catch (RuntimeException failure) {
                 log.warn("Lessons of topic {} could not be read for the knowledge tree: {}", topic.topicId(), failure.toString());
                 continue;

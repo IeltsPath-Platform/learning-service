@@ -66,7 +66,7 @@ class GetLearnerTreeReferenceTest {
         when(content.practiceSetAvailability(anyList(), anyList(), anyInt())).thenReturn(Map.of());
         when(content.prerequisites(anyList())).thenReturn(Map.of());
         tree = new GetLearnerTreeUseCase(curricula, mock(MasteryProfileRepository.class), mock(ReviewItemRepository.class),
-                mock(PracticeAttemptRepository.class), content, paywall, mock(LessonProgressRepository.class), 2);
+                mock(PracticeAttemptRepository.class), content, content, content, paywall, mock(LessonProgressRepository.class), 2);
     }
 
     private Course course(UUID id, String name, double band) {

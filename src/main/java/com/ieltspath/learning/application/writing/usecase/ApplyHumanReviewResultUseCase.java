@@ -1,5 +1,6 @@
 package com.ieltspath.learning.application.writing.usecase;
 
+import com.ieltspath.learning.application.shared.port.GradingContent;
 import com.ieltspath.learning.domain.mastery.vo.ErrorTraps;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
@@ -68,7 +69,7 @@ public class ApplyHumanReviewResultUseCase {
     private final WritingSubmissionRepository essays;
     private final HumanReviewRequestRepository requests;
     private final PracticeAttemptRepository attempts;
-    private final LearningContentClient content;
+    private final GradingContent content;
     private final TopicCatalog topicCatalog;
     private final ErrorTrapCatalog traps;
     private final LessonAccess access;
@@ -91,7 +92,7 @@ public class ApplyHumanReviewResultUseCase {
 
     public ApplyHumanReviewResultUseCase(LearnerLock lock, WritingSubmissionRepository essays,
                                          HumanReviewRequestRepository requests, PracticeAttemptRepository attempts,
-                                         LearningContentClient content, TopicCatalog topicCatalog,
+                                         GradingContent content, TopicCatalog topicCatalog,
                                          ErrorTrapCatalog traps, LessonAccess access,
                                          KnowledgeEvidenceRepository evidence, MasteryProfileUpdater profiles,
                                          ErrorTrapReviews errorTrapReviews, WritingCriterionReviews criterionReviews,

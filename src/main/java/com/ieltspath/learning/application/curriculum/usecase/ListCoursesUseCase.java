@@ -1,5 +1,6 @@
 package com.ieltspath.learning.application.curriculum.usecase;
 
+import com.ieltspath.learning.application.shared.port.CurriculumContent;
 import com.ieltspath.learning.application.curriculum.result.CourseResult;
 import com.ieltspath.learning.application.curriculum.result.TopicResult;
 import com.ieltspath.learning.application.shared.exception.AccessUnavailableException;
@@ -38,14 +39,14 @@ public class ListCoursesUseCase {
     private final LearnerCourseUnlockRepository unlocks;
     private final ReconcilePendingCourseUnlocks reconciler;
     private final AccessClient access;
-    private final LearningContentClient content;
+    private final CurriculumContent content;
     private final TransactionTemplate transaction;
 
     public ListCoursesUseCase(LearnerLock lock, RefreshLearningTopicsUseCase refreshTopics,
                               LearnerCurriculumRepository curricula, CourseProgressRepository courseProgress,
                               LearnerPlacementRepository placements, LessonProgressRepository lessonProgress,
                               LearnerCourseUnlockRepository unlocks, ReconcilePendingCourseUnlocks reconciler,
-                              AccessClient access, LearningContentClient content,
+                              AccessClient access, CurriculumContent content,
                               PlatformTransactionManager transactionManager) {
         this.transaction = new TransactionTemplate(transactionManager);
         this.lock = lock;

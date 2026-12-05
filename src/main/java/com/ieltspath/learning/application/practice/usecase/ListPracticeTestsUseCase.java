@@ -1,5 +1,6 @@
 package com.ieltspath.learning.application.practice.usecase;
 
+import com.ieltspath.learning.application.shared.port.TestPackageContent;
 import com.ieltspath.learning.application.curriculum.service.CourseMilestones;
 import com.ieltspath.learning.application.practice.result.PracticeTestMilestoneResult;
 import com.ieltspath.learning.application.shared.exception.LearningRequestException;
@@ -22,12 +23,12 @@ public class ListPracticeTestsUseCase {
     private final LearnerLock lock;
     private final RefreshLearningTopicsUseCase refresh;
     private final LearnerCurriculumRepository curricula;
-    private final LearningContentClient content;
+    private final TestPackageContent content;
     private final PracticeTestAssignmentRepository assignments;
     private final CourseMilestones milestoneCounts;
     private final TransactionTemplate transaction;
     public ListPracticeTestsUseCase(LearnerLock lock,RefreshLearningTopicsUseCase refresh,
-            LearnerCurriculumRepository curricula,LearningContentClient content,PracticeTestAssignmentRepository assignments,
+            LearnerCurriculumRepository curricula,TestPackageContent content,PracticeTestAssignmentRepository assignments,
             CourseMilestones milestoneCounts,PlatformTransactionManager transactionManager) {
         this.transaction=new TransactionTemplate(transactionManager);
         this.milestoneCounts=milestoneCounts;this.lock=lock;this.refresh=refresh;this.curricula=curricula;this.content=content;this.assignments=assignments;

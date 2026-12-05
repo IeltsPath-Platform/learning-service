@@ -1,5 +1,6 @@
 package com.ieltspath.learning.application.writing.usecase;
 
+import com.ieltspath.learning.application.shared.port.CurriculumContent;
 import com.ieltspath.learning.application.curriculum.service.LessonAccess;
 import com.ieltspath.learning.application.mastery.service.LessonEvidenceReference;
 import com.ieltspath.learning.application.mastery.service.MasteryProfileUpdater;
@@ -9,7 +10,6 @@ import com.ieltspath.learning.application.shared.exception.LearningRequestExcept
 import com.ieltspath.learning.application.shared.port.LearnerLock;
 import com.ieltspath.learning.application.shared.port.LearningContentClient.Block;
 import com.ieltspath.learning.application.shared.port.LearningContentClient.Lesson;
-import com.ieltspath.learning.application.shared.port.LearningContentClient;
 import com.ieltspath.learning.application.shared.service.RemoteReads;
 import com.ieltspath.learning.application.writing.result.WritingSubmissionResult;
 import com.ieltspath.learning.application.writing.service.EssayPrompts;
@@ -53,7 +53,7 @@ import java.util.UUID;
 public class SubmitLessonEssayUseCase {
     private static final Logger log = LoggerFactory.getLogger(SubmitLessonEssayUseCase.class);
 
-    private final LearningContentClient content;
+    private final CurriculumContent content;
     private final LessonAccess access;
     private final LearnerLock lock;
     private final KnowledgeEvidenceRepository evidence;
@@ -67,7 +67,7 @@ public class SubmitLessonEssayUseCase {
     private final WritingEvidenceRule writingEvidence = new WritingEvidenceRule();
     private final Clock clock = Clock.systemUTC();
 
-    public SubmitLessonEssayUseCase(LearningContentClient content, LessonAccess access, LearnerLock lock,
+    public SubmitLessonEssayUseCase(CurriculumContent content, LessonAccess access, LearnerLock lock,
                                     KnowledgeEvidenceRepository evidence, WritingSubmissionRepository essays,
                                     EssaySubmissionFlow flow, PlatformTransactionManager transactionManager,
                                     WritingSubmissionViewAssembler view, QuestionEvents questionEvents,

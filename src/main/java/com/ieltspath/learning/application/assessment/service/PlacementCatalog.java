@@ -1,5 +1,6 @@
 package com.ieltspath.learning.application.assessment.service;
 
+import com.ieltspath.learning.application.shared.port.TestPackageContent;
 import com.ieltspath.learning.application.shared.port.LearningContentClient;
 import com.ieltspath.learning.domain.assessment.vo.PlacementPool;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -20,18 +21,18 @@ import java.util.Map;
  */
 @Component
 public class PlacementCatalog {
-    private final LearningContentClient content;
+    private final TestPackageContent content;
     private final Clock clock;
     private final Duration ttl;
     private volatile Snapshot snapshot;
 
     @Autowired
-    public PlacementCatalog(LearningContentClient content,
+    public PlacementCatalog(TestPackageContent content,
                             @Value("${learning.placement.catalog-cache-seconds:30}") long ttlSeconds) {
         this(content, Clock.systemUTC(), ttlSeconds);
     }
 
-    public PlacementCatalog(LearningContentClient content, Clock clock, long ttlSeconds) {
+    public PlacementCatalog(TestPackageContent content, Clock clock, long ttlSeconds) {
         this.content = content; this.clock = clock; this.ttl = Duration.ofSeconds(Math.max(1, ttlSeconds));
     }
 

@@ -1,5 +1,8 @@
 package com.ieltspath.learning.application.assessment.usecase;
 
+import com.ieltspath.learning.application.shared.port.TestPackageContent;
+import com.ieltspath.learning.application.shared.port.PracticeContent;
+import com.ieltspath.learning.application.shared.port.CurriculumContent;
 import com.ieltspath.learning.application.assessment.result.TestAssignmentResult;
 import com.ieltspath.learning.application.curriculum.usecase.RefreshLearningTopicsUseCase;
 import com.ieltspath.learning.application.practice.service.PracticeProgress;
@@ -36,7 +39,9 @@ import java.util.UUID;
  */
 @Service
 public class AssignTopicTestUseCase {
-    private final LearningContentClient content;
+    private final CurriculumContent curriculumContent;
+    private final PracticeContent practiceContent;
+    private final TestPackageContent testContent;
     private final LearnerLock lock;
     private final LearnerCurriculumRepository curricula;
     private final LessonProgressRepository lessons;
@@ -45,13 +50,15 @@ public class AssignTopicTestUseCase {
     private final PracticeProgress practice;
     private final TransactionTemplate transaction;
 
-    public AssignTopicTestUseCase(LearningContentClient content, LearnerLock lock,
+    public AssignTopicTestUseCase(CurriculumContent curriculumContent, PracticeContent practiceContent, TestPackageContent testContent, LearnerLock lock,
                                   LearnerCurriculumRepository curricula, LessonProgressRepository lessons,
                                   TopicTestAssignmentRepository assignments,
                                   RefreshLearningTopicsUseCase refreshTopics, PracticeProgress practice,
                                   PlatformTransactionManager transactionManager) {
         this.transaction = new TransactionTemplate(transactionManager);
-        this.content = content;
+        this.curriculumContent = curriculumContent;
+        this.practiceContent = practiceContent;
+        this.testContent = testContent;
         this.lock = lock;
         this.curricula = curricula;
         this.lessons = lessons;
@@ -69,15 +76,15 @@ public class AssignTopicTestUseCase {
         var known = curricula.find(userId).topic(topicId);
         List<LearningContentClient.Topic> sequence = known.isEmpty() || known.get().skills().isEmpty()
                 ? refreshTopics.fetchSequence() : null;
-        var topicLessons = content.getTopicLessons(topicId);
-        var catalog = content.topicPracticeSets(topicId);
+        var topicLessons = curriculumContent.getTopicLessons(topicId);
+        var catalog = practiceContent.topicPracticeSets(topicId);
         List<TestPackage> packages = null;
         while (true) {
             List<TestPackage> loaded = packages;
             Step step = TransactionOutcomes.commitingRequestErrors(transaction,
                     () -> assign(userId, topicId, sequence, topicLessons, catalog, loaded));
             if (step.result() != null) return step.result();
-            packages = content.getTopicTestPackages(topicId);
+            packages = testContent.getTopicTestPackages(topicId);
         }
     }
 

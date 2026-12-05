@@ -1,6 +1,6 @@
 package com.ieltspath.learning.application.writing.service;
 
-import com.ieltspath.learning.application.shared.port.LearningContentClient;
+import com.ieltspath.learning.application.shared.port.PracticeContent;
 import com.ieltspath.learning.domain.practice.repository.PracticeAttemptRepository;
 import com.ieltspath.learning.domain.review.repository.ReviewItemRepository;
 import com.ieltspath.learning.domain.shared.vo.LearningSkill;
@@ -29,13 +29,13 @@ public class WritingCriterionReviews {
     private static final String SPEAKING_TRIGGER = "SPEAKING_CRITERION";
     private final ReviewItemRepository reviews;
     private final PracticeAttemptRepository attempts;
-    private final LearningContentClient content;
+    private final PracticeContent content;
     private final int limit;
     private final int speakingLimit;
     private final WritingCriterionReviewRule rule = new WritingCriterionReviewRule();
 
     public WritingCriterionReviews(ReviewItemRepository reviews, PracticeAttemptRepository attempts,
-                                   LearningContentClient content,
+                                   PracticeContent content,
                                    @Value("${learning.writing.criterion-review-limit:2}") int limit,
                                    @Value("${learning.speaking.criterion-review-limit:2}") int speakingLimit) {
         if (limit < 0) throw new IllegalArgumentException("criterion-review-limit must not be negative");

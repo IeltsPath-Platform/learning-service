@@ -7,7 +7,7 @@ public interface TopicCatalog {
     List<LearningContentClient.Topic> topics(boolean includeErrorTraps);
 
     /** Reads Content on every call. */
-    static TopicCatalog direct(LearningContentClient content) {
+    static TopicCatalog direct(CurriculumContent content) {
         return includeErrorTraps -> includeErrorTraps ? content.getTopicSequence(true) : content.getTopicSequence();
     }
 }

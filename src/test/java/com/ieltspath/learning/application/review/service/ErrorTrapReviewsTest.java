@@ -45,7 +45,7 @@ class ErrorTrapReviewsTest {
 
     @BeforeEach
     void setUp() {
-        subject = new ErrorTrapReviews(reviews, profiles, attempts, evidence, content, lessonLocator, catalog, 1);
+        subject = new ErrorTrapReviews(reviews, profiles, attempts, evidence, content, content, lessonLocator, catalog, 1);
         when(catalog.load()).thenReturn(new ErrorTraps(Map.of("TFNG_NG_AS_FALSE", trap), Map.of(trap, parent),
                 Map.of(parent, List.of(trap))));
         when(profiles.findErrorTrapProfiles(user)).thenReturn(List.of(profile(trap, .2, MasteryTier.PRIORITY)));

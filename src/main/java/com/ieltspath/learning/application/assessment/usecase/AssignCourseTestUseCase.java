@@ -1,5 +1,6 @@
 package com.ieltspath.learning.application.assessment.usecase;
 
+import com.ieltspath.learning.application.shared.port.TestPackageContent;
 import com.ieltspath.learning.application.assessment.result.TestAssignmentResult;
 import com.ieltspath.learning.application.curriculum.service.CourseMilestones;
 import com.ieltspath.learning.application.shared.exception.LearningRequestException;
@@ -28,14 +29,14 @@ public class AssignCourseTestUseCase {
     private final RefreshLearningTopicsUseCase refreshTopics;
     private final CourseProgressRepository progress;
     private final CourseTestAssignmentRepository assignments;
-    private final LearningContentClient content;
+    private final TestPackageContent content;
     private final CourseOutcomeRepository outcomes;
     private final CourseMilestones milestones;
     private final TransactionTemplate transaction;
 
     public AssignCourseTestUseCase(LearnerLock lock, RefreshLearningTopicsUseCase refreshTopics,
                                    CourseProgressRepository progress, CourseTestAssignmentRepository assignments,
-                                   LearningContentClient content, CourseOutcomeRepository outcomes,
+                                   TestPackageContent content, CourseOutcomeRepository outcomes,
                                    CourseMilestones milestones, PlatformTransactionManager transactionManager) {
         this.transaction = new TransactionTemplate(transactionManager);
         this.outcomes = outcomes;

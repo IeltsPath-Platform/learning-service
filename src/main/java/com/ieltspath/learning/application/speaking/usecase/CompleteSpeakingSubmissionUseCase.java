@@ -1,5 +1,6 @@
 package com.ieltspath.learning.application.speaking.usecase;
 
+import com.ieltspath.learning.application.shared.port.GradingContent;
 import com.ieltspath.learning.application.shared.exception.LearningRequestException;
 import com.ieltspath.learning.application.shared.port.LearnerLock;
 import com.ieltspath.learning.application.shared.port.LearningContentClient;
@@ -26,7 +27,7 @@ public class CompleteSpeakingSubmissionUseCase {
     private final SpeakingSubmissionRepository submissions;
     private final LearnerLock lock;
     private final TransactionTemplate transaction;
-    private final LearningContentClient content;
+    private final GradingContent content;
     private final ObjectMapper json;
     private final SpeakingGradingContextCapture contextCapture;
     private final Clock clock = Clock.systemUTC();
@@ -41,7 +42,7 @@ public class CompleteSpeakingSubmissionUseCase {
     @Autowired
     public CompleteSpeakingSubmissionUseCase(SpeakingSubmissionRepository submissions, LearnerLock lock,
                                              PlatformTransactionManager transactionManager,
-                                             LearningContentClient content, ObjectMapper json,
+                                             GradingContent content, ObjectMapper json,
                                              SpeakingGradingContextCapture contextCapture) {
         this.submissions = submissions;
         this.lock = lock;

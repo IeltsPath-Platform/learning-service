@@ -1,5 +1,7 @@
 package com.ieltspath.learning.application.review.usecase;
 
+import com.ieltspath.learning.application.shared.port.PracticeContent;
+import com.ieltspath.learning.application.shared.port.CurriculumContent;
 import com.ieltspath.learning.application.curriculum.service.CompletedLessonLocator;
 import com.ieltspath.learning.application.mastery.service.ErrorTrapCatalog;
 import com.ieltspath.learning.application.review.result.ReviewResult;
@@ -43,7 +45,8 @@ public class StartBasketReviewUseCase {
     private final PracticeAttemptRepository attempts;
     private final CompletedLessonLocator lessonLocator;
     private final KnowledgeEvidenceRepository evidence;
-    private final LearningContentClient content;
+    private final CurriculumContent curriculumContent;
+    private final PracticeContent practiceContent;
     private final GetReviewUseCase getReview;
     private final ErrorTrapCatalog errorTraps;
     private final PaywallGate paywall;
@@ -55,7 +58,7 @@ public class StartBasketReviewUseCase {
     public StartBasketReviewUseCase(LearnerLock lock, MasteryProfileRepository profiles, ReviewItemRepository reviews,
                                     PracticeAttemptRepository attempts, CompletedLessonLocator lessonLocator,
                                     KnowledgeEvidenceRepository evidence,
-                                    LearningContentClient content, GetReviewUseCase getReview,
+                                    CurriculumContent curriculumContent, PracticeContent practiceContent, GetReviewUseCase getReview,
                                     ErrorTrapCatalog errorTraps, PaywallGate paywall,
                                     @Value("${learning.free-practice.reserve:2}") int reserve,
                                     PlatformTransactionManager transactionManager) {
@@ -65,7 +68,8 @@ public class StartBasketReviewUseCase {
         this.attempts = attempts;
         this.lessonLocator = lessonLocator;
         this.evidence = evidence;
-        this.content = content;
+        this.curriculumContent = curriculumContent;
+        this.practiceContent = practiceContent;
         this.getReview = getReview;
         this.errorTraps = errorTraps;
         this.paywall = paywall;
@@ -97,16 +101,16 @@ public class StartBasketReviewUseCase {
             boolean decayed = GetReviewBasketUseCase.isDecayed(profile);
             PaywallGate.Request paywallRequest = null;
             if (priority || decayed) {
-                int unseen = content.practiceSetAvailability(List.of(knowledgePointId), excludedList,
+                int unseen = practiceContent.practiceSetAvailability(List.of(knowledgePointId), excludedList,
                         GetReviewBasketUseCase.MIN_SET_QUESTIONS).getOrDefault(knowledgePointId, 0);
                 if (unseen <= reserve) throw noUnrevealedSet();
                 paywallRequest = requireKnowledgePointOpen(userId, knowledgePointId);
             }
             int candidateLimit = priority || decayed ? 10 : 1;
             List<LearningContentClient.PracticeSet> candidates = trapErrorCode == null
-                    ? content.searchPracticeSets(knowledgePointId, excludedList,
+                    ? practiceContent.searchPracticeSets(knowledgePointId, excludedList,
                             GetReviewBasketUseCase.MIN_SET_QUESTIONS, candidateLimit, lessonId)
-                    : content.searchPracticeSets(knowledgePointId, excludedList,
+                    : practiceContent.searchPracticeSets(knowledgePointId, excludedList,
                             GetReviewBasketUseCase.MIN_SET_QUESTIONS, candidateLimit, lessonId, trapErrorCode);
             boolean premium = false;
             if ((priority || decayed) && candidates.stream().anyMatch(candidate -> candidate.requiredFeatureKey() != null)) {
@@ -175,7 +179,7 @@ public class StartBasketReviewUseCase {
     }
 
     private PaywallGate.Request requireKnowledgePointOpen(UUID userId, UUID knowledgePointId) {
-        var topic = content.getTopicSequence().stream()
+        var topic = curriculumContent.getTopicSequence().stream()
                 .filter(candidate -> candidate.knowledgePoints().stream()
                         .anyMatch(point -> point.id().equals(knowledgePointId)))
                 .findFirst().orElseThrow(() -> new LearningRequestException(409,

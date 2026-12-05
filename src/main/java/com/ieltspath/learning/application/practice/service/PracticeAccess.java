@@ -1,5 +1,6 @@
 package com.ieltspath.learning.application.practice.service;
 
+import com.ieltspath.learning.application.shared.port.CurriculumContent;
 import com.ieltspath.learning.application.shared.exception.LearningRequestException;
 import com.ieltspath.learning.application.shared.port.LearningContentClient;
 import com.ieltspath.learning.domain.curriculum.exception.LearningGateException;
@@ -13,11 +14,11 @@ import com.ieltspath.learning.application.curriculum.service.LessonAccess;
 
 @Component
 public class PracticeAccess {
-    private final LearningContentClient content;
+    private final CurriculumContent content;
     private final LessonProgressRepository lessons;
     private final ReviewItemRepository reviews;
 
-    public PracticeAccess(LearningContentClient content, LessonProgressRepository lessons, ReviewItemRepository reviews) {
+    public PracticeAccess(CurriculumContent content, LessonProgressRepository lessons, ReviewItemRepository reviews) {
         this.content = content;
         this.lessons = lessons;
         this.reviews = reviews;

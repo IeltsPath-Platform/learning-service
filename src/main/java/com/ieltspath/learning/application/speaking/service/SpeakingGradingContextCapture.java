@@ -1,5 +1,6 @@
 package com.ieltspath.learning.application.speaking.service;
 
+import com.ieltspath.learning.application.shared.port.GradingContent;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ieltspath.learning.application.shared.port.LearningContentClient;
 import com.ieltspath.learning.application.shared.port.TopicCatalog;
@@ -19,12 +20,12 @@ public class SpeakingGradingContextCapture {
     private static final Logger log = LoggerFactory.getLogger(SpeakingGradingContextCapture.class);
     private static final String ERROR_CODE_PREFIX = "SPK_";
 
-    private final LearningContentClient content;
+    private final GradingContent content;
     private final TopicCatalog topicCatalog;
     private final SpeakingHistorySummarizer history;
     private final ObjectMapper json;
 
-    public SpeakingGradingContextCapture(LearningContentClient content, TopicCatalog topicCatalog,
+    public SpeakingGradingContextCapture(GradingContent content, TopicCatalog topicCatalog,
                                          SpeakingHistorySummarizer history, ObjectMapper json) {
         this.content = content;
         this.topicCatalog = topicCatalog;

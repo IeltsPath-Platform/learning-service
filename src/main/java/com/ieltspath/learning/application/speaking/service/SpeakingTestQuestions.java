@@ -1,10 +1,10 @@
 package com.ieltspath.learning.application.speaking.service;
 
+import com.ieltspath.learning.application.shared.port.PracticeContent;
 import com.ieltspath.learning.application.shared.exception.LearningRequestException;
 import com.ieltspath.learning.application.shared.port.LearningContentClient.Item;
 import com.ieltspath.learning.application.shared.port.LearningContentClient.PackageVersion;
 import com.ieltspath.learning.application.shared.port.LearningContentClient.Section;
-import com.ieltspath.learning.application.shared.port.LearningContentClient;
 import com.ieltspath.learning.domain.speaking.vo.SpeakingRecording;
 import com.ieltspath.learning.domain.speaking.vo.SpeakingScope;
 import org.springframework.stereotype.Component;
@@ -24,9 +24,9 @@ import com.ieltspath.learning.application.practice.service.ItemGrading;
  */
 @Component
 public class SpeakingTestQuestions {
-    private final LearningContentClient content;
+    private final PracticeContent content;
 
-    public SpeakingTestQuestions(LearningContentClient content) {
+    public SpeakingTestQuestions(PracticeContent content) {
         this.content = content;
     }
 

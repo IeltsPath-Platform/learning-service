@@ -1,5 +1,6 @@
 package com.ieltspath.learning.application.study.usecase;
 
+import com.ieltspath.learning.application.shared.port.CurriculumContent;
 import com.ieltspath.learning.application.curriculum.service.LessonAccess;
 import com.ieltspath.learning.application.practice.service.PracticeAccess;
 import com.ieltspath.learning.application.shared.exception.LearningRequestException;
@@ -20,10 +21,10 @@ public class GetStudyContextUseCase {
     private final PracticeAccess practice;
     private final PracticeAttemptRepository attempts;
     private final ReviewItemRepository reviews;
-    private final LearningContentClient content;
+    private final CurriculumContent content;
 
     public GetStudyContextUseCase(LearnerLock lock, LessonAccess lessons, PracticeAccess practice,
-            PracticeAttemptRepository attempts, ReviewItemRepository reviews, LearningContentClient content) {
+            PracticeAttemptRepository attempts, ReviewItemRepository reviews, CurriculumContent content) {
         this.lock = lock;
         this.lessons = lessons;
         this.practice = practice;

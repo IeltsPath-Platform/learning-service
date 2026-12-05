@@ -1,12 +1,12 @@
 package com.ieltspath.learning.infrastructure.scheduler;
 
+import com.ieltspath.learning.application.shared.port.GradingContent;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ieltspath.commonstorage.ObjectStorage;
 import com.ieltspath.events.assessment.SpeakingGradingCompletedV1;
 import com.ieltspath.events.assessment.SpeakingGradingRequestedV1;
 import com.ieltspath.learning.application.assessment.port.PlacementSpeakingJobStore;
-import com.ieltspath.learning.application.shared.port.LearningContentClient;
 import com.ieltspath.learning.application.speaking.port.SpeechAnalysisClient;
 import com.ieltspath.learning.application.speaking.service.SpeakingGrader;
 import com.ieltspath.learning.application.speaking.service.SpeakingGradingInput;
@@ -43,7 +43,7 @@ public class PlacementSpeakingGradingJob {
     private final PlacementSpeakingJobStore jobs;
     private final ObjectStorage storage;
     private final SpeechAnalysisClient speech;
-    private final LearningContentClient content;
+    private final GradingContent content;
     private final SpeakingGrader grader;
     private final SpeakingPracticeSettings settings;
     private final ObjectMapper json;
@@ -52,7 +52,7 @@ public class PlacementSpeakingGradingJob {
     private final int retrySeconds;
 
     public PlacementSpeakingGradingJob(PlacementSpeakingJobStore jobs, @Lazy ObjectStorage storage,
-                                      SpeechAnalysisClient speech, LearningContentClient content,
+                                      SpeechAnalysisClient speech, GradingContent content,
                                       SpeakingGrader grader, SpeakingPracticeSettings settings, ObjectMapper json,
                                       @Value("${learning.speaking-grading.max-attempts:3}") int maxAttempts,
                                       @Value("${learning.speaking-grading.batch-size:5}") int batchSize,

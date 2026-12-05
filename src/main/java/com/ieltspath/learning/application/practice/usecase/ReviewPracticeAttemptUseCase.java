@@ -1,9 +1,9 @@
 package com.ieltspath.learning.application.practice.usecase;
 
+import com.ieltspath.learning.application.shared.port.PracticeContent;
 import com.ieltspath.learning.application.practice.result.PracticeAttemptView;
 import com.ieltspath.learning.application.practice.service.PracticeAttemptViewAssembler;
 import com.ieltspath.learning.application.shared.exception.LearningRequestException;
-import com.ieltspath.learning.application.shared.port.LearningContentClient;
 import com.ieltspath.learning.domain.practice.repository.PracticeAttemptRepository;
 import com.ieltspath.learning.domain.practice.vo.PracticeSubmission;
 import org.springframework.stereotype.Service;
@@ -17,10 +17,10 @@ import java.util.UUID;
 @Service
 public class ReviewPracticeAttemptUseCase {
     private final PracticeAttemptRepository attempts;
-    private final LearningContentClient content;
+    private final PracticeContent content;
     private final PracticeAttemptViewAssembler view;
 
-    public ReviewPracticeAttemptUseCase(PracticeAttemptRepository attempts, LearningContentClient content,
+    public ReviewPracticeAttemptUseCase(PracticeAttemptRepository attempts, PracticeContent content,
                                         PracticeAttemptViewAssembler view) {
         this.attempts = attempts;
         this.content = content;

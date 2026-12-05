@@ -1,5 +1,6 @@
 package com.ieltspath.learning.application.review.service;
 
+import com.ieltspath.learning.application.shared.port.GradingContent;
 import com.ieltspath.learning.application.shared.port.LearningContentClient;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -23,16 +24,16 @@ public class ErrorTypeTexts {
     private static final Duration FRESH_FOR = Duration.ofMinutes(5);
     private static final Duration RETRY_AFTER_FAILURE = Duration.ofSeconds(30);
 
-    private final LearningContentClient content;
+    private final GradingContent content;
     private final Clock clock;
     private volatile Entry entry;
 
     @Autowired
-    public ErrorTypeTexts(LearningContentClient content) {
+    public ErrorTypeTexts(GradingContent content) {
         this(content, Clock.systemUTC());
     }
 
-    ErrorTypeTexts(LearningContentClient content, Clock clock) {
+    ErrorTypeTexts(GradingContent content, Clock clock) {
         this.content = content;
         this.clock = clock;
     }

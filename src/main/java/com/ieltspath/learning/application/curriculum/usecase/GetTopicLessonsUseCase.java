@@ -1,5 +1,6 @@
 package com.ieltspath.learning.application.curriculum.usecase;
 
+import com.ieltspath.learning.application.shared.port.CurriculumContent;
 import com.ieltspath.learning.application.curriculum.result.TopicLessonsResult;
 import com.ieltspath.learning.application.curriculum.service.LessonAccess;
 import com.ieltspath.learning.application.practice.service.PracticeProgress;
@@ -24,13 +25,13 @@ import java.util.UUID;
 /** A topic's lessons in order with their status, and whether its final test can be taken. */
 @Service
 public class GetTopicLessonsUseCase {
-    private final LearningContentClient content;
+    private final CurriculumContent content;
     private final LessonAccess access;
     private final LessonProgressRepository lessons;
     private final PracticeProgress practice;
     private final PaywallGate paywall;
 
-    public GetTopicLessonsUseCase(LearningContentClient content, LessonAccess access,
+    public GetTopicLessonsUseCase(CurriculumContent content, LessonAccess access,
                                   LessonProgressRepository lessons,
                                   PracticeProgress practice, PaywallGate paywall) {
         this.content = content;

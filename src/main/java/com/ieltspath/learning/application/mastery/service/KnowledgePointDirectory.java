@@ -1,5 +1,6 @@
 package com.ieltspath.learning.application.mastery.service;
 
+import com.ieltspath.learning.application.shared.port.CurriculumContent;
 import com.ieltspath.learning.application.shared.port.LearningContentClient;
 import com.ieltspath.learning.application.shared.port.TopicCatalog;
 import org.springframework.stereotype.Component;
@@ -12,10 +13,10 @@ import java.util.UUID;
 /** Code, name, skill and course band of each knowledge point, read from Content's topic sequence. */
 @Component
 public class KnowledgePointDirectory {
-    private final LearningContentClient content;
+    private final CurriculumContent content;
     private final TopicCatalog topicCatalog;
 
-    public KnowledgePointDirectory(LearningContentClient content, TopicCatalog topicCatalog) {
+    public KnowledgePointDirectory(CurriculumContent content, TopicCatalog topicCatalog) {
         this.content = content;
         this.topicCatalog = topicCatalog;
     }

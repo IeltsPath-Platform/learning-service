@@ -1,10 +1,10 @@
 package com.ieltspath.learning.application.writing.usecase;
 
+import com.ieltspath.learning.application.shared.port.GradingContent;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ieltspath.learning.application.shared.exception.LearningRequestException;
-import com.ieltspath.learning.application.shared.port.LearningContentClient;
 import com.ieltspath.learning.application.writing.port.HumanReviewClient.CreateReview;
 import com.ieltspath.learning.application.writing.port.HumanReviewClient;
 import com.ieltspath.learning.domain.writing.aggregate.WritingSubmission;
@@ -34,12 +34,12 @@ public class HumanReviewUseCase {
     private final WritingSubmissionRepository essays;
     private final HumanReviewRequestRepository requests;
     private final HumanReviewClient client;
-    private final LearningContentClient content;
+    private final GradingContent content;
     private final HumanReviewOutcomeRepository outcomes;
     private final ObjectMapper json;
 
     public HumanReviewUseCase(WritingSubmissionRepository essays, HumanReviewRequestRepository requests,
-                              HumanReviewClient client, LearningContentClient content,
+                              HumanReviewClient client, GradingContent content,
                               HumanReviewOutcomeRepository outcomes, ObjectMapper json) {
         this.essays = essays;
         this.requests = requests;

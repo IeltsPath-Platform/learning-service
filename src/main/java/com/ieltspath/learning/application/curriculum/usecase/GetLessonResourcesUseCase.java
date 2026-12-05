@@ -1,9 +1,9 @@
 package com.ieltspath.learning.application.curriculum.usecase;
 
+import com.ieltspath.learning.application.shared.port.CurriculumContent;
 import com.ieltspath.learning.application.curriculum.service.LessonAccess;
 import com.ieltspath.learning.application.shared.port.LearnerLock;
 import com.ieltspath.learning.application.shared.port.LearningContentClient.LessonResources;
-import com.ieltspath.learning.application.shared.port.LearningContentClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -18,10 +18,10 @@ import java.util.UUID;
 public class GetLessonResourcesUseCase {
     private final LearnerLock lock;
     private final LessonAccess access;
-    private final LearningContentClient content;
+    private final CurriculumContent content;
     private final TransactionTemplate transaction;
 
-    public GetLessonResourcesUseCase(LearnerLock lock, LessonAccess access, LearningContentClient content,
+    public GetLessonResourcesUseCase(LearnerLock lock, LessonAccess access, CurriculumContent content,
                                      PlatformTransactionManager transactionManager) {
         this.transaction = new TransactionTemplate(transactionManager);
         this.lock = lock;

@@ -1,5 +1,6 @@
 package com.ieltspath.learning.application.speaking.usecase;
 
+import com.ieltspath.learning.application.shared.port.GradingContent;
 import com.ieltspath.learning.application.shared.exception.LearningRequestException;
 import com.ieltspath.learning.application.shared.port.LearnerLock;
 import com.ieltspath.learning.application.shared.port.LearningContentClient;
@@ -35,14 +36,14 @@ public class SpeakingExaminerReviewUseCase {
     private final SpeakingSubmissionRepository submissions;
     private final SpeakingHumanReviewRequestRepository requests;
     private final HumanReviewClient client;
-    private final LearningContentClient content;
+    private final GradingContent content;
     private final LearnerLock lock;
     private final TransactionTemplate transaction;
     private final Clock clock = Clock.systemUTC();
 
     public SpeakingExaminerReviewUseCase(SpeakingSubmissionRepository submissions,
                                          SpeakingHumanReviewRequestRepository requests, HumanReviewClient client,
-                                         LearningContentClient content, LearnerLock lock,
+                                         GradingContent content, LearnerLock lock,
                                          PlatformTransactionManager transactionManager) {
         this.submissions = submissions;
         this.requests = requests;

@@ -1,5 +1,6 @@
 package com.ieltspath.learning.application.study.usecase;
 
+import com.ieltspath.learning.application.shared.port.CurriculumContent;
 import com.ieltspath.learning.application.shared.exception.LearningRequestException;
 import com.ieltspath.learning.application.shared.port.LearningContentClient;
 import com.ieltspath.learning.application.study.port.LearningProgressReader;
@@ -15,8 +16,8 @@ import java.util.*;
 @Service
 public class GetLearningProgressStatisticsUseCase {
     private final LearningProgressReader reader;
-    private final LearningContentClient content;
-    public GetLearningProgressStatisticsUseCase(LearningProgressReader reader, LearningContentClient content) {
+    private final CurriculumContent content;
+    public GetLearningProgressStatisticsUseCase(LearningProgressReader reader, CurriculumContent content) {
         this.reader = reader;
         this.content = content;
     }

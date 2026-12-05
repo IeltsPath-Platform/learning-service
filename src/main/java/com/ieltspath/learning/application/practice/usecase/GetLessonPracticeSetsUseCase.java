@@ -1,5 +1,7 @@
 package com.ieltspath.learning.application.practice.usecase;
 
+import com.ieltspath.learning.application.shared.port.PracticeContent;
+import com.ieltspath.learning.application.shared.port.CurriculumContent;
 import com.ieltspath.learning.application.curriculum.service.LessonAccess;
 import com.ieltspath.learning.application.practice.result.LessonPracticeSetsResult;
 import com.ieltspath.learning.application.practice.service.PracticeAccess;
@@ -17,17 +19,19 @@ import java.util.Optional;
 
 @Service
 public class GetLessonPracticeSetsUseCase {
-    private final LearningContentClient content;
+    private final CurriculumContent curriculumContent;
+    private final PracticeContent practiceContent;
     private final LessonAccess lessons;
     private final PracticeAccess access;
     private final PracticeProgress progress;
     private final PracticeAttemptRepository attempts;
     private final ReviewItemRepository reviews;
 
-    public GetLessonPracticeSetsUseCase(LearningContentClient content, LessonAccess lessons, PracticeAccess access,
+    public GetLessonPracticeSetsUseCase(CurriculumContent curriculumContent, PracticeContent practiceContent, LessonAccess lessons, PracticeAccess access,
                                         PracticeProgress progress, PracticeAttemptRepository attempts,
                                         ReviewItemRepository reviews) {
-        this.content = content;
+        this.curriculumContent = curriculumContent;
+        this.practiceContent = practiceContent;
         this.lessons = lessons;
         this.access = access;
         this.progress = progress;
@@ -42,8 +46,8 @@ public class GetLessonPracticeSetsUseCase {
     /** {@code skill} narrows the listed sets to those of that one skill; clearance always counts every set. */
     public LessonPracticeSetsResult execute(UUID userId, UUID lessonId, Optional<LearningSkill> skill) {
         lessons.authorizePracticeSets(userId, lessonId);
-        var lesson = content.getLesson(lessonId);
-        var allSets = content.lessonPracticeSets(lessonId);
+        var lesson = curriculumContent.getLesson(lessonId);
+        var allSets = practiceContent.lessonPracticeSets(lessonId);
         var sets = skill.isEmpty() ? allSets : allSets.stream()
                 .filter(set -> set.skills().equals(Set.of(skill.get()))).toList();
         boolean completed = access.completed(userId, lessonId);

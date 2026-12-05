@@ -1,5 +1,6 @@
 package com.ieltspath.learning.infrastructure.cache;
 
+import com.ieltspath.learning.application.shared.port.CurriculumContent;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ieltspath.learning.application.shared.port.LearningContentClient;
@@ -21,14 +22,14 @@ public class RedisTopicCatalog implements TopicCatalog {
     private static final String ERROR_TRAPS_KEY = "cache:learning:topic-sequence:v1:error-traps";
     private static final TypeReference<List<LearningContentClient.Topic>> TOPIC_LIST = new TypeReference<>() { };
 
-    private final LearningContentClient content;
+    private final CurriculumContent content;
     private final StringRedisTemplate redis;
     private final ObjectMapper objectMapper;
     private final MeterRegistry metrics;
     private final boolean enabled;
     private final Duration ttl;
 
-    public RedisTopicCatalog(LearningContentClient content, StringRedisTemplate redis, ObjectMapper objectMapper,
+    public RedisTopicCatalog(CurriculumContent content, StringRedisTemplate redis, ObjectMapper objectMapper,
                              MeterRegistry metrics,
                              @Value("${learning.topic-cache.enabled:false}") boolean enabled,
                              @Value("${learning.topic-cache.ttl-seconds:60}") long ttlSeconds) {

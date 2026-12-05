@@ -1,5 +1,6 @@
 package com.ieltspath.learning.application.review.usecase;
 
+import com.ieltspath.learning.application.shared.port.PracticeContent;
 import com.ieltspath.learning.application.curriculum.result.SubmissionResult;
 import com.ieltspath.learning.application.gamification.service.GamificationRecorder;
 import com.ieltspath.learning.application.mastery.service.ErrorTrapCatalog;
@@ -58,7 +59,7 @@ import java.util.UUID;
  */
 @Service
 public class SubmitReviewUseCase {
-    private final LearningContentClient content;
+    private final PracticeContent content;
     private final LearnerLock lock;
     private final KnowledgeEvidenceRepository evidence;
     private final ReviewItemRepository reviews;
@@ -74,7 +75,7 @@ public class SubmitReviewUseCase {
     private final TransactionTemplate transaction;
     private final ItemGrading grading = new ItemGrading();
 
-    public SubmitReviewUseCase(LearningContentClient content, LearnerLock lock, KnowledgeEvidenceRepository evidence,
+    public SubmitReviewUseCase(PracticeContent content, LearnerLock lock, KnowledgeEvidenceRepository evidence,
                                ReviewItemRepository reviews, PracticeAttemptRepository attempts,
                                ReviewSubmissionLog submissions,
                                PracticeProgress practice, QuestionEvents questionEvents,

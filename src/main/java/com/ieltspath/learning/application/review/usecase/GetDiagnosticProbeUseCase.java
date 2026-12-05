@@ -1,5 +1,6 @@
 package com.ieltspath.learning.application.review.usecase;
 
+import com.ieltspath.learning.application.shared.port.PracticeContent;
 import com.ieltspath.learning.application.curriculum.result.LessonResult;
 import com.ieltspath.learning.application.practice.service.ItemGrading;
 import com.ieltspath.learning.application.review.result.DiagnosticProbeResult;
@@ -34,14 +35,14 @@ public class GetDiagnosticProbeUseCase {
     private final LearnerLock lock;
     private final DiagnosticRepository diagnostics;
     private final PracticeAttemptRepository attempts;
-    private final LearningContentClient content;
+    private final PracticeContent content;
     private final DiagnosticFlow flow;
     private final ReviewItemRepository reviews;
     private final DiagnosticPreparation preparation;
     private final TransactionTemplate transaction;
 
     public GetDiagnosticProbeUseCase(LearnerLock lock, DiagnosticRepository diagnostics,
-                                     PracticeAttemptRepository attempts, LearningContentClient content,
+                                     PracticeAttemptRepository attempts, PracticeContent content,
                                      DiagnosticFlow flow, ReviewItemRepository reviews,
                                      DiagnosticPreparation preparation,
                                      PlatformTransactionManager transactionManager) {

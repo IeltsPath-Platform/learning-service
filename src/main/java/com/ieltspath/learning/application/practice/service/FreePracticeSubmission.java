@@ -1,8 +1,8 @@
 package com.ieltspath.learning.application.practice.service;
 
+import com.ieltspath.learning.application.shared.port.PracticeContent;
 import com.ieltspath.learning.application.curriculum.command.SubmitExerciseCommand;
 import com.ieltspath.learning.application.shared.exception.LearningRequestException;
-import com.ieltspath.learning.application.shared.port.LearningContentClient;
 import com.ieltspath.learning.domain.curriculum.service.LessonHintPolicy;
 import com.ieltspath.learning.domain.gamification.vo.GamificationSummary;
 import com.ieltspath.learning.domain.mastery.repository.KnowledgeEvidenceRepository;
@@ -46,7 +46,7 @@ public class FreePracticeSubmission {
     private final PracticeAttemptRepository attempts;
     private final QuestionEvents questionEvents;
     private final MasteryProfileUpdater masteryProfiles;
-    private final LearningContentClient content;
+    private final PracticeContent content;
     private final ItemGrading grading = new ItemGrading();
     private final LessonHintPolicy hints = new LessonHintPolicy();
     private final Clock clock = Clock.systemUTC();
@@ -58,7 +58,7 @@ public class FreePracticeSubmission {
     @Autowired
     public FreePracticeSubmission(KnowledgeEvidenceRepository evidence, PracticeAttemptRepository attempts,
                                   QuestionEvents questionEvents, MasteryProfileUpdater masteryProfiles,
-                                  LearningContentClient content, GamificationRecorder gamificationRecorder,
+                                  PracticeContent content, GamificationRecorder gamificationRecorder,
                                   HeartsService hearts, ErrorTrapEvidence errorTrapEvidence) {
         this.hearts = hearts;
         this.errorTrapEvidence = errorTrapEvidence;

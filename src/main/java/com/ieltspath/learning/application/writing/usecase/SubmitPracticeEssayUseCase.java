@@ -1,5 +1,6 @@
 package com.ieltspath.learning.application.writing.usecase;
 
+import com.ieltspath.learning.application.shared.port.PracticeContent;
 import com.ieltspath.learning.application.practice.service.ItemGrading;
 import com.ieltspath.learning.application.practice.service.PracticeAccess;
 import com.ieltspath.learning.application.shared.exception.LearningRequestException;
@@ -33,7 +34,7 @@ import java.util.UUID;
 @Service
 public class SubmitPracticeEssayUseCase {
     private final PracticeAttemptRepository attempts;
-    private final LearningContentClient content;
+    private final PracticeContent content;
     private final PracticeAccess access;
     private final LearnerLock lock;
     private final WritingSubmissionRepository essays;
@@ -43,7 +44,7 @@ public class SubmitPracticeEssayUseCase {
     private final HumanReviewRequestRepository requests;
     private final Clock clock = Clock.systemUTC();
 
-    public SubmitPracticeEssayUseCase(PracticeAttemptRepository attempts, LearningContentClient content,
+    public SubmitPracticeEssayUseCase(PracticeAttemptRepository attempts, PracticeContent content,
                                       PracticeAccess access, LearnerLock lock, WritingSubmissionRepository essays,
                                       EssaySubmissionFlow flow, PlatformTransactionManager transactionManager,
                                       WritingSubmissionViewAssembler view, HumanReviewRequestRepository requests) {

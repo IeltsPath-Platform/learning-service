@@ -83,11 +83,16 @@ class SubmitPracticeAttemptSpeakingTest {
     private final com.ieltspath.learning.application.review.service.CriterionReviewCompletion criterionCompletion =
             mock(com.ieltspath.learning.application.review.service.CriterionReviewCompletion.class);
     private final SubmitPracticeAttemptUseCase useCase = new SubmitPracticeAttemptUseCase(lock, access, content,
-            attempts, reviews, evidence, progress, mock(FirstAttemptMistakes.class),
-            mock(WritingSubmissionRepository.class), mock(QuestionEvents.class), mastery,
+            attempts, reviews, evidence, progress,
+            new com.ieltspath.learning.application.practice.service.PracticeReviewPlanner(reviews,
+                    mock(FirstAttemptMistakes.class), evidence, content),
+            new com.ieltspath.learning.application.practice.service.PracticeAnswerSources(
+                    mock(WritingSubmissionRepository.class), speaking,
+                    mock(com.ieltspath.learning.domain.writing.repository.HumanReviewOutcomeRepository.class),
+                    SpeakingSettingsFixture.enabled()),
+            mock(QuestionEvents.class), mastery,
             mock(FreePracticeSubmission.class), gamification, hearts, criterionReviews,
-            errorTraps, speaking, SpeakingSettingsFixture.enabled(),
-            mock(com.ieltspath.learning.domain.writing.repository.HumanReviewOutcomeRepository.class),
+            errorTraps,
             mock(org.springframework.transaction.PlatformTransactionManager.class), trapReviews, criterionCompletion);
 
     private final UUID userId = UUID.randomUUID(), lessonId = UUID.randomUUID(), attemptId = UUID.randomUUID();

@@ -1,6 +1,6 @@
 package com.ieltspath.learning.application.gamification.service;
 
-import com.ieltspath.learning.application.shared.port.LearningContentClient;
+import com.ieltspath.learning.application.shared.port.PracticeContent;
 import com.ieltspath.learning.domain.gamification.repository.GamificationRepository.LedgerEntry;
 import com.ieltspath.learning.domain.gamification.repository.GamificationRepository;
 import com.ieltspath.learning.domain.gamification.repository.RewardGrantRepository;
@@ -48,7 +48,7 @@ public class GamificationRecorder {
     public record Progress(int totalXp, int level, int nextLevelAt, int xpToNextLevel, long xpToday, int dailyCap) {}
 
     private final GamificationRepository repository;
-    private final LearningContentClient content;
+    private final PracticeContent content;
     private final LearnerTimezones timezones;
     private final HeartsService hearts;
     private final LeagueService league;
@@ -59,7 +59,7 @@ public class GamificationRecorder {
     private final Params params;
     private final Clock clock = Clock.systemUTC();
 
-    public GamificationRecorder(GamificationRepository repository, LearningContentClient content,
+    public GamificationRecorder(GamificationRepository repository, PracticeContent content,
                                 LearnerTimezones timezones, HeartsService hearts, LeagueService league,
                                 BadgeService badges, RewardGrantRepository rewards,
                                 @Value("${learning.rewards.kp-mastered.threshold:0.9}") double masteredAt,

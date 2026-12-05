@@ -1,5 +1,6 @@
 package com.ieltspath.learning.application.curriculum.service;
 
+import com.ieltspath.learning.application.shared.port.CurriculumContent;
 import com.ieltspath.learning.application.shared.port.LearningContentClient;
 import com.ieltspath.learning.domain.curriculum.repository.LearnerCurriculumRepository;
 import com.ieltspath.learning.domain.curriculum.repository.LessonProgressRepository;
@@ -10,12 +11,12 @@ import java.util.UUID;
 
 @Component
 public class TopicCompletion {
-    private final LearningContentClient content;
+    private final CurriculumContent content;
     private final LearnerCurriculumRepository curricula;
     private final LessonProgressRepository lessons;
     private final Clock clock = Clock.systemUTC();
 
-    public TopicCompletion(LearningContentClient content, LearnerCurriculumRepository curricula,
+    public TopicCompletion(CurriculumContent content, LearnerCurriculumRepository curricula,
                            LessonProgressRepository lessons) {
         this.content = content;
         this.curricula = curricula;

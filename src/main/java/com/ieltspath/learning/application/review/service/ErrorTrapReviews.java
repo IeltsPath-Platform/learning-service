@@ -1,5 +1,7 @@
 package com.ieltspath.learning.application.review.service;
 
+import com.ieltspath.learning.application.shared.port.PracticeContent;
+import com.ieltspath.learning.application.shared.port.CurriculumContent;
 import com.ieltspath.learning.application.shared.port.LearningContentClient;
 import com.ieltspath.learning.domain.mastery.aggregate.MasteryProfile;
 import com.ieltspath.learning.domain.mastery.repository.KnowledgeEvidenceRepository;
@@ -41,14 +43,15 @@ public class ErrorTrapReviews {
     private final MasteryProfileRepository profiles;
     private final PracticeAttemptRepository attempts;
     private final KnowledgeEvidenceRepository evidence;
-    private final LearningContentClient content;
+    private final CurriculumContent curriculumContent;
+    private final PracticeContent practiceContent;
     private final CompletedLessonLocator lessonLocator;
     private final ErrorTrapCatalog catalog;
     private final int limit;
 
     public ErrorTrapReviews(ReviewItemRepository reviews, MasteryProfileRepository profiles,
                             PracticeAttemptRepository attempts, KnowledgeEvidenceRepository evidence,
-                            LearningContentClient content, CompletedLessonLocator lessonLocator,
+                            CurriculumContent curriculumContent, PracticeContent practiceContent, CompletedLessonLocator lessonLocator,
                             ErrorTrapCatalog catalog,
                             @Value("${learning.error-trap.review-limit:1}") int limit) {
         if (limit < 0) throw new IllegalArgumentException("error-trap.review-limit must not be negative");
@@ -56,7 +59,8 @@ public class ErrorTrapReviews {
         this.profiles = profiles;
         this.attempts = attempts;
         this.evidence = evidence;
-        this.content = content;
+        this.curriculumContent = curriculumContent;
+        this.practiceContent = practiceContent;
         this.lessonLocator = lessonLocator;
         this.catalog = catalog;
         this.limit = limit;
@@ -108,7 +112,7 @@ public class ErrorTrapReviews {
             if (lessonId == null) continue;
             List<LearningContentClient.PracticeSet> candidates;
             try {
-                candidates = content.searchPracticeSets(parent, excludedIds, MIN_SET_QUESTIONS, 1, lessonId, errorCode);
+                candidates = practiceContent.searchPracticeSets(parent, excludedIds, MIN_SET_QUESTIONS, 1, lessonId, errorCode);
             } catch (RuntimeException exception) {
                 log.warn("Skipping error-trap review creation: userId={}, trapKpId={}, errorCode={}, reason={}",
                         userId, trapKp, errorCode, exception.getMessage());
@@ -210,7 +214,7 @@ public class ErrorTrapReviews {
             if (lessonId == null) continue;
             List<LearningContentClient.PracticeSet> candidates;
             try {
-                candidates = content.searchPracticeSets(parent, excludedIds, MIN_SET_QUESTIONS, 1, lessonId, mark.code());
+                candidates = practiceContent.searchPracticeSets(parent, excludedIds, MIN_SET_QUESTIONS, 1, lessonId, mark.code());
             } catch (RuntimeException exception) {
                 log.warn("Skipping marked error review: userId={}, errorCode={}, reason={}",
                         userId, mark.code(), exception.getMessage());
@@ -260,7 +264,7 @@ public class ErrorTrapReviews {
         boolean hasTrapSets = false;
         if (lessonId != null) {
             try {
-                List<LearningContentClient.PracticeSet> candidates = content.searchPracticeSets(parent, excludedIds,
+                List<LearningContentClient.PracticeSet> candidates = practiceContent.searchPracticeSets(parent, excludedIds,
                         MIN_SET_QUESTIONS, 1, lessonId, code);
                 hasTrapSets = candidates != null
                         && candidates.stream().anyMatch(set -> set.trapQuestionCount() >= MIN_TRAP_QUESTIONS);
@@ -301,7 +305,7 @@ public class ErrorTrapReviews {
     private UUID teachingSubmissionLesson(UUID userId, UUID submissionLessonId, UUID parent) {
         if (submissionLessonId != null) {
             try {
-                LearningContentClient.Lesson lesson = content.getLesson(submissionLessonId);
+                LearningContentClient.Lesson lesson = curriculumContent.getLesson(submissionLessonId);
                 if (lesson != null && lesson.knowledgePointIds() != null && lesson.knowledgePointIds().contains(parent)) {
                     return submissionLessonId;
                 }

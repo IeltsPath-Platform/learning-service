@@ -13,47 +13,16 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
-public interface LearningContentClient {
-    ProgressMetadata progressMetadata(List<UUID> courseIds);
-
+/**
+ * Everything the learning service reads from Content. Each consumer depends on the narrow port that holds what it
+ * needs ({@link CurriculumContent}, {@link PracticeContent}, {@link TestPackageContent}, {@link KnowledgeContent},
+ * {@link GradingContent}); this interface only composes them for the one adapter and owns the records they exchange.
+ */
+public interface LearningContentClient
+        extends CurriculumContent, PracticeContent, TestPackageContent, KnowledgeContent, GradingContent {
     record ProgressMetadata(String revision, boolean complete, List<ProgressLesson> lessons) {}
     record ProgressLesson(UUID courseId, String courseName, BigDecimal bandLevel, UUID topicId,
                           UUID lessonId, Set<LearningSkill> skills) {}
-
-    List<Topic> getTopicSequence();
-
-    /** Ids of the courses open to everyone; their lessons and points are never behind the course paywall. */
-    default java.util.Set<UUID> getFreeCourseIds() {
-        return java.util.Set.of();
-    }
-
-    default List<Topic> getTopicSequence(boolean includeErrorTraps) {
-        return getTopicSequence();
-    }
-
-    List<LessonSummary> getTopicLessons(UUID topicId);
-
-    Lesson getLesson(UUID lessonId);
-
-    default LessonSummary getLessonAccessSummary(UUID lessonId) {
-        Lesson lesson = getLesson(lessonId);
-        return new LessonSummary(lesson.lessonId(), lesson.topicId(), lesson.code(), lesson.title(), lesson.summary(),
-                lesson.sortOrder(), lesson.knowledgePointIds(), List.of(), lesson.skills(), null, lesson.courseId(),
-                lesson.skill(), lesson.skillPosition());
-    }
-
-    default Lesson getLesson(UUID lessonId, boolean signedAudio) {
-        return getLesson(lessonId);
-    }
-
-    List<TestPackage> getTopicTestPackages(UUID topicId);
-
-    List<TestPackage> getCourseTestPackages(UUID courseId);
-
-    List<PracticeTestMilestone> getPracticeTestMilestones(UUID courseId);
-
-    /** A published lesson's Markdown summary and its slide and document links. Callers apply the lesson gate. */
-    LessonResources getLessonResources(UUID lessonId);
 
     /** {@code summaryMarkdown} is {@code null} when the lesson has none; links are in order. */
     record LessonResources(UUID lessonId, String summaryMarkdown, List<ResourceLink> slides,
@@ -69,67 +38,12 @@ public interface LearningContentClient {
     record PracticeTestMilestone(UUID packageId, UUID packageVersionId, String code, String title,
                                  int afterTopicSequence) {}
 
-    /** Published placement tests of every pool, each with its pool. A missing pool is not inferred by consumers. */
-    default List<PlacementPackage> getPlacementPackages() {
-        return List.of();
-    }
-
     record PlacementPackage(UUID packageId, UUID packageVersionId, String code,
                             com.ieltspath.learning.domain.assessment.vo.PlacementPool pool) {}
-
-    List<LessonPracticeSet> lessonPracticeSets(UUID lessonId);
-
-    /** Only the sets whose questions are all of {@code skill}; every set when empty. */
-    default List<LessonPracticeSet> lessonPracticeSets(UUID lessonId, Optional<LearningSkill> skill) {
-        List<LessonPracticeSet> sets = lessonPracticeSets(lessonId);
-        return skill.isEmpty() || sets == null ? sets : sets.stream()
-                .filter(set -> set.skills().equals(Set.of(skill.get()))).toList();
-    }
-
-    TopicPracticeSets topicPracticeSets(UUID topicId);
-
-    Map<UUID, Integer> practiceSetAvailability(List<UUID> knowledgePointIds, List<UUID> excludePackageIds,
-                                                int minQuestions);
-
-    /**
-     * The practice test (package and part) that package versions and Writing questions belong to, as the catalog knows it.
-     * Ids that match no practice test are missing from the answer.
-     */
-    PracticeTestKeys practiceTestKeys(List<UUID> packageVersionIds, List<UUID> questionVersionIds);
 
     record PracticeTestKeys(Map<UUID, UUID> packageByVersion, Map<UUID, PracticeTestQuestionKey> byQuestion) {}
 
     record PracticeTestQuestionKey(UUID packageId, Integer partNo) {}
-
-    List<PracticeSet> searchPracticeSets(UUID knowledgePointId, List<UUID> excludePackageIds,
-                                       int minQuestions, int limit);
-
-    default List<PracticeSet> searchPracticeSets(UUID knowledgePointId, List<UUID> excludePackageIds,
-                                                 int minQuestions, int limit, UUID preferredLessonId) {
-        return searchPracticeSets(knowledgePointId, excludePackageIds, minQuestions, limit);
-    }
-
-    default List<PracticeSet> searchPracticeSets(UUID knowledgePointId, List<UUID> excludePackageIds,
-                                                 int minQuestions, int limit, UUID preferredLessonId,
-                                                 String trapErrorCode) {
-        return searchPracticeSets(knowledgePointId, excludePackageIds, minQuestions, limit, preferredLessonId);
-    }
-
-    PackageVersion getPackageVersion(UUID versionId);
-
-    /** The active prerequisites of each knowledge point; a point without any maps to an empty list. */
-    Map<UUID, List<UUID>> prerequisites(List<UUID> knowledgePointIds);
-
-    /**
-     * The difficulty tag (EASY, MEDIUM, HARD) of each question version Content knows (at most 500); untagged or unknown
-     * versions are absent. Used only to size a reward, never to pick what a learner is given.
-     */
-    default Map<UUID, String> questionDifficulties(Collection<UUID> questionVersionIds) {
-        return Map.of();
-    }
-
-    /** Published practice sets, practice tests and lessons for these points (at most 50), none above {@code maxBand}. */
-    SuggestionCandidates suggestionCandidates(List<UUID> knowledgePointIds, BigDecimal maxBand);
 
     record SuggestionCandidates(List<PackageCandidate> packages, List<LessonCandidate> lessons) {}
     record PackageCandidate(UUID packageId, UUID packageVersionId, String type, String title,
@@ -142,16 +56,6 @@ public interface LearningContentClient {
                            String skill, int sortOrder, UUID courseId, Integer skillPosition,
                            Set<LearningSkill> skills) {}
 
-    /** Active grading rubric for a writing task. */
-    Rubric getActiveRubric(String task);
-
-    /** Error codes currently accepted by Content. */
-    List<ErrorType> activeErrorTypes();
-
-    /** Approved codes that apply to {@code skill}; the grader asks for WRITING. Without a skill-aware client it is the full list. */
-    default List<ErrorType> activeErrorTypes(String skill) {
-        return activeErrorTypes();
-    }
 
     record Rubric(String code, String task, int version, String sourceNote, String systemPrompt,
                   List<RubricCriterion> criteria, List<RubricExample> examples) {

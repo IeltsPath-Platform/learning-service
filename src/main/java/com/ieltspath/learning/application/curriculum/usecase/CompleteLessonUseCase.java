@@ -1,5 +1,6 @@
 package com.ieltspath.learning.application.curriculum.usecase;
 
+import com.ieltspath.learning.application.shared.port.PracticeContent;
 import com.ieltspath.learning.application.curriculum.service.LessonAccess;
 import com.ieltspath.learning.application.curriculum.service.TopicCompletion;
 import com.ieltspath.learning.application.practice.service.PracticeProgress;
@@ -25,13 +26,13 @@ public class CompleteLessonUseCase {
     private final LessonProgressRepository lessons;
     private final PracticeProgress practice;
     private final TopicCompletion topicCompletion;
-    private final LearningContentClient content;
+    private final PracticeContent content;
     private final TransactionTemplate transaction;
     private final Clock clock = Clock.systemUTC();
 
     public CompleteLessonUseCase(LearnerLock lock, LessonAccess access, LessonProgressRepository lessons,
                                  PracticeProgress practice, TopicCompletion topicCompletion,
-                                 LearningContentClient content, PlatformTransactionManager transactionManager) {
+                                 PracticeContent content, PlatformTransactionManager transactionManager) {
         this.content = content;
         this.transaction = new TransactionTemplate(transactionManager);
         this.lock = lock;

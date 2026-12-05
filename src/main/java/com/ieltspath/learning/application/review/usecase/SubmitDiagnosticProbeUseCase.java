@@ -1,5 +1,6 @@
 package com.ieltspath.learning.application.review.usecase;
 
+import com.ieltspath.learning.application.shared.port.PracticeContent;
 import com.ieltspath.learning.domain.mastery.vo.ErrorTraps;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -58,7 +59,7 @@ public class SubmitDiagnosticProbeUseCase {
     private final DiagnosticRepository diagnostics;
     private final PracticeAttemptRepository attempts;
     private final ReviewItemRepository reviews;
-    private final LearningContentClient content;
+    private final PracticeContent content;
     private final KnowledgeEvidenceRepository evidence;
     private final QuestionEvents questionEvents;
     private final MasteryProfileUpdater masteryProfiles;
@@ -72,7 +73,7 @@ public class SubmitDiagnosticProbeUseCase {
 
     public SubmitDiagnosticProbeUseCase(LearnerLock lock, DiagnosticRepository diagnostics,
                                         PracticeAttemptRepository attempts, ReviewItemRepository reviews,
-                                        LearningContentClient content,
+                                        PracticeContent content,
                                         KnowledgeEvidenceRepository evidence, QuestionEvents questionEvents,
                                         MasteryProfileUpdater masteryProfiles, DiagnosticFlow flow,
                                         ErrorTrapEvidence errorTrapEvidence, DiagnosticPreparation preparation,

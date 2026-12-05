@@ -54,7 +54,7 @@ class LessonAccessAudioTest {
     private final RecordCourseStudyActivity courseActivity = mock(RecordCourseStudyActivity.class);
     private final PaywallGate paywall = mock(PaywallGate.class);
     private final PaywallGate.Request request = mock(PaywallGate.Request.class);
-    private final LessonAccess access = new LessonAccess(content, lessonProgress, curricula, reviews, evidence,
+    private final LessonAccess access = new LessonAccess(content, content, lessonProgress, curricula, reviews, evidence,
             refreshTopics, practice, courseActivity, paywall);
 
     private LessonSummary summary() {

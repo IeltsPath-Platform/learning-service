@@ -1,10 +1,10 @@
 package com.ieltspath.learning.application.practice.usecase;
 
+import com.ieltspath.learning.application.shared.port.PracticeContent;
 import com.ieltspath.learning.application.practice.result.PracticeAttemptView;
 import com.ieltspath.learning.application.practice.service.PracticeAccess;
 import com.ieltspath.learning.application.practice.service.PracticeAttemptViewAssembler;
 import com.ieltspath.learning.application.shared.exception.LearningRequestException;
-import com.ieltspath.learning.application.shared.port.LearningContentClient;
 import com.ieltspath.learning.domain.practice.repository.PracticeAttemptRepository;
 import com.ieltspath.learning.domain.practice.vo.PracticeOrigin;
 import com.ieltspath.learning.domain.practice.vo.PracticeSubmission;
@@ -15,11 +15,11 @@ import java.util.UUID;
 @Service
 public class GetPracticeAttemptUseCase {
     private final PracticeAttemptRepository attempts;
-    private final LearningContentClient content;
+    private final PracticeContent content;
     private final PracticeAttemptViewAssembler view;
     private final PracticeAccess access;
 
-    public GetPracticeAttemptUseCase(PracticeAttemptRepository attempts, LearningContentClient content,
+    public GetPracticeAttemptUseCase(PracticeAttemptRepository attempts, PracticeContent content,
                                      PracticeAttemptViewAssembler view, PracticeAccess access) {
         this.attempts = attempts;
         this.content = content;

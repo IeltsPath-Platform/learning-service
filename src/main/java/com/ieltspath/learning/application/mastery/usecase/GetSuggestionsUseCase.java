@@ -1,5 +1,6 @@
 package com.ieltspath.learning.application.mastery.usecase;
 
+import com.ieltspath.learning.application.shared.port.KnowledgeContent;
 import com.ieltspath.learning.application.mastery.result.SuggestionResult;
 import com.ieltspath.learning.application.mastery.service.KnowledgePointDirectory;
 import com.ieltspath.learning.application.shared.exception.AccessUnavailableException;
@@ -57,7 +58,7 @@ public class GetSuggestionsUseCase {
     private final PracticeAttemptRepository attempts;
     private final ReviewItemRepository reviews;
     private final PracticeTestAssignmentRepository practiceTests;
-    private final LearningContentClient content;
+    private final KnowledgeContent content;
     private final TopicCatalog topicCatalog;
     private final KnowledgePointDirectory directory;
     private final PaywallGate paywall;
@@ -67,7 +68,7 @@ public class GetSuggestionsUseCase {
     public GetSuggestionsUseCase(MasteryProfileRepository profiles, LearnerCurriculumRepository curricula,
                                  LearnerPlacementRepository placements, LessonProgressRepository lessons,
                                  PracticeAttemptRepository attempts, ReviewItemRepository reviews,
-                                 PracticeTestAssignmentRepository practiceTests, LearningContentClient content,
+                                 PracticeTestAssignmentRepository practiceTests, KnowledgeContent content,
                                  TopicCatalog topicCatalog, KnowledgePointDirectory directory, PaywallGate paywall) {
         this.profiles = profiles;
         this.curricula = curricula;

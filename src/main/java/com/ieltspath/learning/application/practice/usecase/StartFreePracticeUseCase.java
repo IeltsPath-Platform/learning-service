@@ -1,5 +1,7 @@
 package com.ieltspath.learning.application.practice.usecase;
 
+import com.ieltspath.learning.application.shared.port.PracticeContent;
+import com.ieltspath.learning.application.shared.port.CurriculumContent;
 import com.ieltspath.learning.application.gamification.service.HeartsService;
 import com.ieltspath.learning.application.mastery.service.KnowledgePointDirectory;
 import com.ieltspath.learning.application.practice.result.PracticeAttemptView;
@@ -49,7 +51,8 @@ public class StartFreePracticeUseCase {
     private static final int CANDIDATES = 10;
 
     private final LearnerLock lock;
-    private final LearningContentClient content;
+    private final CurriculumContent curriculumContent;
+    private final PracticeContent practiceContent;
     private final KnowledgePointDirectory directory;
     private final LearnerCurriculumRepository curricula;
     private final ReviewItemRepository reviews;
@@ -61,7 +64,7 @@ public class StartFreePracticeUseCase {
     private final PaywallGate paywall;
     private final Clock clock = Clock.systemUTC();
 
-    public StartFreePracticeUseCase(LearnerLock lock, LearningContentClient content, KnowledgePointDirectory directory,
+    public StartFreePracticeUseCase(LearnerLock lock, CurriculumContent curriculumContent, PracticeContent practiceContent, KnowledgePointDirectory directory,
                                     LearnerCurriculumRepository curricula, ReviewItemRepository reviews,
                                     PracticeAttemptRepository attempts, PracticeAttemptViewAssembler view,
                                     HeartsService hearts, PaywallGate paywall,
@@ -71,7 +74,8 @@ public class StartFreePracticeUseCase {
         this.paywall = paywall;
         this.hearts = hearts;
         this.lock = lock;
-        this.content = content;
+        this.curriculumContent = curriculumContent;
+        this.practiceContent = practiceContent;
         this.directory = directory;
         this.curricula = curricula;
         this.reviews = reviews;
@@ -95,7 +99,7 @@ public class StartFreePracticeUseCase {
         lock.lock(userId);
         Topic topic = topicOf(knowledgePointId, reads);
         PaywallGate.Request paywallRequest = paywall.forLearner(userId,
-                () -> reads.get(RemoteReads.key("freeCourses"), () -> content.getFreeCourseIds()));
+                () -> reads.get(RemoteReads.key("freeCourses"), () -> curriculumContent.getFreeCourseIds()));
         paywallRequest.requireKnowledgePointOpen(topic, point(topic, knowledgePointId));
         requireOpenCourse(userId, topic);
         hearts.requireHearts(userId, heartsMax);
@@ -109,7 +113,7 @@ public class StartFreePracticeUseCase {
         List<UUID> points = List.of(knowledgePointId);
         int unseen = reads.get(RemoteReads.key("practiceSetAvailability", points, excludedList,
                         GetReviewBasketUseCase.MIN_SET_QUESTIONS),
-                () -> content.practiceSetAvailability(points, excludedList, GetReviewBasketUseCase.MIN_SET_QUESTIONS))
+                () -> practiceContent.practiceSetAvailability(points, excludedList, GetReviewBasketUseCase.MIN_SET_QUESTIONS))
                 .getOrDefault(knowledgePointId, 0);
         if (unseen <= reserve) throw exhausted();
 
@@ -117,7 +121,7 @@ public class StartFreePracticeUseCase {
                 "FREE_PRACTICE_UNAVAILABLE", "Điểm kiến thức này chưa có kỹ năng để luyện tập."));
         List<PracticeSet> candidates = reads.get(RemoteReads.key("searchPracticeSets", knowledgePointId, excludedList,
                         GetReviewBasketUseCase.MIN_SET_QUESTIONS, CANDIDATES),
-                () -> content.searchPracticeSets(knowledgePointId, excludedList,
+                () -> practiceContent.searchPracticeSets(knowledgePointId, excludedList,
                         GetReviewBasketUseCase.MIN_SET_QUESTIONS, CANDIDATES));
         // One question to Access for the whole list, and only when some set needs a plan.
         boolean premium = candidates.stream().anyMatch(set -> set.requiredFeatureKey() != null)
@@ -128,7 +132,7 @@ public class StartFreePracticeUseCase {
             if (candidate.requiredFeatureKey() != null && !premium) continue;
             // The loop stops at the first usable candidate, so Content is asked for one package per candidate reached.
             PackageVersion version = reads.get(RemoteReads.key("packageVersion", candidate.packageVersionId()),
-                    () -> content.getPackageVersion(candidate.packageVersionId()));
+                    () -> practiceContent.getPackageVersion(candidate.packageVersionId()));
             if (ItemGrading.orderedItems(version).stream().anyMatch(ItemGrading::isEssay)) continue;
             Optional<PracticeAttempt> open = attempts.findOpen(userId, candidate.packageId());
             if (open.isPresent()) return view.assemble(open.get(), version);
@@ -159,7 +163,7 @@ public class StartFreePracticeUseCase {
 
     /** The topic that teaches the point, which Content returns only for active points. */
     private Topic topicOf(UUID knowledgePointId, RemoteReads reads) {
-        return reads.get(RemoteReads.key("topicSequence"), () -> content.getTopicSequence()).stream()
+        return reads.get(RemoteReads.key("topicSequence"), () -> curriculumContent.getTopicSequence()).stream()
                 .filter(topic -> topic.knowledgePoints().stream().anyMatch(kp -> kp.id().equals(knowledgePointId)))
                 .findFirst()
                 .orElseThrow(() -> new LearningRequestException(404, "NOT_FOUND", "Không tìm thấy điểm kiến thức."));

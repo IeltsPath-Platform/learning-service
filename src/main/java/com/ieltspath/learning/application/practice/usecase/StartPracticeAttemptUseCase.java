@@ -1,5 +1,6 @@
 package com.ieltspath.learning.application.practice.usecase;
 
+import com.ieltspath.learning.application.shared.port.PracticeContent;
 import com.ieltspath.learning.application.gamification.service.HeartsService;
 import com.ieltspath.learning.application.practice.result.PracticeAttemptView;
 import com.ieltspath.learning.application.practice.service.PracticeAccess;
@@ -20,7 +21,7 @@ import java.util.UUID;
 public class StartPracticeAttemptUseCase {
     private final LearnerLock lock;
     private final PracticeAccess access;
-    private final LearningContentClient content;
+    private final PracticeContent content;
     private final PracticeAttemptRepository attempts;
     private final PracticeAttemptViewAssembler view;
     private final Clock clock = Clock.systemUTC();
@@ -28,7 +29,7 @@ public class StartPracticeAttemptUseCase {
     private final TransactionTemplate transaction;
     private final HeartsService hearts;
 
-    public StartPracticeAttemptUseCase(LearnerLock lock, PracticeAccess access, LearningContentClient content,
+    public StartPracticeAttemptUseCase(LearnerLock lock, PracticeAccess access, PracticeContent content,
                                        PracticeAttemptRepository attempts, PracticeAttemptViewAssembler view,
                                        HeartsService hearts,
             PlatformTransactionManager transactionManager) {

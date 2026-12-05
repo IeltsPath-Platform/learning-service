@@ -66,11 +66,15 @@ class SubmitPracticeAttemptUseCaseTest {
     private final ErrorTrapEvidence errorTrapEvidence = mock(ErrorTrapEvidence.class);
     private final com.ieltspath.learning.domain.speaking.repository.SpeakingSubmissionRepository speaking =
             mock(com.ieltspath.learning.domain.speaking.repository.SpeakingSubmissionRepository.class);
+    private final com.ieltspath.learning.application.practice.service.PracticeAnswerSources answerSources =
+            new com.ieltspath.learning.application.practice.service.PracticeAnswerSources(essays, speaking,
+                    mock(com.ieltspath.learning.domain.writing.repository.HumanReviewOutcomeRepository.class),
+                    com.ieltspath.learning.application.speaking.service.SpeakingSettingsFixture.enabled());
     private final SubmitPracticeAttemptUseCase useCase = new SubmitPracticeAttemptUseCase(lock, access, content,
-            attempts, reviews, evidence, progress, mistakes, essays, events, mastery, freePractice, gamification,
-            hearts, criterionReviews, errorTrapEvidence, speaking,
-            com.ieltspath.learning.application.speaking.service.SpeakingSettingsFixture.enabled(),
-            mock(com.ieltspath.learning.domain.writing.repository.HumanReviewOutcomeRepository.class),
+            attempts, reviews, evidence, progress,
+            new com.ieltspath.learning.application.practice.service.PracticeReviewPlanner(reviews, mistakes, evidence, content),
+            answerSources, events, mastery, freePractice, gamification,
+            hearts, criterionReviews, errorTrapEvidence,
             mock(org.springframework.transaction.PlatformTransactionManager.class),
             mock(TrapReviewCompletion.class),
             new CriterionReviewCompletion(criterionReviews, lock,
@@ -113,7 +117,7 @@ class SubmitPracticeAttemptUseCaseTest {
     @Test void anEssayWhoseScoreAnExaminerFoundWrongBeforeTheSetWasSubmittedIsNoEvidenceAndRaisesNoReview() {
         AiResultReportRepository aiReports = mock(AiResultReportRepository.class);
         when(aiReports.acceptedForScore(eq(userId), argThat(ids -> ids.contains(essayId)))).thenReturn(Set.of(essayId));
-        useCase.setAiReports(aiReports);
+        answerSources.setAiReports(aiReports);
 
         var result = useCase.execute(userId, attemptId, new SubmitExerciseCommand(UUID.randomUUID(), List.of()));
 

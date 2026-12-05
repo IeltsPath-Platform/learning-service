@@ -1,5 +1,6 @@
 package com.ieltspath.learning.application.writing.service;
 
+import com.ieltspath.learning.application.shared.port.GradingContent;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -59,7 +60,7 @@ public class EssayGrader {
 
     private final LlmClient llm;
     private final ObjectMapper json;
-    private final LearningContentClient content;
+    private final GradingContent content;
     private final TopicCatalog topicCatalog;
     private final EssayKnowledgeJudge knowledgeJudge;
     private final String model;
@@ -67,7 +68,7 @@ public class EssayGrader {
     private io.micrometer.core.instrument.MeterRegistry metrics;
 
     @Autowired
-    public EssayGrader(LlmClient llm, ObjectMapper json, LearningContentClient content,
+    public EssayGrader(LlmClient llm, ObjectMapper json, GradingContent content,
                        TopicCatalog topicCatalog,
                        EssayKnowledgeJudge knowledgeJudge,
                        @Value("${learning.llm.model:}") String model, WritingSettings settings) {

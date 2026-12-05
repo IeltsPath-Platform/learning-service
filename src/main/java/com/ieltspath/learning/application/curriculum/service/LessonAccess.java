@@ -1,5 +1,7 @@
 package com.ieltspath.learning.application.curriculum.service;
 
+import com.ieltspath.learning.application.shared.port.PracticeContent;
+import com.ieltspath.learning.application.shared.port.CurriculumContent;
 import com.ieltspath.learning.application.curriculum.usecase.RefreshLearningTopicsUseCase;
 import com.ieltspath.learning.application.shared.exception.LearningRequestException;
 import com.ieltspath.learning.application.shared.port.LearningContentClient.Lesson;
@@ -31,7 +33,8 @@ import com.ieltspath.learning.application.study.service.RecordCourseStudyActivit
  */
 @Component
 public class LessonAccess {
-    private final LearningContentClient content;
+    private final CurriculumContent curriculumContent;
+    private final PracticeContent practiceContent;
     private final LessonProgressRepository lessons;
     private final LearnerCurriculumRepository curricula;
     private final ReviewItemRepository reviews;
@@ -42,11 +45,12 @@ public class LessonAccess {
     private final PaywallGate paywall;
     private final LessonAccessGate gate = new LessonAccessGate();
 
-    public LessonAccess(LearningContentClient content, LessonProgressRepository lessons,
+    public LessonAccess(CurriculumContent curriculumContent, PracticeContent practiceContent, LessonProgressRepository lessons,
                         LearnerCurriculumRepository curricula, ReviewItemRepository reviews,
                         KnowledgeEvidenceRepository evidence, RefreshLearningTopicsUseCase refreshTopics,
                         PracticeProgress practice, RecordCourseStudyActivity courseActivity, PaywallGate paywall) {
-        this.content = content;
+        this.curriculumContent = curriculumContent;
+        this.practiceContent = practiceContent;
         this.lessons = lessons;
         this.curricula = curricula;
         this.reviews = reviews;
@@ -58,7 +62,7 @@ public class LessonAccess {
     }
 
     public Context authorize(UUID userId, UUID lessonId) {
-        return authorize(userId, content.getLesson(lessonId));
+        return authorize(userId, curriculumContent.getLesson(lessonId));
     }
 
     public Context authorize(UUID userId, Lesson lesson) {
@@ -75,15 +79,15 @@ public class LessonAccess {
                          List<LearningContentClient.Topic> sequence) {}
 
     public Remote load(UUID userId, UUID lessonId) {
-        return load(userId, content.getLesson(lessonId));
+        return load(userId, curriculumContent.getLesson(lessonId));
     }
 
     public Remote load(UUID userId, Lesson lesson) {
-        var summaries = orderedLessons(content.getTopicLessons(lesson.topicId()));
+        var summaries = orderedLessons(curriculumContent.getTopicLessons(lesson.topicId()));
         boolean hasEarlierLesson = !summaries.isEmpty() && !summaries.getFirst().lessonId().equals(lesson.lessonId())
                 && summaries.stream().anyMatch(summary -> summary.lessonId().equals(lesson.lessonId()));
-        var practiceCatalog = hasEarlierLesson ? content.topicPracticeSets(lesson.topicId()) : null;
-        Set<UUID> freeCourses = lesson.courseId() == null ? Set.of() : content.getFreeCourseIds();
+        var practiceCatalog = hasEarlierLesson ? practiceContent.topicPracticeSets(lesson.topicId()) : null;
+        Set<UUID> freeCourses = lesson.courseId() == null ? Set.of() : curriculumContent.getFreeCourseIds();
         var known = curricula.find(userId).topic(lesson.topicId());
         var sequence = known.isEmpty() || known.get().skills().isEmpty() ? refreshTopics.fetchSequence() : null;
         return new Remote(lesson, summaries, practiceCatalog, freeCourses, sequence);
@@ -100,7 +104,7 @@ public class LessonAccess {
      * review. The review still blocks submitting work and opening a lesson not yet reached.
      */
     public Context authorizeToRead(UUID userId, UUID lessonId) {
-        return authorizeToRead(userId, content.getLesson(lessonId));
+        return authorizeToRead(userId, curriculumContent.getLesson(lessonId));
     }
 
     public Context authorizeToRead(UUID userId, Lesson lesson) {
@@ -123,7 +127,7 @@ public class LessonAccess {
      * before the caller opens a transaction.
      */
     public Remote loadForReading(UUID userId, UUID lessonId) {
-        return load(userId, lessonOf(content.getLessonAccessSummary(lessonId)));
+        return load(userId, lessonOf(curriculumContent.getLessonAccessSummary(lessonId)));
     }
 
     /** The reading gate with its Content facts already read. */
@@ -132,13 +136,13 @@ public class LessonAccess {
     }
 
     public ReadContext authorizeAndLoadForReading(UUID userId, UUID lessonId) {
-        Context context = authorizeToRead(userId, content.getLessonAccessSummary(lessonId));
-        return new ReadContext(context, content.getLesson(lessonId, true));
+        Context context = authorizeToRead(userId, curriculumContent.getLessonAccessSummary(lessonId));
+        return new ReadContext(context, curriculumContent.getLesson(lessonId, true));
     }
 
     /** Completed lesson practice and review catalogs stay available after Premium expires. */
     public Context authorizePracticeSets(UUID userId, UUID lessonId) {
-        return authorize(userId, content.getLesson(lessonId), true, true, false);
+        return authorize(userId, curriculumContent.getLesson(lessonId), true, true, false);
     }
 
     private Context authorize(UUID userId, Lesson lesson, boolean reading) {

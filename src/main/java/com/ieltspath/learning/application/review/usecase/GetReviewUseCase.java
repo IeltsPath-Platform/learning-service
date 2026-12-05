@@ -1,5 +1,7 @@
 package com.ieltspath.learning.application.review.usecase;
 
+import com.ieltspath.learning.application.shared.port.PracticeContent;
+import com.ieltspath.learning.application.shared.port.CurriculumContent;
 import com.ieltspath.learning.application.curriculum.result.LessonResult;
 import com.ieltspath.learning.application.mastery.result.ErrorTrapResult;
 import com.ieltspath.learning.application.mastery.service.ErrorTrapCatalog;
@@ -50,7 +52,8 @@ import java.util.UUID;
 public class GetReviewUseCase {
     private static final int MIN_SET_QUESTIONS = 3;
 
-    private final LearningContentClient content;
+    private final CurriculumContent curriculumContent;
+    private final PracticeContent practiceContent;
     private final LearnerLock lock;
     private final ReviewItemRepository reviews;
     private final PracticeAttemptRepository attempts;
@@ -67,7 +70,7 @@ public class GetReviewUseCase {
     private final TheoryFocus theoryFocus = new TheoryFocus();
 
     @Autowired
-    public GetReviewUseCase(LearningContentClient content, LearnerLock lock, ReviewItemRepository reviews,
+    public GetReviewUseCase(CurriculumContent curriculumContent, PracticeContent practiceContent, LearnerLock lock, ReviewItemRepository reviews,
                             PracticeAttemptRepository attempts, PracticeProgress practice,
                             FirstAttemptMistakes mistakes, DiagnosticRepository diagnostics,
                             DiagnosticFlow diagnosticFlow, ErrorTrapCatalog errorTraps,
@@ -82,7 +85,8 @@ public class GetReviewUseCase {
         this.errorTypeTexts = errorTypeTexts;
         this.diagnosticPreparation = diagnosticPreparation;
         this.transaction = new TransactionTemplate(transactionManager);
-        this.content = content;
+        this.curriculumContent = curriculumContent;
+        this.practiceContent = practiceContent;
         this.lock = lock;
         this.reviews = reviews;
         this.attempts = attempts;
@@ -108,7 +112,7 @@ public class GetReviewUseCase {
     private Prepared prepare(UUID userId, ReviewItem review, List<PracticeSet> preparedCandidates) {
         Lesson lesson = null;
         try {
-            lesson = content.getLesson(review.lessonId());
+            lesson = curriculumContent.getLesson(review.lessonId());
         } catch (LearningRequestException error) {
             if (error.getStatus() != 404 || !"NOT_FOUND".equals(error.getCode())) throw error;
         }
@@ -133,7 +137,7 @@ public class GetReviewUseCase {
                     staleOpenSet = true;
                 } else {
                     try {
-                        currentVersion = content.getPackageVersion(open.packageVersionId());
+                        currentVersion = practiceContent.getPackageVersion(open.packageVersionId());
                     } catch (LearningRequestException error) {
                         if (error.getStatus() != 404 || !"NOT_FOUND".equals(error.getCode())) throw error;
                         staleOpenSet = true;
@@ -152,7 +156,7 @@ public class GetReviewUseCase {
                 }
                 if (next.isPresent()) {
                     try {
-                        currentVersion = content.getPackageVersion(next.get().packageVersionId());
+                        currentVersion = practiceContent.getPackageVersion(next.get().packageVersionId());
                     } catch (LearningRequestException error) {
                         if (error.getStatus() != 404 || !"NOT_FOUND".equals(error.getCode())) throw error;
                         next = Optional.empty();
@@ -164,7 +168,7 @@ public class GetReviewUseCase {
         List<LearningContentClient.LessonPracticeSet> lessonPracticeSets = null;
         if (review.status() == ReviewStatus.PENDING && (review.stage() != ReviewStage.THEORY || archivedTheory)
                 && next.isEmpty() && (review.openSet().isEmpty() || staleOpenSet)) {
-            lessonPracticeSets = content.lessonPracticeSets(review.lessonId());
+            lessonPracticeSets = practiceContent.lessonPracticeSets(review.lessonId());
             if (lessonPracticeSets == null) lessonPracticeSets = List.of();
         }
         boolean openingForNoSets = review.status() == ReviewStatus.PENDING && review.blocking()
@@ -322,9 +326,9 @@ public class GetReviewUseCase {
         Set<UUID> excluded = new HashSet<>(revealed);
         excluded.addAll(reviews.assignedPackageIds(userId));
         List<PracticeSet> candidates = trapErrorCode == null
-                ? content.searchPracticeSets(knowledgePointId, excluded.stream().toList(), MIN_SET_QUESTIONS, 1,
+                ? practiceContent.searchPracticeSets(knowledgePointId, excluded.stream().toList(), MIN_SET_QUESTIONS, 1,
                         lessonId)
-                : content.searchPracticeSets(knowledgePointId, excluded.stream().toList(), MIN_SET_QUESTIONS, 1,
+                : practiceContent.searchPracticeSets(knowledgePointId, excluded.stream().toList(), MIN_SET_QUESTIONS, 1,
                         lessonId, trapErrorCode);
         return candidates
                 .stream().findFirst();

@@ -1,5 +1,6 @@
 package com.ieltspath.learning.application.curriculum.usecase;
 
+import com.ieltspath.learning.application.shared.port.CurriculumContent;
 import com.ieltspath.learning.application.curriculum.port.ExerciseSubmissionLog;
 import com.ieltspath.learning.application.curriculum.result.LessonResult;
 import com.ieltspath.learning.application.curriculum.service.LessonAccess;
@@ -7,7 +8,6 @@ import com.ieltspath.learning.application.curriculum.service.LessonViewAssembler
 import com.ieltspath.learning.application.shared.port.LearnerLock;
 import com.ieltspath.learning.application.shared.port.LearningContentClient.Block;
 import com.ieltspath.learning.application.shared.port.LearningContentClient.Lesson;
-import com.ieltspath.learning.application.shared.port.LearningContentClient;
 import com.ieltspath.learning.domain.writing.repository.WritingSubmissionRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -24,12 +24,12 @@ public class GetLessonUseCase {
     private final ExerciseSubmissionLog submissions;
     private final WritingSubmissionRepository essays;
     private final LessonViewAssembler view;
-    private final LearningContentClient content;
+    private final CurriculumContent content;
     private final TransactionTemplate transaction;
 
     public GetLessonUseCase(LearnerLock lock, LessonAccess access, ExerciseSubmissionLog submissions,
                             WritingSubmissionRepository essays, LessonViewAssembler view,
-                            LearningContentClient content, PlatformTransactionManager transactionManager) {
+                            CurriculumContent content, PlatformTransactionManager transactionManager) {
         this.content = content;
         this.transaction = new TransactionTemplate(transactionManager);
         this.lock = lock;

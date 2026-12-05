@@ -1,8 +1,8 @@
 package com.ieltspath.learning.application.writing.service;
 
+import com.ieltspath.learning.application.shared.port.PracticeContent;
 import com.ieltspath.learning.application.shared.exception.LearningRequestException;
 import com.ieltspath.learning.application.shared.port.LearningContentClient.Item;
-import com.ieltspath.learning.application.shared.port.LearningContentClient;
 import org.springframework.stereotype.Component;
 
 import java.util.UUID;
@@ -14,9 +14,9 @@ import com.ieltspath.learning.application.practice.service.ItemGrading;
 public class FreeWritingPrompts {
     private static final String PRACTICE_TEST = "PRACTICE_TEST";
 
-    private final LearningContentClient content;
+    private final PracticeContent content;
 
-    public FreeWritingPrompts(LearningContentClient content) {
+    public FreeWritingPrompts(PracticeContent content) {
         this.content = content;
     }
 

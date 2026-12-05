@@ -1,5 +1,6 @@
 package com.ieltspath.learning.application.curriculum.usecase;
 
+import com.ieltspath.learning.application.shared.port.CurriculumContent;
 import com.ieltspath.learning.application.curriculum.result.TopicResult;
 import com.ieltspath.learning.application.shared.port.LearnerLock;
 import com.ieltspath.learning.application.shared.port.LearningContentClient;
@@ -25,7 +26,7 @@ import java.util.UUID;
 /** Takes the topic order and knowledge point catalog from Content and returns the learner's topics with status. */
 @Service
 public class RefreshLearningTopicsUseCase {
-    private final LearningContentClient content;
+    private final CurriculumContent content;
     private final LearnerLock lock;
     private final LearnerCurriculumRepository curricula;
     private final KnowledgePointCatalogRepository catalog;
@@ -33,7 +34,7 @@ public class RefreshLearningTopicsUseCase {
     private final ReviewItemRepository reviews;
     private final TransactionTemplate transaction;
 
-    public RefreshLearningTopicsUseCase(LearningContentClient content, LearnerLock lock,
+    public RefreshLearningTopicsUseCase(CurriculumContent content, LearnerLock lock,
                                         LearnerCurriculumRepository curricula, KnowledgePointCatalogRepository catalog,
                                         LessonProgressRepository lessons, ReviewItemRepository reviews,
                                         PlatformTransactionManager transactionManager) {

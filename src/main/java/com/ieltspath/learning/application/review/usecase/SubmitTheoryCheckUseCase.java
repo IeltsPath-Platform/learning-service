@@ -1,5 +1,6 @@
 package com.ieltspath.learning.application.review.usecase;
 
+import com.ieltspath.learning.application.shared.port.CurriculumContent;
 import com.ieltspath.learning.application.curriculum.command.SubmitExerciseCommand;
 import com.ieltspath.learning.application.curriculum.result.SubmissionResult;
 import com.ieltspath.learning.application.practice.service.AnswerSheet;
@@ -10,7 +11,6 @@ import com.ieltspath.learning.application.shared.exception.LearningRequestExcept
 import com.ieltspath.learning.application.shared.port.LearnerLock;
 import com.ieltspath.learning.application.shared.port.LearningContentClient.Lesson;
 import com.ieltspath.learning.application.shared.port.LearningContentClient.Question;
-import com.ieltspath.learning.application.shared.port.LearningContentClient;
 import com.ieltspath.learning.domain.practice.service.AnswerSpecGrader;
 import com.ieltspath.learning.domain.review.aggregate.ReviewItem;
 import com.ieltspath.learning.domain.review.repository.ReviewItemRepository;
@@ -32,7 +32,7 @@ import java.util.UUID;
  */
 @Service
 public class SubmitTheoryCheckUseCase {
-    private final LearningContentClient content;
+    private final CurriculumContent content;
     private final LearnerLock lock;
     private final ReviewItemRepository reviews;
     private final ReviewTheoryCheckLog checks;
@@ -40,7 +40,7 @@ public class SubmitTheoryCheckUseCase {
     private final TheoryFocus theory = new TheoryFocus();
     private final AnswerSpecGrader grader = new AnswerSpecGrader();
 
-    public SubmitTheoryCheckUseCase(LearningContentClient content, LearnerLock lock, ReviewItemRepository reviews,
+    public SubmitTheoryCheckUseCase(CurriculumContent content, LearnerLock lock, ReviewItemRepository reviews,
                                     ReviewTheoryCheckLog checks, PlatformTransactionManager transactionManager) {
         this.content = content;
         this.lock = lock;

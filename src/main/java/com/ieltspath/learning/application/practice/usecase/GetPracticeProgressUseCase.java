@@ -1,5 +1,6 @@
 package com.ieltspath.learning.application.practice.usecase;
 
+import com.ieltspath.learning.application.shared.port.PracticeContent;
 import com.ieltspath.learning.application.practice.result.PracticeProgressResult;
 import com.ieltspath.learning.application.shared.port.LearningContentClient;
 import com.ieltspath.learning.domain.practice.repository.PracticeProgressRepository;
@@ -23,9 +24,9 @@ import java.util.UUID;
 @Service
 public class GetPracticeProgressUseCase {
     private final PracticeProgressRepository progress;
-    private final LearningContentClient content;
+    private final PracticeContent content;
 
-    public GetPracticeProgressUseCase(PracticeProgressRepository progress, LearningContentClient content) {
+    public GetPracticeProgressUseCase(PracticeProgressRepository progress, PracticeContent content) {
         this.progress = progress;
         this.content = content;
     }

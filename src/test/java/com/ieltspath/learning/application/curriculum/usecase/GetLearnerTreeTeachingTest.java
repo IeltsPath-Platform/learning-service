@@ -60,7 +60,7 @@ class GetLearnerTreeTeachingTest {
         when(content.practiceSetAvailability(anyList(), anyList(), anyInt())).thenReturn(Map.of());
         when(content.prerequisites(anyList())).thenReturn(Map.of());
         tree = new GetLearnerTreeUseCase(curricula, mock(MasteryProfileRepository.class), mock(ReviewItemRepository.class),
-                mock(PracticeAttemptRepository.class), content, paywall, mock(LessonProgressRepository.class), 2);
+                mock(PracticeAttemptRepository.class), content, content, content, paywall, mock(LessonProgressRepository.class), 2);
     }
 
     private Topic topic(UUID id, String name, int sortOrder, LearningSkill skill, KnowledgePoint... points) {
@@ -143,7 +143,7 @@ class GetLearnerTreeTeachingTest {
         when(taking.topicId()).thenReturn(readingOne);
         when(curricula.find(user).topics()).thenReturn(List.of(taking));
         tree = new GetLearnerTreeUseCase(curricula, mock(MasteryProfileRepository.class), mock(ReviewItemRepository.class),
-                mock(PracticeAttemptRepository.class), content, paywall, mock(LessonProgressRepository.class), 2);
+                mock(PracticeAttemptRepository.class), content, content, content, paywall, mock(LessonProgressRepository.class), 2);
         KnowledgePoint early = new KnowledgePoint(matching, "PR_MATCHING_INFORMATION", "matching", "PROCEDURE", "READING",
                 null, true, null, null, null, null, 2);
         KnowledgePoint late = new KnowledgePoint(scanning, "TR_R_SCANNING", "scanning", "PROCEDURE", "READING",

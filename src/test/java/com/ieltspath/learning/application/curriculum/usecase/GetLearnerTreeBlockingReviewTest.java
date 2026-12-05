@@ -66,7 +66,7 @@ class GetLearnerTreeBlockingReviewTest {
                 List.of(point(skimming, "R_SKIM"), point(scanning, "R_SCAN"), point(untouched, "R_GAP")),
                 LearningSkill.READING, false, course, null, true, 0)));
         tree = new GetLearnerTreeUseCase(curricula, mock(MasteryProfileRepository.class), reviews,
-                mock(PracticeAttemptRepository.class), content, paywall, mock(LessonProgressRepository.class), 2);
+                mock(PracticeAttemptRepository.class), content, content, content, paywall, mock(LessonProgressRepository.class), 2);
     }
 
     private KnowledgePoint point(UUID id, String code) {

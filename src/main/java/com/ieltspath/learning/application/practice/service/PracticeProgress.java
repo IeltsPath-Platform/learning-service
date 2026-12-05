@@ -1,5 +1,6 @@
 package com.ieltspath.learning.application.practice.service;
 
+import com.ieltspath.learning.application.shared.port.PracticeContent;
 import com.ieltspath.learning.application.shared.port.LearningContentClient.LessonPracticeSet;
 import com.ieltspath.learning.application.shared.port.LearningContentClient;
 import com.ieltspath.learning.domain.curriculum.repository.LessonProgressRepository;
@@ -22,14 +23,14 @@ import com.ieltspath.learning.application.curriculum.service.LessonAccess;
 
 @Component
 public class PracticeProgress {
-    private final LearningContentClient content;
+    private final PracticeContent content;
     private final LessonProgressRepository lessons;
     private final PracticeAttemptRepository attempts;
     private final ReviewItemRepository reviews;
     private final LessonPracticePassRepository passes;
     private final PracticeClearance rule = new PracticeClearance();
 
-    public PracticeProgress(LearningContentClient content, LessonProgressRepository lessons,
+    public PracticeProgress(PracticeContent content, LessonProgressRepository lessons,
                             PracticeAttemptRepository attempts, ReviewItemRepository reviews,
                             LessonPracticePassRepository passes) {
         this.content = content;

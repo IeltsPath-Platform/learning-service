@@ -1,7 +1,7 @@
 package com.ieltspath.learning.application.curriculum.service;
 
+import com.ieltspath.learning.application.shared.port.TestPackageContent;
 import com.ieltspath.learning.application.shared.exception.LearningRequestException;
-import com.ieltspath.learning.application.shared.port.LearningContentClient;
 import com.ieltspath.learning.domain.curriculum.repository.CourseMilestoneCountRepository;
 import org.springframework.stereotype.Component;
 
@@ -15,10 +15,10 @@ import java.util.UUID;
  */
 @Component
 public class CourseMilestones {
-    private final LearningContentClient content;
+    private final TestPackageContent content;
     private final CourseMilestoneCountRepository counts;
 
-    public CourseMilestones(LearningContentClient content, CourseMilestoneCountRepository counts) {
+    public CourseMilestones(TestPackageContent content, CourseMilestoneCountRepository counts) {
         this.content = content;
         this.counts = counts;
     }
