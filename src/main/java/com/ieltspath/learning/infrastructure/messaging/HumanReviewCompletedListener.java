@@ -1,7 +1,7 @@
 package com.ieltspath.learning.infrastructure.messaging;
 
 import com.ieltspath.events.messaging.MessageRetry;
-import com.ieltspath.learning.application.speaking.usecase.ApplySpeakingExaminerResultUseCase;
+import com.ieltspath.learning.application.practice.usecase.ApplySpeakingExaminerResultUseCase;
 import com.ieltspath.learning.application.writing.command.HumanReviewResult;
 import com.ieltspath.learning.application.writing.usecase.ApplyHumanReviewResultUseCase;
 import org.slf4j.Logger;

@@ -117,6 +117,7 @@ public class JdbcDeletedUserRepository implements DeletedUserRepository {
                 DELETE FROM speaking_recordings
                 WHERE submission_id IN (SELECT id FROM speaking_submissions WHERE user_id = ?)
                 """, userId);
+        jdbc.update("DELETE FROM speaking_examiner_outcomes WHERE user_id = ?", userId);
         jdbc.update("DELETE FROM speaking_submissions WHERE user_id = ?", userId);
     }
 

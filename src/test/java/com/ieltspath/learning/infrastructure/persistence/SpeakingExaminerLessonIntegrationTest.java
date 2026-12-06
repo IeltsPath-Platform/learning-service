@@ -12,7 +12,7 @@ import com.ieltspath.learning.application.shared.port.LearningContentClient.Know
 import com.ieltspath.learning.application.shared.port.LearningContentClient.PackageVersion;
 import com.ieltspath.learning.application.shared.port.LearningContentClient.RubricCriterion;
 import com.ieltspath.learning.application.shared.port.LearningContentClient.Section;
-import com.ieltspath.learning.application.speaking.usecase.ApplySpeakingExaminerResultUseCase;
+import com.ieltspath.learning.application.practice.usecase.ApplySpeakingExaminerResultUseCase;
 import com.ieltspath.learning.application.curriculum.usecase.CompleteLessonUseCase;
 import com.ieltspath.learning.application.speaking.usecase.CreateLessonSpeakingSubmissionUseCase;
 import com.ieltspath.learning.application.curriculum.usecase.RefreshLearningTopicsUseCase;

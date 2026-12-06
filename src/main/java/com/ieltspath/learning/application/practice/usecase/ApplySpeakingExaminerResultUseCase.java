@@ -1,4 +1,4 @@
-package com.ieltspath.learning.application.speaking.usecase;
+package com.ieltspath.learning.application.practice.usecase;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
