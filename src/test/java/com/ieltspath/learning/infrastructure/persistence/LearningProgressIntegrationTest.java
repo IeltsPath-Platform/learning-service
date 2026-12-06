@@ -1,6 +1,6 @@
 package com.ieltspath.learning.infrastructure.persistence;
 
-import com.ieltspath.learning.domain.aggregate.CourseStudyActivity;
+import com.ieltspath.learning.domain.study.aggregate.CourseStudyActivity;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.*;
 import org.postgresql.ds.PGSimpleDataSource;

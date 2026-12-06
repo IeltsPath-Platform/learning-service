@@ -1,7 +1,7 @@
 package com.ieltspath.learning.infrastructure.persistence;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.ieltspath.learning.domain.vo.WritingProgressEssay;
+import com.ieltspath.learning.domain.writing.vo.WritingProgressEssay;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;

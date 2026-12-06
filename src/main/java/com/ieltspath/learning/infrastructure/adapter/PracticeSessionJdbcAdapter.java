@@ -1,7 +1,7 @@
 package com.ieltspath.learning.infrastructure.adapter;
 
-import com.ieltspath.learning.domain.aggregate.PracticeSession;
-import com.ieltspath.learning.domain.repository.PracticeSessionRepository;
+import com.ieltspath.learning.domain.practice.aggregate.PracticeSession;
+import com.ieltspath.learning.domain.practice.repository.PracticeSessionRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;

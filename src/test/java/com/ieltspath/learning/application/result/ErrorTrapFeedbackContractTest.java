@@ -1,8 +1,8 @@
 package com.ieltspath.learning.application.result;
 
-import com.ieltspath.learning.application.result.ErrorTrapResult;
-import com.ieltspath.learning.application.result.SubmissionResult.AnswerResult;
-import com.ieltspath.learning.domain.vo.PracticeSubmission;
+import com.ieltspath.learning.application.curriculum.result.SubmissionResult.AnswerResult;
+import com.ieltspath.learning.application.mastery.result.ErrorTrapResult;
+import com.ieltspath.learning.domain.practice.vo.PracticeSubmission;
 import org.junit.jupiter.api.Test;
 
 import java.util.UUID;

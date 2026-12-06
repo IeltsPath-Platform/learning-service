@@ -1,6 +1,6 @@
 package com.ieltspath.learning.infrastructure.config;
 
-import com.ieltspath.learning.application.port.PlacementPicker;
+import com.ieltspath.learning.application.assessment.port.PlacementPicker;
 import org.springframework.stereotype.Component;
 
 import java.util.concurrent.ThreadLocalRandom;

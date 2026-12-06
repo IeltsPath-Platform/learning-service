@@ -1,15 +1,15 @@
 package com.ieltspath.learning.infrastructure.persistence;
 
-import com.ieltspath.learning.application.exception.InsufficientPointsException;
-import com.ieltspath.learning.application.exception.LearningRequestException;
-import com.ieltspath.learning.application.port.AccessClient;
-import com.ieltspath.learning.application.port.LearningContentClient;
-import com.ieltspath.learning.application.port.LearningContentClient.Item;
-import com.ieltspath.learning.application.port.LearningContentClient.PackageVersion;
-import com.ieltspath.learning.application.port.LearningContentClient.Section;
-import com.ieltspath.learning.application.port.LlmClient;
-import com.ieltspath.learning.application.usecase.GetWritingSubmissionUseCase;
-import com.ieltspath.learning.application.usecase.SubmitFreeWritingUseCase;
+import com.ieltspath.learning.application.shared.exception.InsufficientPointsException;
+import com.ieltspath.learning.application.shared.exception.LearningRequestException;
+import com.ieltspath.learning.application.shared.port.AccessClient;
+import com.ieltspath.learning.application.shared.port.LearningContentClient.Item;
+import com.ieltspath.learning.application.shared.port.LearningContentClient.PackageVersion;
+import com.ieltspath.learning.application.shared.port.LearningContentClient.Section;
+import com.ieltspath.learning.application.shared.port.LearningContentClient;
+import com.ieltspath.learning.application.shared.port.LlmClient;
+import com.ieltspath.learning.application.writing.usecase.GetWritingSubmissionUseCase;
+import com.ieltspath.learning.application.writing.usecase.SubmitFreeWritingUseCase;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -222,7 +222,7 @@ class FreeWritingIntegrationTest {
         return "{\"criteria\":[" + criteria + "],\"corrections\":[],\"summary\":\"ok\"}";
     }
     /** What the web does: send the essay, let the grading job run, then read it, which settles a grade still owed. */
-    private com.ieltspath.learning.application.result.WritingSubmissionResult sendEssay(UUID user, UUID first, UUID question,
+    private com.ieltspath.learning.application.writing.result.WritingSubmissionResult sendEssay(UUID user, UUID first, UUID question,
                                                                                     UUID request, String essay) {
         var sent = submitFree.execute(user, first, question, request, essay);
         if (!"GRADING".equals(sent.status())) return sent;

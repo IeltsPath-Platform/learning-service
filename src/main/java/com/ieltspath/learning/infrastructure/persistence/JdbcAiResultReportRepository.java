@@ -1,11 +1,11 @@
 package com.ieltspath.learning.infrastructure.persistence;
 
-import com.ieltspath.learning.domain.aggregate.AiResultReport;
-import com.ieltspath.learning.domain.repository.AiResultReportRepository;
-import com.ieltspath.learning.domain.vo.AiResultReportFault;
-import com.ieltspath.learning.domain.vo.AiResultReportReason;
-import com.ieltspath.learning.domain.vo.AiResultReportStatus;
-import com.ieltspath.learning.domain.vo.AiResultSubjectType;
+import com.ieltspath.learning.domain.staff.aggregate.AiResultReport;
+import com.ieltspath.learning.domain.staff.repository.AiResultReportRepository;
+import com.ieltspath.learning.domain.staff.vo.AiResultReportFault;
+import com.ieltspath.learning.domain.staff.vo.AiResultReportReason;
+import com.ieltspath.learning.domain.staff.vo.AiResultReportStatus;
+import com.ieltspath.learning.domain.staff.vo.AiResultSubjectType;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;

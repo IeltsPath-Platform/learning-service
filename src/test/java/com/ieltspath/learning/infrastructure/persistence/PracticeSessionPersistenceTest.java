@@ -1,8 +1,8 @@
 package com.ieltspath.learning.infrastructure.persistence;
 
-import com.ieltspath.learning.application.usecase.OpenPracticeSessionUseCase;
-import com.ieltspath.learning.application.usecase.RecordStudyHeartbeatUseCase;
-import com.ieltspath.learning.domain.aggregate.StudySession;
+import com.ieltspath.learning.application.practice.usecase.OpenPracticeSessionUseCase;
+import com.ieltspath.learning.application.study.usecase.RecordStudyHeartbeatUseCase;
+import com.ieltspath.learning.domain.study.aggregate.StudySession;
 import com.ieltspath.learning.infrastructure.adapter.PracticeSessionJdbcAdapter;
 import com.ieltspath.learning.infrastructure.adapter.StudySessionRepositoryAdapter;
 import org.flywaydb.core.Flyway;

@@ -1,23 +1,23 @@
 package com.ieltspath.learning.infrastructure.scheduler;
 
+import com.ieltspath.learning.application.shared.port.GradingContent;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ieltspath.commonstorage.ObjectStorage;
 import com.ieltspath.events.assessment.SpeakingGradingCompletedV1;
 import com.ieltspath.events.assessment.SpeakingGradingRequestedV1;
-import com.ieltspath.learning.application.port.LearningContentClient;
-import com.ieltspath.learning.application.port.PlacementSpeakingJobStore;
-import com.ieltspath.learning.application.port.SpeechAnalysisClient;
-import com.ieltspath.learning.application.service.SpeakingGrader;
-import com.ieltspath.learning.application.service.SpeakingGradingInput;
-import com.ieltspath.learning.application.service.SpeakingPracticeSettings;
-import com.ieltspath.learning.application.service.SpeakingPromptAssembler;
-import com.ieltspath.learning.application.service.SpeakingResultAssembler;
-import com.ieltspath.learning.domain.service.PronunciationBandMapper;
-import com.ieltspath.learning.domain.service.SpeakingAnalysisSummary;
-import com.ieltspath.learning.domain.vo.SpeakingScope;
-import com.ieltspath.learning.domain.vo.SpeechAnalysis;
-import com.ieltspath.learning.domain.vo.TranscriptQuality;
+import com.ieltspath.learning.application.assessment.port.PlacementSpeakingJobStore;
+import com.ieltspath.learning.application.speaking.port.SpeechAnalysisClient;
+import com.ieltspath.learning.application.speaking.service.SpeakingGrader;
+import com.ieltspath.learning.application.speaking.service.SpeakingGradingInput;
+import com.ieltspath.learning.application.speaking.service.SpeakingPracticeSettings;
+import com.ieltspath.learning.application.speaking.service.SpeakingPromptAssembler;
+import com.ieltspath.learning.application.speaking.service.SpeakingResultAssembler;
+import com.ieltspath.learning.domain.speaking.service.PronunciationBandMapper;
+import com.ieltspath.learning.domain.speaking.service.SpeakingAnalysisSummary;
+import com.ieltspath.learning.domain.speaking.vo.SpeakingScope;
+import com.ieltspath.learning.domain.speaking.vo.SpeechAnalysis;
+import com.ieltspath.learning.domain.speaking.vo.TranscriptQuality;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -43,7 +43,7 @@ public class PlacementSpeakingGradingJob {
     private final PlacementSpeakingJobStore jobs;
     private final ObjectStorage storage;
     private final SpeechAnalysisClient speech;
-    private final LearningContentClient content;
+    private final GradingContent content;
     private final SpeakingGrader grader;
     private final SpeakingPracticeSettings settings;
     private final ObjectMapper json;
@@ -52,7 +52,7 @@ public class PlacementSpeakingGradingJob {
     private final int retrySeconds;
 
     public PlacementSpeakingGradingJob(PlacementSpeakingJobStore jobs, @Lazy ObjectStorage storage,
-                                      SpeechAnalysisClient speech, LearningContentClient content,
+                                      SpeechAnalysisClient speech, GradingContent content,
                                       SpeakingGrader grader, SpeakingPracticeSettings settings, ObjectMapper json,
                                       @Value("${learning.speaking-grading.max-attempts:3}") int maxAttempts,
                                       @Value("${learning.speaking-grading.batch-size:5}") int batchSize,
@@ -85,7 +85,7 @@ public class PlacementSpeakingGradingJob {
             }
             var input=new SpeakingGradingInput(SpeakingScope.PART,answers,TranscriptQuality.of(analyses),
                     SpeakingAnalysisSummary.of(analyses,PronunciationBandMapper.INTERIM,10),
-                    com.ieltspath.learning.application.service.SpeakingHistorySummarizer.LearnerContext.empty(),
+                    com.ieltspath.learning.application.speaking.service.SpeakingHistorySummarizer.LearnerContext.empty(),
                     List.of(),settings.maxInputChars());
             var prepared=grader.prepare(rubric,input);
             var result=grader.grade(prepared,input);

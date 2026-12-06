@@ -4,7 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import com.ieltspath.events.assessment.AssessmentCompletedV2;
-import com.ieltspath.learning.application.command.AssessmentResult;
+import com.ieltspath.learning.application.assessment.command.AssessmentResult;
 import org.junit.jupiter.api.Test;
 import java.math.BigDecimal;
 import java.time.Instant;

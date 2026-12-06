@@ -1,7 +1,7 @@
 package com.ieltspath.learning.infrastructure.persistence;
 
-import com.ieltspath.learning.domain.repository.CourseScoreConfigRepository;
-import com.ieltspath.learning.domain.vo.CourseScoreConfig;
+import com.ieltspath.learning.domain.assessment.repository.CourseScoreConfigRepository;
+import com.ieltspath.learning.domain.assessment.vo.CourseScoreConfig;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;

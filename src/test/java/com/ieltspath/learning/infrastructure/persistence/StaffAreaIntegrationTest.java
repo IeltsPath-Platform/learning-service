@@ -1,19 +1,19 @@
 package com.ieltspath.learning.infrastructure.persistence;
 
-import com.ieltspath.learning.application.exception.LearningRequestException;
-import com.ieltspath.learning.application.port.LearningContentClient;
-import com.ieltspath.learning.application.service.QuestionEvents;
-import com.ieltspath.learning.application.service.FlagDetector;
-import com.ieltspath.learning.application.service.WorkItemSync;
-import com.ieltspath.learning.application.usecase.StaffWorkUseCase;
-import com.ieltspath.learning.application.usecase.StaffWorkUseCase.UpdateWork;
-import com.ieltspath.learning.domain.vo.QuestionAttemptEvent;
-import com.ieltspath.learning.domain.vo.QuestionEventSource;
-import com.ieltspath.learning.domain.vo.StaffRecords.FlagKind;
-import com.ieltspath.learning.domain.vo.StaffRecords.FlagStatus;
-import com.ieltspath.learning.domain.vo.StaffRecords.Queue;
-import com.ieltspath.learning.domain.vo.StaffRecords.WorkKind;
-import com.ieltspath.learning.domain.vo.StaffRecords.WorkStatus;
+import com.ieltspath.learning.application.mastery.service.QuestionEvents;
+import com.ieltspath.learning.application.shared.exception.LearningRequestException;
+import com.ieltspath.learning.application.shared.port.LearningContentClient;
+import com.ieltspath.learning.application.staff.service.FlagDetector;
+import com.ieltspath.learning.application.staff.service.WorkItemSync;
+import com.ieltspath.learning.application.staff.usecase.StaffWorkUseCase.UpdateWork;
+import com.ieltspath.learning.application.staff.usecase.StaffWorkUseCase;
+import com.ieltspath.learning.domain.mastery.vo.QuestionAttemptEvent;
+import com.ieltspath.learning.domain.mastery.vo.QuestionEventSource;
+import com.ieltspath.learning.domain.staff.vo.StaffRecords.FlagKind;
+import com.ieltspath.learning.domain.staff.vo.StaffRecords.FlagStatus;
+import com.ieltspath.learning.domain.staff.vo.StaffRecords.Queue;
+import com.ieltspath.learning.domain.staff.vo.StaffRecords.WorkKind;
+import com.ieltspath.learning.domain.staff.vo.StaffRecords.WorkStatus;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -66,7 +66,7 @@ class StaffAreaIntegrationTest {
     @Autowired FlagDetector detector;
     @Autowired WorkItemSync sync;
     @Autowired StaffWorkUseCase work;
-    @Autowired com.ieltspath.learning.domain.repository.StaffInsightRepository staffRepository;
+    @Autowired com.ieltspath.learning.domain.staff.repository.StaffInsightRepository staffRepository;
     @Autowired com.ieltspath.learning.infrastructure.scheduler.WorkItemSyncJob job;
     @Autowired javax.sql.DataSource dataSource;
     @MockitoBean LearningContentClient content;
@@ -120,7 +120,7 @@ class StaffAreaIntegrationTest {
     void anEssayAnotherLearnerAlsoSentIsFlaggedAsADuplicate() {
         UUID first = UUID.randomUUID();
         UUID second = UUID.randomUUID();
-        String hash = com.ieltspath.learning.domain.service.AnomalyRules.essayHash("Same essay text");
+        String hash = com.ieltspath.learning.domain.staff.service.AnomalyRules.essayHash("Same essay text");
         essay(first, hash);
         assertTrue(detector.check(first).isEmpty(), "nobody else sent it yet");
         essay(second, hash);

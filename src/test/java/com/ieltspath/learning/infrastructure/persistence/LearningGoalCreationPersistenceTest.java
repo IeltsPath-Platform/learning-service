@@ -1,7 +1,7 @@
 package com.ieltspath.learning.infrastructure.persistence;
 
-import com.ieltspath.learning.application.command.CreateLearningGoalCommand;
-import com.ieltspath.learning.application.usecase.CreateLearningGoalUseCase;
+import com.ieltspath.learning.application.study.command.CreateLearningGoalCommand;
+import com.ieltspath.learning.application.study.usecase.CreateLearningGoalUseCase;
 import com.ieltspath.learning.infrastructure.adapter.LearningGoalRepositoryAdapter;
 import com.ieltspath.learning.infrastructure.persistence.mapper.LearningGoalMapperImpl;
 import org.junit.jupiter.api.Test;
@@ -45,7 +45,7 @@ class LearningGoalCreationPersistenceTest {
     void newGoalIsInsertedAndReplacesTheActiveOne() {
         UUID userId = UUID.randomUUID();
         CreateLearningGoalUseCase useCase = new CreateLearningGoalUseCase(goals,
-                mock(com.ieltspath.learning.application.usecase.ScheduleStudyGoalUseCase.class));
+                mock(com.ieltspath.learning.application.study.usecase.ScheduleStudyGoalUseCase.class));
 
         var first = useCase.execute(new CreateLearningGoalCommand(userId, new BigDecimal("6.5"), null, 30));
         var second = useCase.execute(new CreateLearningGoalCommand(userId, new BigDecimal("7.0"), null, 45));

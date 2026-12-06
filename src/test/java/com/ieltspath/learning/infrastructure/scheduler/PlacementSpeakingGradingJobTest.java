@@ -2,12 +2,12 @@ package com.ieltspath.learning.infrastructure.scheduler;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
-import com.ieltspath.learning.application.port.LearningContentClient;
-import com.ieltspath.learning.application.port.PlacementSpeakingJobStore;
-import com.ieltspath.learning.application.port.SpeechAnalysisClient;
-import com.ieltspath.learning.application.service.SpeakingGrader;
-import com.ieltspath.learning.application.service.SpeakingPracticeSettings;
-import com.ieltspath.learning.application.service.SpeakingResultAssembler;
+import com.ieltspath.learning.application.assessment.port.PlacementSpeakingJobStore;
+import com.ieltspath.learning.application.shared.port.LearningContentClient;
+import com.ieltspath.learning.application.speaking.port.SpeechAnalysisClient;
+import com.ieltspath.learning.application.speaking.service.SpeakingGrader;
+import com.ieltspath.learning.application.speaking.service.SpeakingPracticeSettings;
+import com.ieltspath.learning.application.speaking.service.SpeakingResultAssembler;
 import com.ieltspath.commonstorage.ObjectStorage;
 import com.ieltspath.events.assessment.SpeakingGradingRequestedV1;
 import org.junit.jupiter.api.Test;

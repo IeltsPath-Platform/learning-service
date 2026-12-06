@@ -1,8 +1,8 @@
 package com.ieltspath.learning.infrastructure.persistence;
 
-import com.ieltspath.learning.domain.aggregate.PlacementAssignment;
-import com.ieltspath.learning.domain.repository.PlacementAssignmentRepository;
-import com.ieltspath.learning.domain.vo.PlacementPool;
+import com.ieltspath.learning.domain.assessment.aggregate.PlacementAssignment;
+import com.ieltspath.learning.domain.assessment.repository.PlacementAssignmentRepository;
+import com.ieltspath.learning.domain.assessment.vo.PlacementPool;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.ResultSetExtractor;
 import org.springframework.jdbc.core.RowCallbackHandler;

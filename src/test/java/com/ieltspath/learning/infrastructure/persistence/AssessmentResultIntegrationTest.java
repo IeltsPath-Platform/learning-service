@@ -1,10 +1,10 @@
 package com.ieltspath.learning.infrastructure.persistence;
 
-import com.ieltspath.learning.application.command.AssessmentResult;
-import com.ieltspath.learning.application.command.AssessmentResult.ItemResult;
-import com.ieltspath.learning.application.command.AssessmentResult.KnowledgePointJudgment;
-import com.ieltspath.learning.application.port.LearningContentClient;
-import com.ieltspath.learning.application.usecase.ApplyAssessmentResultUseCase;
+import com.ieltspath.learning.application.assessment.command.AssessmentResult.ItemResult;
+import com.ieltspath.learning.application.assessment.command.AssessmentResult.KnowledgePointJudgment;
+import com.ieltspath.learning.application.assessment.command.AssessmentResult;
+import com.ieltspath.learning.application.assessment.usecase.ApplyAssessmentResultUseCase;
+import com.ieltspath.learning.application.shared.port.LearningContentClient;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;

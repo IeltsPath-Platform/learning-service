@@ -1,27 +1,27 @@
 package com.ieltspath.learning.infrastructure.persistence;
 
 import com.ieltspath.commonstorage.ObjectStorage;
-import com.ieltspath.learning.application.command.HumanReviewResult;
-import com.ieltspath.learning.application.command.SubmitExerciseCommand;
-import com.ieltspath.learning.application.exception.LearningRequestException;
-import com.ieltspath.learning.application.port.AccessClient;
-import com.ieltspath.learning.application.port.HumanReviewClient;
-import com.ieltspath.learning.application.port.LearningContentClient;
-import com.ieltspath.learning.application.port.LearningContentClient.Item;
-import com.ieltspath.learning.application.port.LearningContentClient.KnowledgePointMapping;
-import com.ieltspath.learning.application.port.LearningContentClient.PackageVersion;
-import com.ieltspath.learning.application.port.LearningContentClient.RubricCriterion;
-import com.ieltspath.learning.application.port.LearningContentClient.Section;
-import com.ieltspath.learning.application.usecase.ApplySpeakingExaminerResultUseCase;
-import com.ieltspath.learning.application.usecase.CompleteLessonUseCase;
-import com.ieltspath.learning.application.usecase.CreateLessonSpeakingSubmissionUseCase;
-import com.ieltspath.learning.application.usecase.RefreshLearningTopicsUseCase;
-import com.ieltspath.learning.application.usecase.SpeakingExaminerReviewUseCase;
-import com.ieltspath.learning.application.usecase.StartPracticeAttemptUseCase;
-import com.ieltspath.learning.application.usecase.SubmitPracticeAttemptUseCase;
-import com.ieltspath.learning.application.usecase.UploadSpeakingRecordingUseCase;
-import com.ieltspath.learning.domain.vo.LearningSkill;
-import com.ieltspath.learning.domain.vo.SpeakingGradingMode;
+import com.ieltspath.learning.application.writing.command.HumanReviewResult;
+import com.ieltspath.learning.application.curriculum.command.SubmitExerciseCommand;
+import com.ieltspath.learning.application.shared.exception.LearningRequestException;
+import com.ieltspath.learning.application.shared.port.AccessClient;
+import com.ieltspath.learning.application.writing.port.HumanReviewClient;
+import com.ieltspath.learning.application.shared.port.LearningContentClient;
+import com.ieltspath.learning.application.shared.port.LearningContentClient.Item;
+import com.ieltspath.learning.application.shared.port.LearningContentClient.KnowledgePointMapping;
+import com.ieltspath.learning.application.shared.port.LearningContentClient.PackageVersion;
+import com.ieltspath.learning.application.shared.port.LearningContentClient.RubricCriterion;
+import com.ieltspath.learning.application.shared.port.LearningContentClient.Section;
+import com.ieltspath.learning.application.speaking.usecase.ApplySpeakingExaminerResultUseCase;
+import com.ieltspath.learning.application.curriculum.usecase.CompleteLessonUseCase;
+import com.ieltspath.learning.application.speaking.usecase.CreateLessonSpeakingSubmissionUseCase;
+import com.ieltspath.learning.application.curriculum.usecase.RefreshLearningTopicsUseCase;
+import com.ieltspath.learning.application.speaking.usecase.SpeakingExaminerReviewUseCase;
+import com.ieltspath.learning.application.practice.usecase.StartPracticeAttemptUseCase;
+import com.ieltspath.learning.application.practice.usecase.SubmitPracticeAttemptUseCase;
+import com.ieltspath.learning.application.speaking.usecase.UploadSpeakingRecordingUseCase;
+import com.ieltspath.learning.domain.shared.vo.LearningSkill;
+import com.ieltspath.learning.domain.speaking.vo.SpeakingGradingMode;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -87,7 +87,7 @@ class SpeakingExaminerLessonIntegrationTest {
     @Autowired CompleteLessonUseCase completeLesson;
     @Autowired StartPracticeAttemptUseCase startAttempt;
     @Autowired CreateLessonSpeakingSubmissionUseCase createForAttempt;
-    @Autowired com.ieltspath.learning.application.usecase.CreateSpeakingSubmissionUseCase createFree;
+    @Autowired com.ieltspath.learning.application.speaking.usecase.CreateSpeakingSubmissionUseCase createFree;
     @Autowired UploadSpeakingRecordingUseCase upload;
     @Autowired SpeakingExaminerReviewUseCase examinerReview;
     @Autowired ApplySpeakingExaminerResultUseCase applyResult;
@@ -175,7 +175,7 @@ class SpeakingExaminerLessonIntegrationTest {
         return jdbc.queryForObject("SELECT count(*) FROM kp_evidence WHERE user_id = ? AND source = ?", Long.class, USER, source);
     }
 
-    private com.ieltspath.learning.domain.vo.PracticeSubmission submit(UUID attempt) {
+    private com.ieltspath.learning.domain.practice.vo.PracticeSubmission submit(UUID attempt) {
         return submitAttempt.execute(USER, attempt, new SubmitExerciseCommand(UUID.randomUUID(), List.of()));
     }
 

@@ -6,10 +6,10 @@ import com.ieltspath.events.points.PointsGrantMessaging;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.ieltspath.learning.application.port.PointsGrantPublisher;
+import com.ieltspath.learning.application.gamification.port.PointsGrantPublisher;
 import com.ieltspath.commonobservability.Correlation;
 import com.ieltspath.commonobservability.OutboxTraceContext;
-import com.ieltspath.learning.domain.repository.RewardGrantRepository.PendingGrant;
+import com.ieltspath.learning.domain.gamification.repository.RewardGrantRepository.PendingGrant;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.amqp.core.Message;

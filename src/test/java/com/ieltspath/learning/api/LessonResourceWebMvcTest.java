@@ -2,12 +2,12 @@ package com.ieltspath.learning.api;
 
 import com.ieltspath.commonsecurity.config.CommonSecurityAutoConfiguration;
 import com.ieltspath.commonsecurity.currentuser.CurrentUserProvider;
-import com.ieltspath.learning.api.controller.LessonResourceController;
-import com.ieltspath.learning.application.exception.LearningRequestException;
-import com.ieltspath.learning.application.port.LearningContentClient.LessonResources;
-import com.ieltspath.learning.application.port.LearningContentClient.ResourceLink;
-import com.ieltspath.learning.application.usecase.GetLessonResourcesUseCase;
-import com.ieltspath.learning.domain.exception.LearningGateException;
+import com.ieltspath.learning.api.curriculum.controller.LessonResourceController;
+import com.ieltspath.learning.application.curriculum.usecase.GetLessonResourcesUseCase;
+import com.ieltspath.learning.application.shared.exception.LearningRequestException;
+import com.ieltspath.learning.application.shared.port.LearningContentClient.LessonResources;
+import com.ieltspath.learning.application.shared.port.LearningContentClient.ResourceLink;
+import com.ieltspath.learning.domain.curriculum.exception.LearningGateException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;

@@ -1,14 +1,14 @@
 package com.ieltspath.learning.infrastructure.persistence;
 
-import com.ieltspath.learning.domain.repository.StaffInsightRepository;
-import com.ieltspath.learning.domain.service.AnomalyRules;
-import com.ieltspath.learning.domain.vo.StaffRecords.FlagKind;
-import com.ieltspath.learning.domain.vo.StaffRecords.FlagStatus;
-import com.ieltspath.learning.domain.vo.StaffRecords.LearnerFlag;
-import com.ieltspath.learning.domain.vo.StaffRecords.Queue;
-import com.ieltspath.learning.domain.vo.StaffRecords.WorkItem;
-import com.ieltspath.learning.domain.vo.StaffRecords.WorkKind;
-import com.ieltspath.learning.domain.vo.StaffRecords.WorkStatus;
+import com.ieltspath.learning.domain.staff.repository.StaffInsightRepository;
+import com.ieltspath.learning.domain.staff.service.AnomalyRules;
+import com.ieltspath.learning.domain.staff.vo.StaffRecords.FlagKind;
+import com.ieltspath.learning.domain.staff.vo.StaffRecords.FlagStatus;
+import com.ieltspath.learning.domain.staff.vo.StaffRecords.LearnerFlag;
+import com.ieltspath.learning.domain.staff.vo.StaffRecords.Queue;
+import com.ieltspath.learning.domain.staff.vo.StaffRecords.WorkItem;
+import com.ieltspath.learning.domain.staff.vo.StaffRecords.WorkKind;
+import com.ieltspath.learning.domain.staff.vo.StaffRecords.WorkStatus;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;

@@ -1,7 +1,7 @@
 package com.ieltspath.learning.infrastructure.client;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.ieltspath.learning.application.exception.SpeechUnavailableException;
+import com.ieltspath.learning.application.speaking.exception.SpeechUnavailableException;
 import org.junit.jupiter.api.Test;
 
 import java.nio.ByteBuffer;

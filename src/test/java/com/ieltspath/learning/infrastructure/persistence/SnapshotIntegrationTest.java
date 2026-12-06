@@ -1,17 +1,17 @@
 package com.ieltspath.learning.infrastructure.persistence;
 
-import com.ieltspath.learning.application.exception.LearningRequestException;
-import com.ieltspath.learning.application.result.SnapshotReportResult;
-import com.ieltspath.learning.application.service.SnapshotService;
-import com.ieltspath.learning.application.usecase.GetSnapshotReportsUseCase;
-import com.ieltspath.learning.application.usecase.GetSuggestionsUseCase;
-import com.ieltspath.learning.domain.repository.KnowledgePointCatalogRepository;
-import com.ieltspath.learning.domain.repository.SnapshotRepository;
-import com.ieltspath.learning.domain.repository.SnapshotRepository.Period;
-import com.ieltspath.learning.domain.repository.SnapshotRepository.Snapshot;
-import com.ieltspath.learning.domain.service.SkillRollup;
-import com.ieltspath.learning.domain.vo.KnowledgePointCatalogEntry;
-import com.ieltspath.learning.domain.vo.LearningSkill;
+import com.ieltspath.learning.application.mastery.usecase.GetSuggestionsUseCase;
+import com.ieltspath.learning.application.shared.exception.LearningRequestException;
+import com.ieltspath.learning.application.study.result.SnapshotReportResult;
+import com.ieltspath.learning.application.study.service.SnapshotService;
+import com.ieltspath.learning.application.study.usecase.GetSnapshotReportsUseCase;
+import com.ieltspath.learning.domain.mastery.repository.KnowledgePointCatalogRepository;
+import com.ieltspath.learning.domain.mastery.service.SkillRollup;
+import com.ieltspath.learning.domain.mastery.vo.KnowledgePointCatalogEntry;
+import com.ieltspath.learning.domain.shared.vo.LearningSkill;
+import com.ieltspath.learning.domain.study.repository.SnapshotRepository.Period;
+import com.ieltspath.learning.domain.study.repository.SnapshotRepository.Snapshot;
+import com.ieltspath.learning.domain.study.repository.SnapshotRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -235,7 +235,7 @@ class SnapshotIntegrationTest {
 
     private static Snapshot withReading(UUID user, LocalDate start, double mastery) {
         List<SkillRollup.Summary> skills = SkillRollup.summarize(List.of(new SkillRollup.Item("READING",
-                com.ieltspath.learning.domain.vo.MasteryTier.CONSOLIDATE, mastery, 5)));
+                com.ieltspath.learning.domain.mastery.vo.MasteryTier.CONSOLIDATE, mastery, 5)));
         return new Snapshot(user, start, skills, Map.of("CONSOLIDATE", 1), 10, 7, 30, List.of(), null);
     }
 }

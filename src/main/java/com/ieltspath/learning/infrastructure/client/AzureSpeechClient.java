@@ -1,10 +1,10 @@
 package com.ieltspath.learning.infrastructure.client;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.ieltspath.learning.application.exception.SpeechUnavailableException;
-import com.ieltspath.learning.application.port.SpeechAnalysisClient;
-import com.ieltspath.learning.application.service.WavFormat;
-import com.ieltspath.learning.domain.vo.SpeechAnalysis;
+import com.ieltspath.learning.application.speaking.exception.SpeechUnavailableException;
+import com.ieltspath.learning.application.speaking.port.SpeechAnalysisClient;
+import com.ieltspath.learning.application.speaking.service.WavFormat;
+import com.ieltspath.learning.domain.speaking.vo.SpeechAnalysis;
 import com.microsoft.cognitiveservices.speech.CancellationErrorCode;
 import com.microsoft.cognitiveservices.speech.CancellationReason;
 import com.microsoft.cognitiveservices.speech.OutputFormat;

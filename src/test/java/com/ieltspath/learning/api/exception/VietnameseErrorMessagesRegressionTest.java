@@ -1,12 +1,12 @@
 package com.ieltspath.learning.api.exception;
 
 import com.ieltspath.commonsecurity.error.VietnameseErrorMessages;
-import com.ieltspath.learning.application.exception.InsufficientPointsException;
-import com.ieltspath.learning.domain.exception.ConflictException;
-import com.ieltspath.learning.domain.exception.HeartsDepletedException;
-import com.ieltspath.learning.domain.exception.LearningGateException;
-import com.ieltspath.learning.domain.exception.PracticeAttemptAlreadySubmittedException;
-import com.ieltspath.learning.domain.exception.StudyTrackingException;
+import com.ieltspath.learning.application.shared.exception.InsufficientPointsException;
+import com.ieltspath.learning.domain.curriculum.exception.LearningGateException;
+import com.ieltspath.learning.domain.gamification.exception.HeartsDepletedException;
+import com.ieltspath.learning.domain.practice.exception.PracticeAttemptAlreadySubmittedException;
+import com.ieltspath.learning.domain.shared.exception.ConflictException;
+import com.ieltspath.learning.domain.study.exception.StudyTrackingException;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
 
@@ -20,6 +20,8 @@ import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import com.ieltspath.learning.api.shared.exception.GlobalExceptionHandler;
+import com.ieltspath.learning.api.study.exception.StudyDataExceptionHandler;
 
 class VietnameseErrorMessagesRegressionTest {
 

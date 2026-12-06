@@ -3,8 +3,8 @@ package com.ieltspath.learning.infrastructure.messaging;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.ieltspath.learning.application.command.AssessmentResult;
-import com.ieltspath.learning.domain.vo.BandLevel;
+import com.ieltspath.learning.application.assessment.command.AssessmentResult;
+import com.ieltspath.learning.domain.shared.vo.BandLevel;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;

@@ -1,9 +1,9 @@
 package com.ieltspath.learning.infrastructure.adapter;
 
-import com.ieltspath.learning.domain.aggregate.LearningGoal;
-import com.ieltspath.learning.domain.exception.LearningGoalInvariantViolationException;
-import com.ieltspath.learning.domain.repository.LearningGoalRepository;
-import com.ieltspath.learning.domain.vo.GoalStatus;
+import com.ieltspath.learning.domain.study.aggregate.LearningGoal;
+import com.ieltspath.learning.domain.study.exception.LearningGoalInvariantViolationException;
+import com.ieltspath.learning.domain.study.repository.LearningGoalRepository;
+import com.ieltspath.learning.domain.study.vo.GoalStatus;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;

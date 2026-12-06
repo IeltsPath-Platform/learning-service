@@ -1,7 +1,7 @@
 package com.ieltspath.learning.infrastructure.persistence;
 
-import com.ieltspath.learning.domain.aggregate.PracticeTestAssignment;
-import com.ieltspath.learning.domain.repository.PracticeTestAssignmentRepository;
+import com.ieltspath.learning.domain.assessment.aggregate.PracticeTestAssignment;
+import com.ieltspath.learning.domain.assessment.repository.PracticeTestAssignmentRepository;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.namedparam.*;
 import org.springframework.stereotype.Repository;

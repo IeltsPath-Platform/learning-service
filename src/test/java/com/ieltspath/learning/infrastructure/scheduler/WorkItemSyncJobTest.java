@@ -1,11 +1,11 @@
 package com.ieltspath.learning.infrastructure.scheduler;
 
-import com.ieltspath.learning.domain.repository.StaffInsightRepository;
-import com.ieltspath.learning.domain.vo.StaffRecords.FlagKind;
-import com.ieltspath.learning.domain.vo.StaffRecords.FlagStatus;
-import com.ieltspath.learning.domain.vo.StaffRecords.LearnerFlag;
-import com.ieltspath.learning.domain.vo.StaffRecords.Queue;
-import com.ieltspath.learning.domain.vo.StaffRecords.WorkKind;
+import com.ieltspath.learning.domain.staff.repository.StaffInsightRepository;
+import com.ieltspath.learning.domain.staff.vo.StaffRecords.FlagKind;
+import com.ieltspath.learning.domain.staff.vo.StaffRecords.FlagStatus;
+import com.ieltspath.learning.domain.staff.vo.StaffRecords.LearnerFlag;
+import com.ieltspath.learning.domain.staff.vo.StaffRecords.Queue;
+import com.ieltspath.learning.domain.staff.vo.StaffRecords.WorkKind;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -59,7 +59,7 @@ class WorkItemSyncJobTest {
     @Autowired JdbcTemplate jdbc;
     @Autowired DataSource dataSource;
     @Autowired PlatformTransactionManager transactionManager;
-    @Autowired com.ieltspath.learning.application.service.WorkItemSync sync;
+    @Autowired com.ieltspath.learning.application.staff.service.WorkItemSync sync;
     @MockitoBean StaffInsightRepository insight;
 
     @BeforeEach

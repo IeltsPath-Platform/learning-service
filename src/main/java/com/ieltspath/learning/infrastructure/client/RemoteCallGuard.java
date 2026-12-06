@@ -59,7 +59,7 @@ public final class RemoteCallGuard implements BeanPostProcessor {
             return bean;
         }
         Class<?>[] ports = Arrays.stream(bean.getClass().getInterfaces())
-                .filter(type -> type.getPackageName().startsWith("com.ieltspath.learning.application.port"))
+                .filter(type -> type.getPackageName().matches("com\\.ieltspath\\.learning\\.application\\.[^.]+\\.port(\\..*)?"))
                 .toArray(Class<?>[]::new);
         if (ports.length == 0) return bean;
         return Proxy.newProxyInstance(bean.getClass().getClassLoader(), ports, (proxy, method, args) -> {

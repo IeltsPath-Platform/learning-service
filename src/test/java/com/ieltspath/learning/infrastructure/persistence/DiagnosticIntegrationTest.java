@@ -1,13 +1,12 @@
 package com.ieltspath.learning.infrastructure.persistence;
 
-import com.ieltspath.learning.application.command.SubmitExerciseCommand;
-import com.ieltspath.learning.application.command.SubmitReviewCommand;
-import com.ieltspath.learning.application.port.LearningContentClient;
-import com.ieltspath.learning.application.port.LearningContentClient.*;
-import com.ieltspath.learning.application.result.DiagnosticResult;
-import com.ieltspath.learning.application.result.ReviewResult;
-import com.ieltspath.learning.application.usecase.*;
-import com.ieltspath.learning.domain.vo.LearningSkill;
+import com.ieltspath.learning.application.curriculum.command.SubmitExerciseCommand;
+import com.ieltspath.learning.application.review.command.SubmitReviewCommand;
+import com.ieltspath.learning.application.review.result.DiagnosticResult;
+import com.ieltspath.learning.application.review.result.ReviewResult;
+import com.ieltspath.learning.application.shared.port.LearningContentClient.*;
+import com.ieltspath.learning.application.shared.port.LearningContentClient;
+import com.ieltspath.learning.domain.shared.vo.LearningSkill;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -28,6 +27,15 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import com.ieltspath.learning.application.curriculum.usecase.RefreshLearningTopicsUseCase;
+import com.ieltspath.learning.application.review.usecase.GetDiagnosticProbeUseCase;
+import com.ieltspath.learning.application.review.usecase.GetDiagnosticUseCase;
+import com.ieltspath.learning.application.review.usecase.GetReviewUseCase;
+import com.ieltspath.learning.application.review.usecase.SkipDiagnosticUseCase;
+import com.ieltspath.learning.application.review.usecase.SubmitDiagnosticProbeUseCase;
+import com.ieltspath.learning.application.review.usecase.SubmitReviewUseCase;
+import com.ieltspath.learning.application.review.usecase.SubmitTheoryCheckUseCase;
+import com.ieltspath.learning.application.study.usecase.GetLearnerReportUseCase;
 
 /**
  * A blocking review of point B that fails twice, or runs out of unseen sets, opens probes on the points B builds on. A
@@ -236,13 +244,13 @@ class DiagnosticIntegrationTest {
                 Boolean.class, probe));
         int evidence = jdbc.queryForObject("SELECT count(*) FROM kp_evidence WHERE user_id = ?", Integer.class, user);
 
-        org.mockito.Mockito.doThrow(new com.ieltspath.learning.application.exception.LearningRequestException(
+        org.mockito.Mockito.doThrow(new com.ieltspath.learning.application.shared.exception.LearningRequestException(
                 404, "NOT_FOUND", "Package version was removed")).when(content)
                 .getPackageVersion(a1.packageVersionId());
         assertEquals(first, submitProbe.execute(user, sessionId, probe, passing));
         assertEquals(evidence, jdbc.queryForObject("SELECT count(*) FROM kp_evidence WHERE user_id = ?",
                 Integer.class, user));
-        var closed = assertThrows(com.ieltspath.learning.application.exception.LearningRequestException.class,
+        var closed = assertThrows(com.ieltspath.learning.application.shared.exception.LearningRequestException.class,
                 () -> submitProbe.execute(user, sessionId, probe, answers(a1, "A", "A", "A")));
         assertEquals("PROBE_CLOSED", closed.getCode());
 
@@ -340,7 +348,7 @@ class DiagnosticIntegrationTest {
         UUID sessionId = jdbc.queryForObject("SELECT id FROM diagnostic_sessions WHERE root_review_id = ?",
                 UUID.class, review);
 
-        var error = assertThrows(com.ieltspath.learning.application.exception.LearningRequestException.class,
+        var error = assertThrows(com.ieltspath.learning.application.shared.exception.LearningRequestException.class,
                 () -> skipDiagnostic.execute(user, sessionId));
 
         assertEquals(409, error.getStatus());
@@ -513,7 +521,7 @@ class DiagnosticIntegrationTest {
                 UUID.class, review);
         UUID probe = getDiagnostic.execute(user, sessionId).probes().getFirst().probeId();
         when(content.getPackageVersion(a1.packageVersionId())).thenThrow(
-                new com.ieltspath.learning.application.exception.LearningRequestException(
+                new com.ieltspath.learning.application.shared.exception.LearningRequestException(
                         404, "NOT_FOUND", "Package version was not found"));
 
         var reassigned = getProbe.execute(user, sessionId, probe);
@@ -535,7 +543,7 @@ class DiagnosticIntegrationTest {
                 UUID.class, review);
         UUID probe = getDiagnostic.execute(user, sessionId).probes().getFirst().probeId();
         when(content.getPackageVersion(a1.packageVersionId())).thenThrow(
-                new com.ieltspath.learning.application.exception.LearningRequestException(
+                new com.ieltspath.learning.application.shared.exception.LearningRequestException(
                         404, "NOT_FOUND", "Package version was not found"));
 
         var unavailable = getProbe.execute(user, sessionId, probe);
@@ -584,16 +592,16 @@ class DiagnosticIntegrationTest {
                         + "package_version_id, status) VALUES (?, ?, ?, ?, 1, ?, ?, 'OPEN')",
                 probeId, sessionId, kpA, kpB, UUID.randomUUID(), UUID.randomUUID());
 
-        var reviewNotFound = assertThrows(com.ieltspath.learning.application.exception.LearningRequestException.class,
+        var reviewNotFound = assertThrows(com.ieltspath.learning.application.shared.exception.LearningRequestException.class,
                 () -> getReview.execute(requester, reviewId));
-        var diagnosticNotFound = assertThrows(com.ieltspath.learning.application.exception.LearningRequestException.class,
+        var diagnosticNotFound = assertThrows(com.ieltspath.learning.application.shared.exception.LearningRequestException.class,
                 () -> getDiagnostic.execute(requester, sessionId));
-        var probeNotFound = assertThrows(com.ieltspath.learning.application.exception.LearningRequestException.class,
+        var probeNotFound = assertThrows(com.ieltspath.learning.application.shared.exception.LearningRequestException.class,
                 () -> getProbe.execute(requester, sessionId, probeId));
-        var submissionNotFound = assertThrows(com.ieltspath.learning.application.exception.LearningRequestException.class,
+        var submissionNotFound = assertThrows(com.ieltspath.learning.application.shared.exception.LearningRequestException.class,
                 () -> submitProbe.execute(requester, sessionId, probeId,
                         new SubmitExerciseCommand(UUID.randomUUID(), List.of())));
-        var skipNotFound = assertThrows(com.ieltspath.learning.application.exception.LearningRequestException.class,
+        var skipNotFound = assertThrows(com.ieltspath.learning.application.shared.exception.LearningRequestException.class,
                 () -> skipDiagnostic.execute(requester, sessionId));
 
         assertEquals(404, reviewNotFound.getStatus());

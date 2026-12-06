@@ -1,11 +1,11 @@
 package com.ieltspath.learning.infrastructure.persistence;
 
-import com.ieltspath.learning.domain.repository.KnowledgeEvidenceRepository;
-import com.ieltspath.learning.domain.vo.EvidencePoint;
-import com.ieltspath.learning.domain.vo.EvidenceSource;
-import com.ieltspath.learning.domain.vo.KnowledgeEvidence;
-import com.ieltspath.learning.domain.vo.MasteryHistory;
-import com.ieltspath.learning.domain.vo.LearningSkill;
+import com.ieltspath.learning.domain.mastery.repository.KnowledgeEvidenceRepository;
+import com.ieltspath.learning.domain.mastery.vo.EvidencePoint;
+import com.ieltspath.learning.domain.mastery.vo.EvidenceSource;
+import com.ieltspath.learning.domain.mastery.vo.KnowledgeEvidence;
+import com.ieltspath.learning.domain.mastery.vo.MasteryHistory;
+import com.ieltspath.learning.domain.shared.vo.LearningSkill;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.ResultSetExtractor;
 import org.springframework.stereotype.Repository;

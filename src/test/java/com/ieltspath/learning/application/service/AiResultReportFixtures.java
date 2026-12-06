@@ -1,11 +1,11 @@
 package com.ieltspath.learning.application.service;
 
-import com.ieltspath.learning.domain.aggregate.SpeakingSubmission;
-import com.ieltspath.learning.domain.aggregate.WritingSubmission;
-import com.ieltspath.learning.domain.vo.EssayPrompt;
-import com.ieltspath.learning.domain.vo.SpeakingRecording;
-import com.ieltspath.learning.domain.vo.SpeakingSubmissionStatus;
-import com.ieltspath.learning.domain.vo.WritingGrade;
+import com.ieltspath.learning.domain.speaking.aggregate.SpeakingSubmission;
+import com.ieltspath.learning.domain.speaking.vo.SpeakingRecording;
+import com.ieltspath.learning.domain.speaking.vo.SpeakingSubmissionStatus;
+import com.ieltspath.learning.domain.writing.aggregate.WritingSubmission;
+import com.ieltspath.learning.domain.writing.vo.EssayPrompt;
+import com.ieltspath.learning.domain.writing.vo.WritingGrade;
 
 import java.math.BigDecimal;
 import java.time.Instant;

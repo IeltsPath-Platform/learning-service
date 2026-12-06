@@ -2,7 +2,7 @@ package com.ieltspath.learning.infrastructure.persistence;
 
 import com.ieltspath.commonobservability.Correlation;
 import com.ieltspath.commonobservability.OutboxTraceContext;
-import com.ieltspath.learning.application.port.PlacementSpeakingJobStore;
+import com.ieltspath.learning.application.assessment.port.PlacementSpeakingJobStore;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
@@ -94,30 +94,5 @@ public class JdbcPlacementSpeakingJobStore implements PlacementSpeakingJobStore 
                         rs.getTimestamp("completed_at") == null ? null : rs.getTimestamp("completed_at").toInstant()),
                 attemptId, userId)
                 .stream().findFirst();
-    }
-
-    @Override
-    @Transactional
-    public List<OutboxEvent> claimOutbox(int limit) {
-        return jdbc.query("""
-                SELECT id,event_type,payload::text,created_at,correlation_id,trace_context
-                FROM placement_speaking_outbox WHERE published_at IS NULL
-                ORDER BY created_at LIMIT ? FOR UPDATE SKIP LOCKED
-                """, (rs, row) -> new OutboxEvent(rs.getObject("id",UUID.class),rs.getString("event_type"),
-                rs.getString("payload"),rs.getTimestamp("created_at").toInstant(),rs.getString("correlation_id"),
-                rs.getString("trace_context")), limit);
-    }
-
-    @Override
-    @Transactional
-    public void markPublished(UUID id) {
-        jdbc.update("UPDATE placement_speaking_outbox SET published_at=CURRENT_TIMESTAMP,retry_count=retry_count+1 WHERE id=?", id);
-    }
-
-    @Override
-    @Transactional
-    public void recordPublishFailure(UUID id, String message) {
-        String kept = message == null ? "unknown" : message.substring(0,Math.min(2000,message.length()));
-        jdbc.update("UPDATE placement_speaking_outbox SET retry_count=retry_count+1,last_error=? WHERE id=?", kept,id);
     }
 }

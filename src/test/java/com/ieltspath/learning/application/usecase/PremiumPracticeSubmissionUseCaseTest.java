@@ -1,21 +1,21 @@
 package com.ieltspath.learning.application.usecase;
 
-import com.ieltspath.learning.application.exception.LearningRequestException;
-import com.ieltspath.learning.application.port.AccessClient;
-import com.ieltspath.learning.application.port.LearnerLock;
-import com.ieltspath.learning.application.port.LearningContentClient.Item;
-import com.ieltspath.learning.application.service.EssaySubmissionFlow;
-import com.ieltspath.learning.application.service.FreeWritingPrompts;
-import com.ieltspath.learning.application.service.SpeakingAvailability;
-import com.ieltspath.learning.application.service.SpeakingPracticeSettings;
-import com.ieltspath.learning.application.service.SpeakingTestQuestions;
-import com.ieltspath.learning.application.service.WritingSubmissionViewAssembler;
-import com.ieltspath.learning.domain.repository.SpeakingSubmissionRepository;
-import com.ieltspath.learning.domain.repository.WritingSubmissionRepository;
-import com.ieltspath.learning.domain.vo.SpeakingGradingMode;
-import com.ieltspath.learning.domain.vo.SpeakingRecording;
-import com.ieltspath.learning.domain.vo.SpeakingScope;
-import com.ieltspath.learning.application.exception.AccessUnavailableException;
+import com.ieltspath.learning.application.shared.exception.AccessUnavailableException;
+import com.ieltspath.learning.application.shared.exception.LearningRequestException;
+import com.ieltspath.learning.application.shared.port.AccessClient;
+import com.ieltspath.learning.application.shared.port.LearnerLock;
+import com.ieltspath.learning.application.shared.port.LearningContentClient.Item;
+import com.ieltspath.learning.application.speaking.service.SpeakingAvailability;
+import com.ieltspath.learning.application.speaking.service.SpeakingPracticeSettings;
+import com.ieltspath.learning.application.speaking.service.SpeakingTestQuestions;
+import com.ieltspath.learning.application.writing.service.EssaySubmissionFlow;
+import com.ieltspath.learning.application.writing.service.FreeWritingPrompts;
+import com.ieltspath.learning.application.writing.service.WritingSubmissionViewAssembler;
+import com.ieltspath.learning.domain.speaking.repository.SpeakingSubmissionRepository;
+import com.ieltspath.learning.domain.speaking.vo.SpeakingGradingMode;
+import com.ieltspath.learning.domain.speaking.vo.SpeakingRecording;
+import com.ieltspath.learning.domain.speaking.vo.SpeakingScope;
+import com.ieltspath.learning.domain.writing.repository.WritingSubmissionRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.transaction.PlatformTransactionManager;
 
@@ -28,6 +28,11 @@ import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.*;
+import com.ieltspath.learning.application.speaking.usecase.CreateSpeakingSubmissionUseCase;
+import com.ieltspath.learning.application.speaking.usecase.SpeakingExaminerReviewUseCase;
+import com.ieltspath.learning.application.writing.usecase.HumanReviewUseCase;
+import com.ieltspath.learning.application.writing.usecase.SubmitFreeWritingToExaminerUseCase;
+import com.ieltspath.learning.application.writing.usecase.SubmitFreeWritingUseCase;
 
 class PremiumPracticeSubmissionUseCaseTest {
     @Test
@@ -135,7 +140,7 @@ class PremiumPracticeSubmissionUseCaseTest {
             when(questions.resolve(packageVersionId, List.of())).thenReturn(new SpeakingTestQuestions.Resolved(SpeakingScope.PART,
                     List.of(SpeakingRecording.expected(UUID.randomUUID(), UUID.randomUUID(), 1, 1)), null, "Part 1: Hometown"));
             useCase = new CreateSpeakingSubmissionUseCase(submissions, questions, points, userId -> { },
-                    com.ieltspath.learning.application.service.SpeakingSettingsFixture.enabled(), availability, examinerReviews, transactionManager);
+                    com.ieltspath.learning.application.speaking.service.SpeakingSettingsFixture.enabled(), availability, examinerReviews, transactionManager);
         }
     }
 
@@ -175,7 +180,7 @@ class PremiumPracticeSubmissionUseCaseTest {
                 SpeakingGradingMode.EXAMINER);
 
         assertEquals(0, result.pointCost());
-        var saved = org.mockito.ArgumentCaptor.forClass(com.ieltspath.learning.domain.aggregate.SpeakingSubmission.class);
+        var saved = org.mockito.ArgumentCaptor.forClass(com.ieltspath.learning.domain.speaking.aggregate.SpeakingSubmission.class);
         verify(fixture.submissions).save(saved.capture());
         assertEquals(SpeakingGradingMode.EXAMINER, saved.getValue().gradingMode());
         verify(fixture.examinerReviews).requireNoPending(user, fixture.packageVersionId, List.of());

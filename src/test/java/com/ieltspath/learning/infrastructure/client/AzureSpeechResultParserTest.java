@@ -1,11 +1,11 @@
 package com.ieltspath.learning.infrastructure.client;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.ieltspath.learning.application.exception.SpeechUnavailableException;
-import com.ieltspath.learning.domain.service.SpeakingRhythm;
-import com.ieltspath.learning.domain.service.WeakWords;
-import com.ieltspath.learning.domain.vo.SpeechAnalysis;
-import com.ieltspath.learning.domain.vo.SpokenWord;
+import com.ieltspath.learning.application.speaking.exception.SpeechUnavailableException;
+import com.ieltspath.learning.domain.speaking.service.SpeakingRhythm;
+import com.ieltspath.learning.domain.speaking.service.WeakWords;
+import com.ieltspath.learning.domain.speaking.vo.SpeechAnalysis;
+import com.ieltspath.learning.domain.speaking.vo.SpokenWord;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
@@ -179,7 +179,7 @@ class AzureSpeechResultParserTest {
     @Test
     void wordsWithSoundsSurviveBeingStoredAndReadBack() throws Exception {
         ObjectMapper mapper = new ObjectMapper();
-        SpokenWord word = new SpokenWord("think", 0, 300, 52, "None", List.of(new com.ieltspath.learning.domain.vo.SpokenPhoneme("θ", 25, "s")));
+        SpokenWord word = new SpokenWord("think", 0, 300, 52, "None", List.of(new com.ieltspath.learning.domain.speaking.vo.SpokenPhoneme("θ", 25, "s")));
 
         assertEquals(word, mapper.readValue(mapper.writeValueAsString(word), SpokenWord.class));
     }

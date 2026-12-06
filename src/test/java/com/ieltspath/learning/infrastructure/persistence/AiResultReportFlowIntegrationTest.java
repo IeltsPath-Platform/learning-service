@@ -2,34 +2,34 @@ package com.ieltspath.learning.infrastructure.persistence;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ieltspath.events.learning.AiResultReportResolvedV1;
-import com.ieltspath.learning.application.exception.AiResultReportException;
-import com.ieltspath.learning.application.port.PlacementSpeakingJobStore.OutboxEvent;
-import com.ieltspath.learning.application.result.AiResultReportPage;
-import com.ieltspath.learning.application.service.AiResultEvidenceDrop;
+import com.ieltspath.learning.application.assessment.port.PlacementSpeakingJobStore.OutboxEvent;
+import com.ieltspath.learning.application.mastery.service.LessonEvidenceReference;
+import com.ieltspath.learning.application.mastery.service.MasteryProfileUpdater;
 import com.ieltspath.learning.application.service.AiResultReportFixtures;
-import com.ieltspath.learning.application.service.AiResultReportSettings;
-import com.ieltspath.learning.application.service.AiResultReviewEffects;
-import com.ieltspath.learning.application.service.AiResultSubjects;
-import com.ieltspath.learning.application.service.LessonEvidenceReference;
-import com.ieltspath.learning.application.service.MasteryProfileUpdater;
-import com.ieltspath.learning.application.service.ReportedResult;
-import com.ieltspath.learning.application.usecase.CreateAiResultReportUseCase;
-import com.ieltspath.learning.application.usecase.ListAiResultReportsUseCase;
-import com.ieltspath.learning.application.usecase.ResolveAiResultReportUseCase;
-import com.ieltspath.learning.domain.aggregate.AiResultReport;
-import com.ieltspath.learning.domain.aggregate.WritingSubmission;
-import com.ieltspath.learning.domain.repository.PracticeAttemptRepository;
-import com.ieltspath.learning.domain.repository.SpeakingSubmissionRepository;
-import com.ieltspath.learning.domain.repository.WritingSubmissionRepository;
-import com.ieltspath.learning.domain.vo.AiResultReportDecision;
-import com.ieltspath.learning.domain.vo.AiResultReportFault;
-import com.ieltspath.learning.domain.vo.AiResultReportReason;
-import com.ieltspath.learning.domain.vo.AiResultReportStatus;
-import com.ieltspath.learning.domain.vo.AiResultSubjectType;
-import com.ieltspath.learning.domain.vo.EvidenceSource;
-import com.ieltspath.learning.domain.vo.KnowledgeEvidence;
-import com.ieltspath.learning.domain.vo.StaffRecords.Queue;
-import com.ieltspath.learning.domain.vo.StaffRecords.WorkKind;
+import com.ieltspath.learning.application.staff.exception.AiResultReportException;
+import com.ieltspath.learning.application.staff.result.AiResultReportPage;
+import com.ieltspath.learning.application.staff.service.AiResultEvidenceDrop;
+import com.ieltspath.learning.application.staff.service.AiResultReportSettings;
+import com.ieltspath.learning.application.staff.service.AiResultReviewEffects;
+import com.ieltspath.learning.application.staff.service.AiResultSubjects;
+import com.ieltspath.learning.application.staff.service.ReportedResult;
+import com.ieltspath.learning.application.staff.usecase.CreateAiResultReportUseCase;
+import com.ieltspath.learning.application.staff.usecase.ListAiResultReportsUseCase;
+import com.ieltspath.learning.application.staff.usecase.ResolveAiResultReportUseCase;
+import com.ieltspath.learning.domain.mastery.vo.EvidenceSource;
+import com.ieltspath.learning.domain.mastery.vo.KnowledgeEvidence;
+import com.ieltspath.learning.domain.practice.repository.PracticeAttemptRepository;
+import com.ieltspath.learning.domain.speaking.repository.SpeakingSubmissionRepository;
+import com.ieltspath.learning.domain.staff.aggregate.AiResultReport;
+import com.ieltspath.learning.domain.staff.vo.AiResultReportDecision;
+import com.ieltspath.learning.domain.staff.vo.AiResultReportFault;
+import com.ieltspath.learning.domain.staff.vo.AiResultReportReason;
+import com.ieltspath.learning.domain.staff.vo.AiResultReportStatus;
+import com.ieltspath.learning.domain.staff.vo.AiResultSubjectType;
+import com.ieltspath.learning.domain.staff.vo.StaffRecords.Queue;
+import com.ieltspath.learning.domain.staff.vo.StaffRecords.WorkKind;
+import com.ieltspath.learning.domain.writing.aggregate.WritingSubmission;
+import com.ieltspath.learning.domain.writing.repository.WritingSubmissionRepository;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -148,7 +148,7 @@ class AiResultReportFlowIntegrationTest {
 
     private UUID writingEssayWithStem(UUID user, String stem) {
         WritingSubmission essay = WritingSubmission.start(UUID.randomUUID(), user, UUID.randomUUID(), UUID.randomUUID(),
-                UUID.randomUUID(), "My essay", 260, new com.ieltspath.learning.domain.vo.EssayPrompt(UUID.randomUUID(), stem,
+                UUID.randomUUID(), "My essay", 260, new com.ieltspath.learning.domain.writing.vo.EssayPrompt(UUID.randomUUID(), stem,
                         "TASK_2", 250, new BigDecimal("6.0"), null, null, List.of(), List.of(UUID.randomUUID())), 3,
                 Instant.now());
         writingStore.save(essay);
@@ -323,7 +323,7 @@ class AiResultReportFlowIntegrationTest {
         var subjects = new AiResultSubjects(writing, speaking, essays, new JdbcPlacementSpeakingJobStore(jdbc), JSON);
         return new ResolveAiResultReportUseCase(userId -> { }, reports, subjects,
                 new AiResultEvidenceDrop(evidence, attempts, speaking, essays),
-                new AiResultReviewEffects(reviews, attempts, events, mock(com.ieltspath.learning.application.service.ErrorTrapCatalog.class)), profiles, grants, staff, outbox, JSON);
+                new AiResultReviewEffects(reviews, attempts, events, mock(com.ieltspath.learning.application.mastery.service.ErrorTrapCatalog.class)), profiles, grants, staff, outbox, JSON);
     }
 
     private int evidenceRows(Seed seed) {
@@ -422,9 +422,10 @@ class AiResultReportFlowIntegrationTest {
         Seed seed = seedReportedEssay();
         resolver().execute(UUID.randomUUID(), seed.report().id(), AiResultReportDecision.DISMISS, null, "Điểm hợp lý");
 
-        List<OutboxEvent> due = outbox.claimOutbox(500).stream()
-                .filter(event -> event.id().equals(ResolveAiResultReportUseCase.resolvedEventId(seed.report().id())))
-                .toList();
+        UUID eventId = ResolveAiResultReportUseCase.resolvedEventId(seed.report().id());
+        List<com.ieltspath.commonoutbox.OutboxRecord> due = new com.ieltspath.commonoutbox.JdbcOutboxStore(
+                jdbc, "placement_speaking_outbox").claim(500, java.time.Duration.ofSeconds(60)).stream()
+                .filter(event -> event.id().equals(eventId)).toList();
 
         assertThat(due).singleElement().satisfies(event -> {
             assertThat(event.eventType()).isEqualTo("AiResultReportResolved.v1");
@@ -434,8 +435,9 @@ class AiResultReportFlowIntegrationTest {
                 UUID.randomUUID(), seed.report().id(), AiResultReportDecision.ACCEPT, AiResultReportFault.SCORE, "Đổi ý"));
         assertThat(count("SELECT count(*) FROM placement_speaking_outbox WHERE payload ->> 'reportId' = ? "
                 + "AND event_type = 'AiResultReportResolved.v1'", seed.report().id().toString())).isEqualTo(1);
-        outbox.markPublished(due.get(0).id());
-        assertThat(outbox.claimOutbox(500)).noneMatch(event -> event.id().equals(due.get(0).id()));
+        var store = new com.ieltspath.commonoutbox.JdbcOutboxStore(jdbc, "placement_speaking_outbox");
+        store.markPublished(due.get(0).id(), Instant.now());
+        assertThat(store.claim(500, java.time.Duration.ofSeconds(60))).noneMatch(event -> event.id().equals(eventId));
     }
 
     @Test

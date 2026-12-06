@@ -1,9 +1,9 @@
 package com.ieltspath.learning.infrastructure.client;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.ieltspath.learning.domain.service.PronunciationBandMapper;
-import com.ieltspath.learning.domain.service.SpeakingAnalysisSummary;
-import com.ieltspath.learning.domain.vo.SpeechAnalysis;
+import com.ieltspath.learning.domain.speaking.service.PronunciationBandMapper;
+import com.ieltspath.learning.domain.speaking.service.SpeakingAnalysisSummary;
+import com.ieltspath.learning.domain.speaking.vo.SpeechAnalysis;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 
@@ -34,9 +34,9 @@ class AzureSpeechClientLiveTest {
         AzureSpeechClient client = new AzureSpeechClient(new AzureSpeechSettings("not-a-valid-key",
                 System.getenv().getOrDefault("LEARNING_SPEECH_REGION", "eastasia"), "en-US", 60, 1), new ObjectMapper());
 
-        com.ieltspath.learning.application.exception.SpeechUnavailableException failure =
+        com.ieltspath.learning.application.speaking.exception.SpeechUnavailableException failure =
                 org.junit.jupiter.api.Assertions.assertThrows(
-                        com.ieltspath.learning.application.exception.SpeechUnavailableException.class,
+                        com.ieltspath.learning.application.speaking.exception.SpeechUnavailableException.class,
                         () -> client.analyze(silence, "en-US"));
 
         assertFalse(failure.isRetryable(), failure.getMessage());

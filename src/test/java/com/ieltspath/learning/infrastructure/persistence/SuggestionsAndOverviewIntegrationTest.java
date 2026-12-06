@@ -1,15 +1,15 @@
 package com.ieltspath.learning.infrastructure.persistence;
 
-import com.ieltspath.learning.application.exception.AccessUnavailableException;
-import com.ieltspath.learning.application.exception.LearningRequestException;
-import com.ieltspath.learning.application.port.AccessClient;
-import com.ieltspath.learning.application.port.LearningContentClient;
-import com.ieltspath.learning.application.port.TopicCatalog;
-import com.ieltspath.learning.application.port.LearningContentClient.LessonCandidate;
-import com.ieltspath.learning.application.port.LearningContentClient.PackageCandidate;
-import com.ieltspath.learning.application.port.LearningContentClient.SuggestionCandidates;
-import com.ieltspath.learning.application.usecase.GetSuggestionsUseCase;
-import com.ieltspath.learning.domain.vo.LearningSkill;
+import com.ieltspath.learning.application.mastery.usecase.GetSuggestionsUseCase;
+import com.ieltspath.learning.application.shared.exception.AccessUnavailableException;
+import com.ieltspath.learning.application.shared.exception.LearningRequestException;
+import com.ieltspath.learning.application.shared.port.AccessClient;
+import com.ieltspath.learning.application.shared.port.LearningContentClient.LessonCandidate;
+import com.ieltspath.learning.application.shared.port.LearningContentClient.PackageCandidate;
+import com.ieltspath.learning.application.shared.port.LearningContentClient.SuggestionCandidates;
+import com.ieltspath.learning.application.shared.port.LearningContentClient;
+import com.ieltspath.learning.application.shared.port.TopicCatalog;
+import com.ieltspath.learning.domain.shared.vo.LearningSkill;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;

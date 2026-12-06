@@ -1,6 +1,6 @@
 package com.ieltspath.learning.infrastructure.persistence;
 
-import com.ieltspath.learning.application.usecase.GetTargetBandsUseCase;
+import com.ieltspath.learning.application.study.usecase.GetTargetBandsUseCase;
 import com.ieltspath.learning.infrastructure.adapter.LearningGoalRepositoryAdapter;
 import com.ieltspath.learning.infrastructure.persistence.mapper.LearningGoalMapperImpl;
 import org.junit.jupiter.api.Test;

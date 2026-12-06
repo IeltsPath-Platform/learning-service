@@ -1,22 +1,22 @@
 package com.ieltspath.learning.infrastructure.persistence;
 
-import com.ieltspath.learning.application.command.SubmitExerciseCommand;
-import com.ieltspath.learning.application.exception.LearningRequestException;
-import com.ieltspath.learning.application.port.LearningContentClient;
-import com.ieltspath.learning.application.port.ExerciseSubmissionLog;
-import com.ieltspath.learning.application.port.LearnerLock;
-import com.ieltspath.learning.application.result.MasteryResult;
-import com.ieltspath.learning.application.result.SubmissionResult;
-import com.ieltspath.learning.application.usecase.GetMasteryUseCase;
-import com.ieltspath.learning.application.usecase.GetLessonUseCase;
-import com.ieltspath.learning.application.usecase.SubmitLessonExerciseUseCase;
-import com.ieltspath.learning.application.usecase.RefreshLearningTopicsUseCase;
-import com.ieltspath.learning.domain.aggregate.LearnerCurriculum;
-import com.ieltspath.learning.domain.exception.LearningGateException;
-import com.ieltspath.learning.domain.repository.KnowledgePointCatalogRepository;
-import com.ieltspath.learning.domain.repository.LearnerCurriculumRepository;
-import com.ieltspath.learning.domain.vo.KnowledgePointCatalogEntry;
-import com.ieltspath.learning.domain.vo.LearningSkill;
+import com.ieltspath.learning.application.curriculum.command.SubmitExerciseCommand;
+import com.ieltspath.learning.application.curriculum.port.ExerciseSubmissionLog;
+import com.ieltspath.learning.application.curriculum.result.SubmissionResult;
+import com.ieltspath.learning.application.curriculum.usecase.GetLessonUseCase;
+import com.ieltspath.learning.application.curriculum.usecase.RefreshLearningTopicsUseCase;
+import com.ieltspath.learning.application.curriculum.usecase.SubmitLessonExerciseUseCase;
+import com.ieltspath.learning.application.mastery.result.MasteryResult;
+import com.ieltspath.learning.application.mastery.usecase.GetMasteryUseCase;
+import com.ieltspath.learning.application.shared.exception.LearningRequestException;
+import com.ieltspath.learning.application.shared.port.LearnerLock;
+import com.ieltspath.learning.application.shared.port.LearningContentClient;
+import com.ieltspath.learning.domain.curriculum.aggregate.LearnerCurriculum;
+import com.ieltspath.learning.domain.curriculum.exception.LearningGateException;
+import com.ieltspath.learning.domain.curriculum.repository.LearnerCurriculumRepository;
+import com.ieltspath.learning.domain.mastery.repository.KnowledgePointCatalogRepository;
+import com.ieltspath.learning.domain.mastery.vo.KnowledgePointCatalogEntry;
+import com.ieltspath.learning.domain.shared.vo.LearningSkill;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -29,6 +29,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.containers.PostgreSQLContainer;
@@ -107,10 +108,14 @@ class LessonSubmissionIntegrationTest {
     @Autowired LearnerCurriculumRepository curricula;
     @Autowired KnowledgePointCatalogRepository catalogs;
     @Autowired PlatformTransactionManager transactions;
+    @Autowired com.ieltspath.learning.application.review.service.ErrorTypeTexts errorTypeTexts;
     @MockitoBean LearningContentClient content;
 
     @BeforeEach
     void resetDataAndCurriculum() {
+        // The error type texts are kept in memory for minutes (30 seconds after a failed read); a test that made Content
+        // fail or return nothing would otherwise leak that into the next one.
+        ReflectionTestUtils.setField(errorTypeTexts, "entry", null);
         LearningContentClientTestSupport.stubLessonAccessSummaries(content);
         jdbc.execute("""
                 TRUNCATE review_theory_checks, diagnostic_probes, diagnostic_sessions,review_sets, review_items, practice_attempts, lesson_practice_passes,

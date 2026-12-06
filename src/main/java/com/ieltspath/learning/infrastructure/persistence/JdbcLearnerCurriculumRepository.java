@@ -1,9 +1,9 @@
 package com.ieltspath.learning.infrastructure.persistence;
 
-import com.ieltspath.learning.domain.aggregate.LearnerCurriculum;
-import com.ieltspath.learning.domain.entity.TopicProgress;
-import com.ieltspath.learning.domain.repository.LearnerCurriculumRepository;
-import com.ieltspath.learning.domain.vo.LearningSkill;
+import com.ieltspath.learning.domain.curriculum.aggregate.LearnerCurriculum;
+import com.ieltspath.learning.domain.curriculum.entity.TopicProgress;
+import com.ieltspath.learning.domain.curriculum.repository.LearnerCurriculumRepository;
+import com.ieltspath.learning.domain.shared.vo.LearningSkill;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 

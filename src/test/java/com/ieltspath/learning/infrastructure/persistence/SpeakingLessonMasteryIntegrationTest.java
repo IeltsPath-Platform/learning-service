@@ -1,31 +1,31 @@
 package com.ieltspath.learning.infrastructure.persistence;
 
 import com.ieltspath.commonstorage.ObjectStorage;
-import com.ieltspath.learning.application.command.SubmitExerciseCommand;
-import com.ieltspath.learning.application.exception.LearningRequestException;
-import com.ieltspath.learning.application.port.AccessClient;
-import com.ieltspath.learning.application.port.LearningContentClient;
-import com.ieltspath.learning.application.port.LearningContentClient.Item;
-import com.ieltspath.learning.application.port.LearningContentClient.KnowledgePointMapping;
-import com.ieltspath.learning.application.port.LearningContentClient.PackageVersion;
-import com.ieltspath.learning.application.port.LearningContentClient.Section;
-import com.ieltspath.learning.application.port.SpeechAnalysisClient;
-import com.ieltspath.learning.application.service.SpeakingGrader;
-import com.ieltspath.learning.application.service.SpeakingPromptAssembler;
-import com.ieltspath.learning.application.service.SpeakingResultAssembler;
-import com.ieltspath.learning.application.usecase.CompleteLessonUseCase;
-import com.ieltspath.learning.application.usecase.RefreshLearningTopicsUseCase;
-import com.ieltspath.learning.application.usecase.CompleteSpeakingSubmissionUseCase;
-import com.ieltspath.learning.application.usecase.CreateLessonSpeakingSubmissionUseCase;
-import com.ieltspath.learning.application.usecase.CreateSpeakingSubmissionUseCase;
-import com.ieltspath.learning.application.usecase.SettleSpeakingSubmissionUseCase;
-import com.ieltspath.learning.application.usecase.StartPracticeAttemptUseCase;
-import com.ieltspath.learning.application.usecase.SubmitPracticeAttemptUseCase;
-import com.ieltspath.learning.application.usecase.UploadSpeakingRecordingUseCase;
-import com.ieltspath.learning.domain.vo.LearningSkill;
-import com.ieltspath.learning.domain.vo.SpeechAnalysis;
-import com.ieltspath.learning.domain.vo.SpeechSegment;
-import com.ieltspath.learning.domain.vo.SpeakingSubmissionStatus;
+import com.ieltspath.learning.application.curriculum.command.SubmitExerciseCommand;
+import com.ieltspath.learning.application.curriculum.usecase.CompleteLessonUseCase;
+import com.ieltspath.learning.application.curriculum.usecase.RefreshLearningTopicsUseCase;
+import com.ieltspath.learning.application.practice.usecase.StartPracticeAttemptUseCase;
+import com.ieltspath.learning.application.practice.usecase.SubmitPracticeAttemptUseCase;
+import com.ieltspath.learning.application.shared.exception.LearningRequestException;
+import com.ieltspath.learning.application.shared.port.AccessClient;
+import com.ieltspath.learning.application.shared.port.LearningContentClient.Item;
+import com.ieltspath.learning.application.shared.port.LearningContentClient.KnowledgePointMapping;
+import com.ieltspath.learning.application.shared.port.LearningContentClient.PackageVersion;
+import com.ieltspath.learning.application.shared.port.LearningContentClient.Section;
+import com.ieltspath.learning.application.shared.port.LearningContentClient;
+import com.ieltspath.learning.application.speaking.port.SpeechAnalysisClient;
+import com.ieltspath.learning.application.speaking.service.SpeakingGrader;
+import com.ieltspath.learning.application.speaking.service.SpeakingPromptAssembler;
+import com.ieltspath.learning.application.speaking.service.SpeakingResultAssembler;
+import com.ieltspath.learning.application.speaking.usecase.CompleteSpeakingSubmissionUseCase;
+import com.ieltspath.learning.application.speaking.usecase.CreateLessonSpeakingSubmissionUseCase;
+import com.ieltspath.learning.application.speaking.usecase.CreateSpeakingSubmissionUseCase;
+import com.ieltspath.learning.application.speaking.usecase.SettleSpeakingSubmissionUseCase;
+import com.ieltspath.learning.application.speaking.usecase.UploadSpeakingRecordingUseCase;
+import com.ieltspath.learning.domain.shared.vo.LearningSkill;
+import com.ieltspath.learning.domain.speaking.vo.SpeakingSubmissionStatus;
+import com.ieltspath.learning.domain.speaking.vo.SpeechAnalysis;
+import com.ieltspath.learning.domain.speaking.vo.SpeechSegment;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -167,7 +167,7 @@ class SpeakingLessonMasteryIntegrationTest {
         when(speech.available()).thenReturn(true);
         when(grader.available()).thenReturn(true);
         when(speech.analyze(any(), any())).thenReturn(new SpeechAnalysis(List.of(new SpeechSegment("I like walking.",
-                80, 80, 80.0, 80, 80, 0.9, List.of(new com.ieltspath.learning.domain.vo.SpokenWord("I", 0, 300, 80, null))))));
+                80, 80, 80.0, 80, 80, 0.9, List.of(new com.ieltspath.learning.domain.speaking.vo.SpokenWord("I", 0, 300, 80, null))))));
         when(storage.download(anyString(), anyString())).thenReturn(wav());
         when(grader.prepare(any(), any())).thenReturn(new SpeakingPromptAssembler.Prepared(
                 new LearningContentClient.Rubric("SPEAKING_V1", "SPEAKING", 1, "", List.of(), List.of()),
@@ -218,12 +218,12 @@ class SpeakingLessonMasteryIntegrationTest {
         return attempt;
     }
 
-    private com.ieltspath.learning.domain.vo.PracticeSubmission submit(UUID attempt) {
+    private com.ieltspath.learning.domain.practice.vo.PracticeSubmission submit(UUID attempt) {
         return submitAttempt.execute(USER, attempt, new SubmitExerciseCommand(UUID.randomUUID(), List.of()));
     }
 
     /** One graded recorded answer submitted for the set. */
-    private com.ieltspath.learning.domain.vo.PracticeSubmission speak(Spoken set, Map<String, String> bands,
+    private com.ieltspath.learning.domain.practice.vo.PracticeSubmission speak(Spoken set, Map<String, String> bands,
                                                                        List<String> errors) {
         gradeWithSignals(bands, errors, true);
         return submit(recordedAttempt(set));
@@ -330,7 +330,7 @@ class SpeakingLessonMasteryIntegrationTest {
     void aFreeSpeakingPracticeOfTheSameTestNeverReachesMastery() {
         gradeWith(new BigDecimal("6.5"), true);
         when(speech.analyze(any(), any())).thenReturn(new SpeechAnalysis(List.of(new SpeechSegment("Yes.", 80, 80, 80.0,
-                80, 80, 0.9, List.of(new com.ieltspath.learning.domain.vo.SpokenWord("Yes", 0, 300, 80, null))))));
+                80, 80, 0.9, List.of(new com.ieltspath.learning.domain.speaking.vo.SpokenWord("Yes", 0, 300, 80, null))))));
         UUID submission = createFree.execute(USER, UUID.randomUUID(), VERSION, List.of(), true).id();
         recordGradeAndSettle(submission, null);
 

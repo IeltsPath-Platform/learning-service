@@ -1,13 +1,13 @@
 package com.ieltspath.learning.infrastructure.persistence;
 
-import com.ieltspath.learning.application.exception.LearningRequestException;
-import com.ieltspath.learning.application.port.DisplayNameClient;
-import com.ieltspath.learning.application.port.LearningContentClient;
-import com.ieltspath.learning.application.service.GamificationRecorder;
-import com.ieltspath.learning.application.service.LeagueService;
-import com.ieltspath.learning.application.usecase.GetLeagueUseCase;
-import com.ieltspath.learning.domain.repository.LeagueRepository;
-import com.ieltspath.learning.domain.service.LeagueRules;
+import com.ieltspath.learning.application.gamification.service.GamificationRecorder;
+import com.ieltspath.learning.application.gamification.service.LeagueService;
+import com.ieltspath.learning.application.gamification.usecase.GetLeagueUseCase;
+import com.ieltspath.learning.application.shared.exception.LearningRequestException;
+import com.ieltspath.learning.application.shared.port.DisplayNameClient;
+import com.ieltspath.learning.application.shared.port.LearningContentClient;
+import com.ieltspath.learning.domain.gamification.repository.LeagueRepository;
+import com.ieltspath.learning.domain.gamification.service.LeagueRules;
 import com.ieltspath.learning.infrastructure.scheduler.LeagueCloseJob;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -155,7 +155,7 @@ class LeagueIntegrationTest {
             LeagueRules.Outcome expected = LeagueRules.outcome(rank, 30);
             assertEquals(expected.name(), text("SELECT outcome FROM league_members WHERE user_id = '" + full.get(index)
                     + "'"));
-            assertEquals(LeagueRules.next(com.ieltspath.learning.domain.vo.LeagueTier.GOLD, expected).level(),
+            assertEquals(LeagueRules.next(com.ieltspath.learning.domain.gamification.vo.LeagueTier.GOLD, expected).level(),
                     count("SELECT tier FROM learner_league WHERE user_id = '" + full.get(index) + "'"));
             assertEquals(LeagueRules.tierAfter(3, rank, LeagueRules.PROMOTE_TOP, LeagueRules.DEMOTE_FROM),
                     count("SELECT tier FROM learner_league WHERE user_id = '" + full.get(index) + "'"));

@@ -1,16 +1,16 @@
 package com.ieltspath.learning.infrastructure.client;
 
 import com.ieltspath.commonsecurity.header.SecurityHeaders;
+import com.ieltspath.commonresilience.DownstreamRequestFactory;
 import com.ieltspath.commonresilience.CallKind;
 import com.ieltspath.commonresilience.DownstreamUnavailableException;
 import com.ieltspath.commonresilience.ResilientCall;
-import com.ieltspath.learning.application.port.AssessmentStudyContext;
-import com.ieltspath.learning.application.port.StudySourceVerifier.Context;
-import com.ieltspath.learning.domain.exception.StudyTrackingException;
+import com.ieltspath.learning.application.study.port.AssessmentStudyContext;
+import com.ieltspath.learning.application.study.port.StudySourceVerifier.Context;
+import com.ieltspath.learning.domain.study.exception.StudyTrackingException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
-import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
@@ -29,9 +29,7 @@ public class RestAssessmentStudyContextClient implements AssessmentStudyContext 
     public RestAssessmentStudyContextClient(RestClient.Builder builder,
             @Value("${learning.assessment.base-url:http://localhost:8083}") String assessmentBaseUrl,
             ResilientCall resilientCall) {
-        SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();
-        requestFactory.setConnectTimeout(Duration.ofSeconds(2));
-        requestFactory.setReadTimeout(Duration.ofSeconds(3));
+        var requestFactory = DownstreamRequestFactory.create(Duration.ofSeconds(3));
         restClient = builder.requestFactory(requestFactory).baseUrl(assessmentBaseUrl).build();
         this.resilientCall = resilientCall;
     }

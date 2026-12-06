@@ -4,22 +4,22 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.module.SimpleModule;
 import com.fasterxml.jackson.databind.ser.std.ToStringSerializer;
 import com.ieltspath.events.user.UserDeletedV1;
-import com.ieltspath.learning.application.command.AssessmentResult;
-import com.ieltspath.learning.application.port.AssessmentResultLog;
-import com.ieltspath.learning.application.port.LearnerLock;
-import com.ieltspath.learning.application.service.QuestionEvents;
-import com.ieltspath.learning.application.service.CourseOutcomeService;
-import com.ieltspath.learning.application.service.MasteryProfileUpdater;
-import com.ieltspath.learning.application.service.PlacementAssignmentCompleter;
-import com.ieltspath.learning.application.service.ReviewReevaluation;
-import com.ieltspath.learning.domain.repository.CourseProgressRepository;
-import com.ieltspath.learning.domain.repository.CourseTestAssignmentRepository;
-import com.ieltspath.learning.domain.repository.DeletedUserRepository;
-import com.ieltspath.learning.domain.repository.KnowledgeEvidenceRepository;
-import com.ieltspath.learning.domain.repository.LearnerCurriculumRepository;
-import com.ieltspath.learning.domain.repository.LearnerPlacementRepository;
-import com.ieltspath.learning.domain.repository.PracticeTestAssignmentRepository;
-import com.ieltspath.learning.domain.repository.TopicTestAssignmentRepository;
+import com.ieltspath.learning.application.assessment.command.AssessmentResult;
+import com.ieltspath.learning.application.assessment.port.AssessmentResultLog;
+import com.ieltspath.learning.application.assessment.service.CourseOutcomeService;
+import com.ieltspath.learning.application.assessment.service.PlacementAssignmentCompleter;
+import com.ieltspath.learning.application.mastery.service.MasteryProfileUpdater;
+import com.ieltspath.learning.application.mastery.service.QuestionEvents;
+import com.ieltspath.learning.application.review.service.ReviewReevaluation;
+import com.ieltspath.learning.application.shared.port.LearnerLock;
+import com.ieltspath.learning.domain.assessment.repository.CourseTestAssignmentRepository;
+import com.ieltspath.learning.domain.assessment.repository.LearnerPlacementRepository;
+import com.ieltspath.learning.domain.assessment.repository.PracticeTestAssignmentRepository;
+import com.ieltspath.learning.domain.assessment.repository.TopicTestAssignmentRepository;
+import com.ieltspath.learning.domain.curriculum.repository.CourseProgressRepository;
+import com.ieltspath.learning.domain.curriculum.repository.LearnerCurriculumRepository;
+import com.ieltspath.learning.domain.mastery.repository.KnowledgeEvidenceRepository;
+import com.ieltspath.learning.domain.shared.repository.DeletedUserRepository;
 import com.ieltspath.learning.infrastructure.messaging.UserDeletedListener;
 import com.rabbitmq.client.Channel;
 import org.junit.jupiter.api.Test;
@@ -35,6 +35,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import com.ieltspath.learning.application.assessment.usecase.ApplyAssessmentResultUseCase;
+import com.ieltspath.learning.application.shared.usecase.RecordUserDeletionUseCase;
 
 class UserDeletionLearningTest {
 
@@ -104,7 +106,7 @@ class UserDeletionLearningTest {
         var storage = mock(com.ieltspath.commonstorage.ObjectStorage.class);
         when(provider.getIfAvailable()).thenReturn(storage);
 
-        var settings = mock(com.ieltspath.learning.application.service.SpeakingPracticeSettings.class);
+        var settings = mock(com.ieltspath.learning.application.speaking.service.SpeakingPracticeSettings.class);
         when(settings.bucket()).thenReturn("speaking-recordings");
 
         var txManager = mock(org.springframework.transaction.PlatformTransactionManager.class);

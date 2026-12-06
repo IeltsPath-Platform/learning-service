@@ -1,6 +1,6 @@
 package com.ieltspath.learning.infrastructure.persistence.entity;
 
-import com.ieltspath.learning.domain.vo.GoalStatus;
+import com.ieltspath.learning.domain.study.vo.GoalStatus;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;

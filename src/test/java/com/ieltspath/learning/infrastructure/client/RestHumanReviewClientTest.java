@@ -1,8 +1,8 @@
 package com.ieltspath.learning.infrastructure.client;
 
-import com.ieltspath.learning.application.exception.LearningRequestException;
-import com.ieltspath.learning.application.port.HumanReviewClient.CreateReview;
-import com.ieltspath.learning.application.port.HumanReviewClient.PromptImage;
+import com.ieltspath.learning.application.shared.exception.LearningRequestException;
+import com.ieltspath.learning.application.writing.port.HumanReviewClient.CreateReview;
+import com.ieltspath.learning.application.writing.port.HumanReviewClient.PromptImage;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;

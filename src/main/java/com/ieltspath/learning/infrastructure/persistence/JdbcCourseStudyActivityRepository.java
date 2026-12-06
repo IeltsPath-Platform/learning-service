@@ -1,7 +1,7 @@
 package com.ieltspath.learning.infrastructure.persistence;
 
-import com.ieltspath.learning.domain.aggregate.CourseStudyActivity;
-import com.ieltspath.learning.domain.repository.CourseStudyActivityRepository;
+import com.ieltspath.learning.domain.study.aggregate.CourseStudyActivity;
+import com.ieltspath.learning.domain.study.repository.CourseStudyActivityRepository;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 import java.sql.Timestamp;

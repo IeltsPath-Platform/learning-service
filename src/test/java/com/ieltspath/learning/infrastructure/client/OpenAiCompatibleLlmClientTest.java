@@ -1,6 +1,6 @@
 package com.ieltspath.learning.infrastructure.client;
 
-import com.ieltspath.learning.application.exception.LlmUnavailableException;
+import com.ieltspath.learning.application.shared.exception.LlmUnavailableException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -66,7 +66,7 @@ class OpenAiCompatibleLlmClientTest {
                 .andRespond(withSuccess(reply("\"y\""), MediaType.APPLICATION_JSON));
 
         assertEquals("x", setup.client().completeJson("s", "u"));
-        assertEquals("y", setup.client().completeJson("s", "u", new com.ieltspath.learning.application.port.LlmClient.Budget(12000, 0)));
+        assertEquals("y", setup.client().completeJson("s", "u", new com.ieltspath.learning.application.shared.port.LlmClient.Budget(12000, 0)));
         setup.server().verify();
     }
 
@@ -89,7 +89,7 @@ class OpenAiCompatibleLlmClientTest {
             var client = new OpenAiCompatibleLlmClient(RestClient.builder().baseUrl("http://127.0.0.1:" + http.getAddress().getPort() + "/v1").build(),
                     "test-key", "gpt-4o-mini", "");
 
-            assertEquals("ok", client.completeJson("s", "u", new com.ieltspath.learning.application.port.LlmClient.Budget(12000, 30)));
+            assertEquals("ok", client.completeJson("s", "u", new com.ieltspath.learning.application.shared.port.LlmClient.Budget(12000, 30)));
             assertTrue(seen.get().startsWith("Bearer test-key "));
             assertTrue(seen.get().contains("\"max_tokens\":12000"));
         } finally {
@@ -177,8 +177,8 @@ class OpenAiCompatibleLlmClientTest {
         setup.server().verify();
     }
 
-    private static final com.ieltspath.learning.application.port.LlmClient.Budget RETRYING =
-            new com.ieltspath.learning.application.port.LlmClient.Budget(8000, 0, true);
+    private static final com.ieltspath.learning.application.shared.port.LlmClient.Budget RETRYING =
+            new com.ieltspath.learning.application.shared.port.LlmClient.Budget(8000, 0, true);
 
     private static Setup resilientClient() {
         RestClient.Builder builder = RestClient.builder().baseUrl(BASE_URL);

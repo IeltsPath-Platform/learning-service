@@ -1,6 +1,6 @@
 package com.ieltspath.learning.domain.aggregate;
 
-import com.ieltspath.learning.domain.vo.TopicStatus;
+import com.ieltspath.learning.domain.curriculum.vo.TopicStatus;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
@@ -10,6 +10,9 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import com.ieltspath.learning.domain.assessment.aggregate.TopicTestAssignment;
+import com.ieltspath.learning.domain.curriculum.aggregate.LearnerCurriculum;
+import com.ieltspath.learning.domain.curriculum.aggregate.LessonProgress;
 
 /** Lesson progress, the learner's curriculum and final-test assignments. */
 class ProgressAggregatesTest {

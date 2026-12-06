@@ -1,7 +1,7 @@
 package com.ieltspath.learning.infrastructure.persistence;
 
-import com.ieltspath.learning.domain.repository.LessonPracticePassRepository;
-import com.ieltspath.learning.domain.vo.PracticePassReason;
+import com.ieltspath.learning.domain.practice.repository.LessonPracticePassRepository;
+import com.ieltspath.learning.domain.practice.vo.PracticePassReason;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
 

@@ -1,8 +1,8 @@
 package com.ieltspath.learning.infrastructure.persistence;
 
-import com.ieltspath.learning.domain.entity.LearnerCourseUnlock;
-import com.ieltspath.learning.domain.repository.LearnerCourseUnlockRepository;
-import com.ieltspath.learning.domain.vo.LearningSkill;
+import com.ieltspath.learning.domain.curriculum.entity.LearnerCourseUnlock;
+import com.ieltspath.learning.domain.curriculum.repository.LearnerCourseUnlockRepository;
+import com.ieltspath.learning.domain.shared.vo.LearningSkill;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;

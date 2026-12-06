@@ -4,7 +4,7 @@ import com.ieltspath.events.messaging.MessageHeaders;
 
 import com.ieltspath.events.points.PointsGrantMessaging;
 
-import com.ieltspath.learning.application.service.RewardGrantService;
+import com.ieltspath.learning.application.gamification.service.RewardGrantService;
 import org.junit.jupiter.api.Test;
 import org.springframework.amqp.core.Message;
 import org.springframework.amqp.core.MessageBuilder;

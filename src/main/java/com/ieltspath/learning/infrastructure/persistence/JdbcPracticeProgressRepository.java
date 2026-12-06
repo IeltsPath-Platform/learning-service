@@ -1,7 +1,7 @@
 package com.ieltspath.learning.infrastructure.persistence;
 
-import com.ieltspath.learning.domain.repository.PracticeProgressRepository;
-import com.ieltspath.learning.domain.vo.SpeakingScope;
+import com.ieltspath.learning.domain.practice.repository.PracticeProgressRepository;
+import com.ieltspath.learning.domain.speaking.vo.SpeakingScope;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 

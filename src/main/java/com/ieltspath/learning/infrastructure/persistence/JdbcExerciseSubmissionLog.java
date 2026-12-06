@@ -2,9 +2,9 @@ package com.ieltspath.learning.infrastructure.persistence;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.ieltspath.learning.application.command.SubmitExerciseCommand;
-import com.ieltspath.learning.application.port.ExerciseSubmissionLog;
-import com.ieltspath.learning.application.result.SubmissionResult;
+import com.ieltspath.learning.application.curriculum.command.SubmitExerciseCommand;
+import com.ieltspath.learning.application.curriculum.port.ExerciseSubmissionLog;
+import com.ieltspath.learning.application.curriculum.result.SubmissionResult;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.ResultSetExtractor;
 import org.springframework.stereotype.Repository;

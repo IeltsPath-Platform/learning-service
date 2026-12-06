@@ -2,7 +2,7 @@ package com.ieltspath.learning.infrastructure.messaging;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import com.ieltspath.learning.application.port.AccessClient;
+import com.ieltspath.learning.application.shared.port.AccessClient;
 import org.junit.jupiter.api.Test;
 import org.springframework.amqp.core.Message;
 import org.springframework.amqp.core.MessageProperties;

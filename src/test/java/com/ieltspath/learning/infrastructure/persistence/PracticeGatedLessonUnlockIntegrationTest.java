@@ -1,17 +1,16 @@
 package com.ieltspath.learning.infrastructure.persistence;
 
-import com.ieltspath.learning.application.command.SubmitExerciseCommand;
-import com.ieltspath.learning.application.command.SubmitReviewCommand;
-import com.ieltspath.learning.application.port.LearningContentClient;
-import com.ieltspath.learning.application.port.LearningContentClient.*;
-import com.ieltspath.learning.application.port.AccessClient;
-import com.ieltspath.learning.application.exception.AccessUnavailableException;
-import com.ieltspath.learning.application.result.TopicLessonsResult;
-import com.ieltspath.learning.application.usecase.*;
-import com.ieltspath.learning.domain.exception.LearningGateException;
-import com.ieltspath.learning.domain.vo.LearningSkill;
-import com.ieltspath.learning.domain.vo.PracticePassReason;
-import com.ieltspath.learning.domain.vo.PracticeSubmission;
+import com.ieltspath.learning.application.curriculum.command.SubmitExerciseCommand;
+import com.ieltspath.learning.application.curriculum.result.TopicLessonsResult;
+import com.ieltspath.learning.application.review.command.SubmitReviewCommand;
+import com.ieltspath.learning.application.shared.exception.AccessUnavailableException;
+import com.ieltspath.learning.application.shared.port.AccessClient;
+import com.ieltspath.learning.application.shared.port.LearningContentClient.*;
+import com.ieltspath.learning.application.shared.port.LearningContentClient;
+import com.ieltspath.learning.domain.curriculum.exception.LearningGateException;
+import com.ieltspath.learning.domain.practice.vo.PracticePassReason;
+import com.ieltspath.learning.domain.practice.vo.PracticeSubmission;
+import com.ieltspath.learning.domain.shared.vo.LearningSkill;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -35,6 +34,16 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import com.ieltspath.learning.application.curriculum.usecase.CompleteLessonUseCase;
+import com.ieltspath.learning.application.curriculum.usecase.GetLessonUseCase;
+import com.ieltspath.learning.application.curriculum.usecase.GetTopicLessonsUseCase;
+import com.ieltspath.learning.application.curriculum.usecase.RefreshLearningTopicsUseCase;
+import com.ieltspath.learning.application.curriculum.usecase.SubmitLessonExerciseUseCase;
+import com.ieltspath.learning.application.practice.usecase.GetLessonPracticeSetsUseCase;
+import com.ieltspath.learning.application.practice.usecase.StartPracticeAttemptUseCase;
+import com.ieltspath.learning.application.practice.usecase.SubmitPracticeAttemptUseCase;
+import com.ieltspath.learning.application.review.usecase.GetReviewUseCase;
+import com.ieltspath.learning.application.review.usecase.SubmitReviewUseCase;
 
 /** The second lesson of a topic opens only when the first lesson is completed and its Practice is passed. */
 @SpringBootTest(properties = {

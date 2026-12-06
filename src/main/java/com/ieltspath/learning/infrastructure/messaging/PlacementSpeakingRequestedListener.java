@@ -3,7 +3,7 @@ package com.ieltspath.learning.infrastructure.messaging;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ieltspath.commonobservability.Correlation;
 import com.ieltspath.commonobservability.OutboxTraceContext;
-import com.ieltspath.learning.application.port.PlacementSpeakingJobStore;
+import com.ieltspath.learning.application.assessment.port.PlacementSpeakingJobStore;
 import com.ieltspath.events.messaging.DeadLetterParking;
 import com.ieltspath.events.assessment.SpeakingGradingRequestedV1;
 import com.rabbitmq.client.Channel;
@@ -30,10 +30,10 @@ public class PlacementSpeakingRequestedListener {
     private final PlacementSpeakingJobStore jobs;
     private final OutboxTraceContext traceContext;
     private final int maxAttempts;
-    private com.ieltspath.learning.domain.repository.DeletedUserRepository deletedUsers;
+    private com.ieltspath.learning.domain.shared.repository.DeletedUserRepository deletedUsers;
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
-    void setDeletedUsers(com.ieltspath.learning.domain.repository.DeletedUserRepository deletedUsers) {
+    void setDeletedUsers(com.ieltspath.learning.domain.shared.repository.DeletedUserRepository deletedUsers) {
         this.deletedUsers = deletedUsers;
     }
 

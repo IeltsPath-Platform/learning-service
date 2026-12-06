@@ -1,9 +1,9 @@
 package com.ieltspath.learning.infrastructure.persistence;
 
-import com.ieltspath.learning.application.port.AccessClient;
-import com.ieltspath.learning.application.usecase.GetStreaksUseCase;
-import com.ieltspath.learning.domain.repository.StreakRepository;
-import com.ieltspath.learning.domain.vo.StreakState;
+import com.ieltspath.learning.application.gamification.usecase.GetStreaksUseCase;
+import com.ieltspath.learning.application.shared.port.AccessClient;
+import com.ieltspath.learning.domain.gamification.repository.StreakRepository;
+import com.ieltspath.learning.domain.gamification.vo.StreakState;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;

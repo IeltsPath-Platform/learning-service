@@ -1,6 +1,6 @@
 package com.ieltspath.learning.infrastructure.client;
 
-import com.ieltspath.learning.domain.exception.StudyTrackingException;
+import com.ieltspath.learning.domain.study.exception.StudyTrackingException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpMethod;

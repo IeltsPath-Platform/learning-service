@@ -1,7 +1,7 @@
 package com.ieltspath.learning.infrastructure.persistence;
 
 import com.ieltspath.commonobservability.CorrelationIdFilter;
-import com.ieltspath.learning.domain.repository.RewardGrantRepository;
+import com.ieltspath.learning.domain.gamification.repository.RewardGrantRepository;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.slf4j.MDC;

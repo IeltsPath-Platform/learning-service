@@ -1,22 +1,22 @@
 package com.ieltspath.learning.infrastructure.persistence;
 
-import com.ieltspath.learning.application.exception.AccessUnavailableException;
-import com.ieltspath.learning.domain.vo.LearningSkill;
-import com.ieltspath.learning.application.exception.InsufficientPointsException;
-import com.ieltspath.learning.application.exception.LearningRequestException;
-import com.ieltspath.learning.application.exception.LlmUnavailableException;
-import com.ieltspath.learning.application.port.AccessClient;
-import com.ieltspath.learning.application.port.LearningContentClient;
-import com.ieltspath.learning.application.port.LlmClient;
-import com.ieltspath.learning.application.result.LessonResult;
-import com.ieltspath.learning.application.result.WritingSubmissionResult;
-import com.ieltspath.learning.application.usecase.GetLessonUseCase;
-import com.ieltspath.learning.application.usecase.SubmitLessonExerciseUseCase;
-import com.ieltspath.learning.application.usecase.GetWritingSubmissionUseCase;
-import com.ieltspath.learning.application.usecase.SubmitLessonEssayUseCase;
-import com.ieltspath.learning.application.usecase.RefreshLearningTopicsUseCase;
-import com.ieltspath.learning.domain.exception.LearningGateException;
-import com.ieltspath.learning.domain.vo.WritingGrade;
+import com.ieltspath.learning.application.curriculum.result.LessonResult;
+import com.ieltspath.learning.application.curriculum.usecase.GetLessonUseCase;
+import com.ieltspath.learning.application.curriculum.usecase.RefreshLearningTopicsUseCase;
+import com.ieltspath.learning.application.curriculum.usecase.SubmitLessonExerciseUseCase;
+import com.ieltspath.learning.application.shared.exception.AccessUnavailableException;
+import com.ieltspath.learning.application.shared.exception.InsufficientPointsException;
+import com.ieltspath.learning.application.shared.exception.LearningRequestException;
+import com.ieltspath.learning.application.shared.exception.LlmUnavailableException;
+import com.ieltspath.learning.application.shared.port.AccessClient;
+import com.ieltspath.learning.application.shared.port.LearningContentClient;
+import com.ieltspath.learning.application.shared.port.LlmClient;
+import com.ieltspath.learning.application.writing.result.WritingSubmissionResult;
+import com.ieltspath.learning.application.writing.usecase.GetWritingSubmissionUseCase;
+import com.ieltspath.learning.application.writing.usecase.SubmitLessonEssayUseCase;
+import com.ieltspath.learning.domain.curriculum.exception.LearningGateException;
+import com.ieltspath.learning.domain.shared.vo.LearningSkill;
+import com.ieltspath.learning.domain.writing.vo.WritingGrade;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -90,16 +90,16 @@ class LessonWritingIntegrationTest {
             + "and make people calmer. ").repeat(4);
 
     @Autowired JdbcTemplate jdbc;
-    @Autowired com.ieltspath.learning.application.service.WritingSettings writingSettings;
+    @Autowired com.ieltspath.learning.application.writing.service.WritingSettings writingSettings;
     @Autowired GetWritingSubmissionUseCase getWritingSubmissionUseCase;
     @Autowired SubmitLessonEssayUseCase submitLessonEssayUseCase;
-    @Autowired com.ieltspath.learning.application.usecase.SubmitEssayRevisionUseCase submitEssayRevisionUseCase;
-    @Autowired com.ieltspath.learning.application.usecase.GetEssayHistoryUseCase getEssayHistoryUseCase;
-    @Autowired com.ieltspath.learning.application.usecase.GetLearnerReportUseCase learnerReport;
+    @Autowired com.ieltspath.learning.application.writing.usecase.SubmitEssayRevisionUseCase submitEssayRevisionUseCase;
+    @Autowired com.ieltspath.learning.application.writing.usecase.GetEssayHistoryUseCase getEssayHistoryUseCase;
+    @Autowired com.ieltspath.learning.application.study.usecase.GetLearnerReportUseCase learnerReport;
     @Autowired GetLessonUseCase getLessonUseCase;
     @Autowired SubmitLessonExerciseUseCase submitLessonExerciseUseCase;
     @Autowired RefreshLearningTopicsUseCase topics;
-    @Autowired com.ieltspath.learning.domain.repository.ReviewItemRepository reviewItems;
+    @Autowired com.ieltspath.learning.domain.review.repository.ReviewItemRepository reviewItems;
     @Autowired com.ieltspath.learning.infrastructure.scheduler.WritingGradingJob writingGradingJob;
     @MockitoBean LearningContentClient content;
     @MockitoBean AccessClient access;
@@ -371,12 +371,12 @@ class LessonWritingIntegrationTest {
         assertNull(essayBlock(lesson).sampleAnswer());
         var exercise = lesson.blocks().stream().filter(block -> "EXERCISE".equals(block.blockKind())).findFirst()
                 .orElseThrow();
-        var submitted = submitLessonExerciseUseCase.execute(USER, LESSON, EXERCISE_BLOCK, new com.ieltspath.learning.application.command
-                .SubmitExerciseCommand(UUID.randomUUID(), List.of(new com.ieltspath.learning.application.command
+        var submitted = submitLessonExerciseUseCase.execute(USER, LESSON, EXERCISE_BLOCK, new com.ieltspath.learning.application.curriculum.command
+                .SubmitExerciseCommand(UUID.randomUUID(), List.of(new com.ieltspath.learning.application.curriculum.command
                 .SubmitExerciseCommand.Answer(exercise.questions().getFirst().questionVersionId(), "A"))));
         assertTrue(submitted.lessonCompleted());
         assertCode(409, "ESSAY_BLOCK", () -> submitLessonExerciseUseCase.execute(USER, LESSON, ESSAY_BLOCK,
-                new com.ieltspath.learning.application.command.SubmitExerciseCommand(UUID.randomUUID(), List.of())));
+                new com.ieltspath.learning.application.curriculum.command.SubmitExerciseCommand(UUID.randomUUID(), List.of())));
     }
 
     @Test

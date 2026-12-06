@@ -1,7 +1,7 @@
 package com.ieltspath.learning.infrastructure.cache;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.ieltspath.learning.application.port.LearningContentClient;
+import com.ieltspath.learning.application.shared.port.LearningContentClient;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;

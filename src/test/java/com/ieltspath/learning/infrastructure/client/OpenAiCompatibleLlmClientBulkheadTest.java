@@ -3,7 +3,7 @@ package com.ieltspath.learning.infrastructure.client;
 import com.ieltspath.commonresilience.CallKind;
 import com.ieltspath.commonresilience.DownstreamUnavailableException;
 import com.ieltspath.commonresilience.ResilientCall;
-import com.ieltspath.learning.application.exception.LearningRequestException;
+import com.ieltspath.learning.application.shared.exception.LearningRequestException;
 import io.github.resilience4j.bulkhead.BulkheadConfig;
 import io.github.resilience4j.bulkhead.BulkheadRegistry;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;

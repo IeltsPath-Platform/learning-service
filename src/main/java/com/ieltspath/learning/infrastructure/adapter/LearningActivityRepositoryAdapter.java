@@ -1,8 +1,8 @@
 package com.ieltspath.learning.infrastructure.adapter;
 
-import com.ieltspath.learning.domain.aggregate.LearningActivity;
-import com.ieltspath.learning.domain.repository.LearningActivityRepository;
-import com.ieltspath.learning.domain.vo.OwnedPage;
+import com.ieltspath.learning.domain.shared.vo.OwnedPage;
+import com.ieltspath.learning.domain.study.aggregate.LearningActivity;
+import com.ieltspath.learning.domain.study.repository.LearningActivityRepository;
 import com.ieltspath.learning.infrastructure.persistence.JpaSupport;
 import com.ieltspath.learning.infrastructure.persistence.entity.LearningActivityJpaEntity;
 import com.ieltspath.learning.infrastructure.persistence.mapper.LearningActivityMapper;

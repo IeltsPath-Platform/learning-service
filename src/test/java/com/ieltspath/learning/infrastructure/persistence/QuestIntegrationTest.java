@@ -1,12 +1,12 @@
 package com.ieltspath.learning.infrastructure.persistence;
 
-import com.ieltspath.learning.application.port.LearningContentClient;
-import com.ieltspath.learning.application.service.QuestionEvents;
-import com.ieltspath.learning.application.service.GamificationRecorder;
-import com.ieltspath.learning.application.service.LearnerTimezones;
-import com.ieltspath.learning.application.usecase.GetQuestsUseCase;
-import com.ieltspath.learning.domain.vo.QuestionAttemptEvent;
-import com.ieltspath.learning.domain.vo.QuestionEventSource;
+import com.ieltspath.learning.application.gamification.service.GamificationRecorder;
+import com.ieltspath.learning.application.gamification.usecase.GetQuestsUseCase;
+import com.ieltspath.learning.application.mastery.service.QuestionEvents;
+import com.ieltspath.learning.application.shared.port.LearningContentClient;
+import com.ieltspath.learning.application.study.service.LearnerTimezones;
+import com.ieltspath.learning.domain.mastery.vo.QuestionAttemptEvent;
+import com.ieltspath.learning.domain.mastery.vo.QuestionEventSource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;

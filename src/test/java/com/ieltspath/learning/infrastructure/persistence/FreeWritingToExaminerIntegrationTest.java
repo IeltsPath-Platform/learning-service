@@ -1,15 +1,15 @@
 package com.ieltspath.learning.infrastructure.persistence;
 
-import com.ieltspath.learning.application.exception.LearningRequestException;
-import com.ieltspath.learning.application.port.AccessClient;
-import com.ieltspath.learning.application.port.HumanReviewClient;
-import com.ieltspath.learning.application.port.LearningContentClient;
-import com.ieltspath.learning.application.port.LearningContentClient.Item;
-import com.ieltspath.learning.application.port.LearningContentClient.PackageVersion;
-import com.ieltspath.learning.application.port.LearningContentClient.Section;
-import com.ieltspath.learning.application.port.LlmClient;
-import com.ieltspath.learning.application.usecase.GetWritingSubmissionUseCase;
-import com.ieltspath.learning.application.usecase.SubmitFreeWritingToExaminerUseCase;
+import com.ieltspath.learning.application.shared.exception.LearningRequestException;
+import com.ieltspath.learning.application.shared.port.AccessClient;
+import com.ieltspath.learning.application.shared.port.LearningContentClient.Item;
+import com.ieltspath.learning.application.shared.port.LearningContentClient.PackageVersion;
+import com.ieltspath.learning.application.shared.port.LearningContentClient.Section;
+import com.ieltspath.learning.application.shared.port.LearningContentClient;
+import com.ieltspath.learning.application.shared.port.LlmClient;
+import com.ieltspath.learning.application.writing.port.HumanReviewClient;
+import com.ieltspath.learning.application.writing.usecase.GetWritingSubmissionUseCase;
+import com.ieltspath.learning.application.writing.usecase.SubmitFreeWritingToExaminerUseCase;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;

@@ -2,12 +2,12 @@ package com.ieltspath.learning.infrastructure.client;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.ieltspath.learning.application.exception.SpeechUnavailableException;
-import com.ieltspath.learning.domain.service.LearnerIpa;
-import com.ieltspath.learning.domain.vo.SpeechAnalysis;
-import com.ieltspath.learning.domain.vo.SpeechSegment;
-import com.ieltspath.learning.domain.vo.SpokenPhoneme;
-import com.ieltspath.learning.domain.vo.SpokenWord;
+import com.ieltspath.learning.application.speaking.exception.SpeechUnavailableException;
+import com.ieltspath.learning.domain.speaking.service.LearnerIpa;
+import com.ieltspath.learning.domain.speaking.vo.SpeechAnalysis;
+import com.ieltspath.learning.domain.speaking.vo.SpeechSegment;
+import com.ieltspath.learning.domain.speaking.vo.SpokenPhoneme;
+import com.ieltspath.learning.domain.speaking.vo.SpokenWord;
 
 import java.util.ArrayList;
 import java.util.List;

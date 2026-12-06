@@ -1,16 +1,16 @@
 package com.ieltspath.learning.infrastructure.persistence;
 
-import com.ieltspath.learning.application.command.SubmitExerciseCommand;
-import com.ieltspath.learning.application.exception.AccessUnavailableException;
-import com.ieltspath.learning.application.exception.LearningRequestException;
-import com.ieltspath.learning.application.port.AccessClient;
-import com.ieltspath.learning.application.port.LearningContentClient;
-import com.ieltspath.learning.application.port.LearningContentClient.*;
-import com.ieltspath.learning.application.usecase.GetLearnerTreeUseCase;
-import com.ieltspath.learning.application.usecase.StartFreePracticeUseCase;
-import com.ieltspath.learning.application.usecase.SubmitPracticeAttemptUseCase;
-import com.ieltspath.learning.domain.vo.LearningSkill;
-import com.ieltspath.learning.domain.exception.LearningGateException;
+import com.ieltspath.learning.application.curriculum.command.SubmitExerciseCommand;
+import com.ieltspath.learning.application.curriculum.usecase.GetLearnerTreeUseCase;
+import com.ieltspath.learning.application.practice.usecase.StartFreePracticeUseCase;
+import com.ieltspath.learning.application.practice.usecase.SubmitPracticeAttemptUseCase;
+import com.ieltspath.learning.application.shared.exception.AccessUnavailableException;
+import com.ieltspath.learning.application.shared.exception.LearningRequestException;
+import com.ieltspath.learning.application.shared.port.AccessClient;
+import com.ieltspath.learning.application.shared.port.LearningContentClient.*;
+import com.ieltspath.learning.application.shared.port.LearningContentClient;
+import com.ieltspath.learning.domain.curriculum.exception.LearningGateException;
+import com.ieltspath.learning.domain.shared.vo.LearningSkill;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -73,11 +73,11 @@ class FreePracticeIntegrationTest {
     private static final UUID THIRD_QUESTION = UUID.randomUUID();
 
     @Autowired JdbcTemplate jdbc;
-    @Autowired com.ieltspath.learning.application.usecase.RefreshLearningTopicsUseCase topics;
+    @Autowired com.ieltspath.learning.application.curriculum.usecase.RefreshLearningTopicsUseCase topics;
     @Autowired StartFreePracticeUseCase start;
     @Autowired SubmitPracticeAttemptUseCase submit;
     @Autowired GetLearnerTreeUseCase treeUseCase;
-    @Autowired com.ieltspath.learning.application.port.CourseScoreData courseScoreData;
+    @Autowired com.ieltspath.learning.application.assessment.port.CourseScoreData courseScoreData;
     @MockitoBean LearningContentClient content;
     @MockitoBean AccessClient access;
 

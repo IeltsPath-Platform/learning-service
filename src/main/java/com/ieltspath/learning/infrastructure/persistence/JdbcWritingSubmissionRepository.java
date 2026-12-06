@@ -2,12 +2,12 @@ package com.ieltspath.learning.infrastructure.persistence;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.ieltspath.learning.domain.aggregate.WritingSubmission;
-import com.ieltspath.learning.domain.repository.WritingSubmissionRepository;
-import com.ieltspath.learning.domain.vo.EssayPrompt;
-import com.ieltspath.learning.domain.vo.WritingGrade;
-import com.ieltspath.learning.domain.vo.WritingProgressEssay;
-import com.ieltspath.learning.domain.vo.WritingSubmissionStatus;
+import com.ieltspath.learning.domain.writing.aggregate.WritingSubmission;
+import com.ieltspath.learning.domain.writing.repository.WritingSubmissionRepository;
+import com.ieltspath.learning.domain.writing.vo.EssayPrompt;
+import com.ieltspath.learning.domain.writing.vo.WritingGrade;
+import com.ieltspath.learning.domain.writing.vo.WritingProgressEssay;
+import com.ieltspath.learning.domain.writing.vo.WritingSubmissionStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowCallbackHandler;
 import org.springframework.stereotype.Repository;
@@ -129,7 +129,7 @@ public class JdbcWritingSubmissionRepository implements WritingSubmissionReposit
             statement.setString(17, submission.promptVersion());
             statement.setObject(18, submission.previousSubmissionId());
             statement.setInt(19, submission.revisionNo());
-            statement.setString(20, com.ieltspath.learning.domain.service.AnomalyRules.essayHash(submission.essayText()));
+            statement.setString(20, com.ieltspath.learning.domain.staff.service.AnomalyRules.essayHash(submission.essayText()));
             return statement;
         }) == 1;
     }

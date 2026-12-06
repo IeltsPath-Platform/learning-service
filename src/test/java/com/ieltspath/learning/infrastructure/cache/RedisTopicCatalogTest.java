@@ -2,8 +2,8 @@ package com.ieltspath.learning.infrastructure.cache;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.ieltspath.learning.application.port.LearningContentClient;
-import com.ieltspath.learning.domain.vo.LearningSkill;
+import com.ieltspath.learning.application.shared.port.LearningContentClient;
+import com.ieltspath.learning.domain.shared.vo.LearningSkill;
 import io.lettuce.core.ClientOptions;
 import io.lettuce.core.SocketOptions;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;

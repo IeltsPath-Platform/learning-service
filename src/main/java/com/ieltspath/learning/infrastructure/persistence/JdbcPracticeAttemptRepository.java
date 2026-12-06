@@ -2,11 +2,11 @@ package com.ieltspath.learning.infrastructure.persistence;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.ieltspath.learning.domain.aggregate.PracticeAttempt;
-import com.ieltspath.learning.domain.repository.PracticeAttemptRepository;
-import com.ieltspath.learning.domain.vo.LearningSkill;
-import com.ieltspath.learning.domain.vo.PracticeOrigin;
-import com.ieltspath.learning.domain.vo.PracticeSubmission;
+import com.ieltspath.learning.domain.practice.aggregate.PracticeAttempt;
+import com.ieltspath.learning.domain.practice.repository.PracticeAttemptRepository;
+import com.ieltspath.learning.domain.practice.vo.PracticeOrigin;
+import com.ieltspath.learning.domain.practice.vo.PracticeSubmission;
+import com.ieltspath.learning.domain.shared.vo.LearningSkill;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;

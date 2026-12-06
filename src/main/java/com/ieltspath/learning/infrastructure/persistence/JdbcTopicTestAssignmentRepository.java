@@ -1,7 +1,7 @@
 package com.ieltspath.learning.infrastructure.persistence;
 
-import com.ieltspath.learning.domain.aggregate.TopicTestAssignment;
-import com.ieltspath.learning.domain.repository.TopicTestAssignmentRepository;
+import com.ieltspath.learning.domain.assessment.aggregate.TopicTestAssignment;
+import com.ieltspath.learning.domain.assessment.repository.TopicTestAssignmentRepository;
 import org.springframework.jdbc.core.RowCallbackHandler;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;

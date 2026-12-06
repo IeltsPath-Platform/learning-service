@@ -1,15 +1,15 @@
 package com.ieltspath.learning.infrastructure.persistence;
 
-import com.ieltspath.learning.application.command.AssessmentResult;
-import com.ieltspath.learning.application.command.AssessmentResult.ItemResult;
-import com.ieltspath.learning.application.port.LearningContentClient;
-import com.ieltspath.learning.application.result.CourseResult;
-import com.ieltspath.learning.application.usecase.ApplyAssessmentResultUseCase;
-import com.ieltspath.learning.application.usecase.AssignCourseTestUseCase;
-import com.ieltspath.learning.application.usecase.ListCoursesUseCase;
-import com.ieltspath.learning.application.usecase.RefreshLearningTopicsUseCase;
-import com.ieltspath.learning.domain.vo.LearningSkill;
-import com.ieltspath.learning.domain.vo.TopicStatus;
+import com.ieltspath.learning.application.assessment.command.AssessmentResult.ItemResult;
+import com.ieltspath.learning.application.assessment.command.AssessmentResult;
+import com.ieltspath.learning.application.assessment.usecase.ApplyAssessmentResultUseCase;
+import com.ieltspath.learning.application.assessment.usecase.AssignCourseTestUseCase;
+import com.ieltspath.learning.application.curriculum.result.CourseResult;
+import com.ieltspath.learning.application.curriculum.usecase.ListCoursesUseCase;
+import com.ieltspath.learning.application.curriculum.usecase.RefreshLearningTopicsUseCase;
+import com.ieltspath.learning.application.shared.port.LearningContentClient;
+import com.ieltspath.learning.domain.curriculum.vo.TopicStatus;
+import com.ieltspath.learning.domain.shared.vo.LearningSkill;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -179,7 +179,7 @@ class CoursePathIntegrationTest {
 
     @Test
     void locksCourseTestUntilEveryTopicPassesThenConsumesRotatesAndMarksCoursePassed() {
-        var locked = assertThrows(com.ieltspath.learning.application.exception.LearningRequestException.class,
+        var locked = assertThrows(com.ieltspath.learning.application.shared.exception.LearningRequestException.class,
                 () -> assignCourseTest.execute(USER, LOWER));
         assertEquals("COURSE_TEST_LOCKED", locked.getCode());
 
@@ -203,7 +203,7 @@ class CoursePathIntegrationTest {
                 Integer.class, USER, LOWER));
         assertEquals("PASSED", listCourses.execute(USER).getFirst().testStatus());
 
-        var alreadyPassed = assertThrows(com.ieltspath.learning.application.exception.LearningRequestException.class,
+        var alreadyPassed = assertThrows(com.ieltspath.learning.application.shared.exception.LearningRequestException.class,
                 () -> assignCourseTest.execute(USER, LOWER));
         assertEquals("COURSE_ALREADY_PASSED", alreadyPassed.getCode());
     }

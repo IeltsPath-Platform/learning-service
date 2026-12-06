@@ -1,12 +1,12 @@
 package com.ieltspath.learning.infrastructure.persistence;
 
-import com.ieltspath.learning.application.exception.LearningRequestException;
-import com.ieltspath.learning.application.port.AccessClient;
-import com.ieltspath.learning.application.port.LearningContentClient;
-import com.ieltspath.learning.application.service.GamificationRecorder;
-import com.ieltspath.learning.application.service.HeartsService;
-import com.ieltspath.learning.application.usecase.HeartsUseCase;
-import com.ieltspath.learning.domain.exception.HeartsDepletedException;
+import com.ieltspath.learning.application.gamification.service.GamificationRecorder;
+import com.ieltspath.learning.application.gamification.service.HeartsService;
+import com.ieltspath.learning.application.gamification.usecase.HeartsUseCase;
+import com.ieltspath.learning.application.shared.exception.LearningRequestException;
+import com.ieltspath.learning.application.shared.port.AccessClient;
+import com.ieltspath.learning.application.shared.port.LearningContentClient;
+import com.ieltspath.learning.domain.gamification.exception.HeartsDepletedException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -78,7 +78,7 @@ class HeartsIntegrationTest {
         UUID user = UUID.randomUUID();
         hearts.lose(user, 5);
 
-        HeartsDepletedException error = assertThrows(HeartsDepletedException.class, () -> hearts.requireHearts(user));
+        HeartsDepletedException error = assertThrows(HeartsDepletedException.class, () -> hearts.requireHearts(user, hearts.planMax(user)));
 
         assertEquals(5, error.getRefillCost());
         Instant next = error.getNextHeartAt();
@@ -107,7 +107,7 @@ class HeartsIntegrationTest {
         when(access.premium()).thenReturn(true);
         UUID user = UUID.randomUUID();
 
-        assertEquals(7, hearts.snapshot(user).maxHearts());
+        assertEquals(7, hearts.snapshot(user, hearts.planMax(user)).maxHearts());
     }
 
     @Test
@@ -119,7 +119,7 @@ class HeartsIntegrationTest {
 
         gamification.recordRises(user, rises);
 
-        assertEquals(5, hearts.snapshot(user).hearts());
+        assertEquals(5, hearts.snapshot(user, hearts.planMax(user)).hearts());
         verify(access, never()).debit(any(), anyInt(), anyString(), any(), anyString(), anyString());
     }
 }

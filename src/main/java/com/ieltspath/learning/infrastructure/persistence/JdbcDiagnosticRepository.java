@@ -1,8 +1,8 @@
 package com.ieltspath.learning.infrastructure.persistence;
 
-import com.ieltspath.learning.domain.repository.DiagnosticRepository;
-import com.ieltspath.learning.domain.vo.DiagnosticProbe;
-import com.ieltspath.learning.domain.vo.DiagnosticSession;
+import com.ieltspath.learning.domain.review.repository.DiagnosticRepository;
+import com.ieltspath.learning.domain.review.vo.DiagnosticProbe;
+import com.ieltspath.learning.domain.review.vo.DiagnosticSession;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;

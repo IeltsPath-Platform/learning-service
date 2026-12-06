@@ -1,11 +1,11 @@
 package com.ieltspath.learning.infrastructure.persistence;
 
-import com.ieltspath.learning.application.port.PointsGrantPublisher;
-import com.ieltspath.learning.application.service.RewardGrantService;
-import com.ieltspath.learning.domain.repository.RewardGrantRepository;
-import com.ieltspath.learning.domain.repository.RewardGrantRepository.PendingGrant;
-import com.ieltspath.learning.infrastructure.scheduler.RewardGrantRelayJob;
+import com.ieltspath.learning.application.gamification.port.PointsGrantPublisher;
+import com.ieltspath.learning.application.gamification.service.RewardGrantService;
+import com.ieltspath.learning.domain.gamification.repository.RewardGrantRepository.PendingGrant;
+import com.ieltspath.learning.domain.gamification.repository.RewardGrantRepository;
 import com.ieltspath.learning.infrastructure.messaging.PointsGrantSettledListener;
+import com.ieltspath.learning.infrastructure.scheduler.RewardGrantRelayJob;
 import org.springframework.amqp.core.MessageBuilder;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;

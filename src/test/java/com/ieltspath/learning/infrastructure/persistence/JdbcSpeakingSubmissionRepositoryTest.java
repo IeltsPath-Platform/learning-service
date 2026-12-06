@@ -1,12 +1,12 @@
 package com.ieltspath.learning.infrastructure.persistence;
 
-import com.ieltspath.learning.domain.aggregate.SpeakingSubmission;
-import com.ieltspath.learning.domain.repository.SpeakingHumanReviewRequestRepository;
-import com.ieltspath.learning.domain.repository.SpeakingSubmissionRepository;
-import com.ieltspath.learning.domain.vo.SpeakingGradingMode;
-import com.ieltspath.learning.domain.vo.SpeakingRecording;
-import com.ieltspath.learning.domain.vo.SpeakingScope;
-import com.ieltspath.learning.domain.vo.SpeakingSubmissionStatus;
+import com.ieltspath.learning.domain.speaking.aggregate.SpeakingSubmission;
+import com.ieltspath.learning.domain.speaking.repository.SpeakingHumanReviewRequestRepository;
+import com.ieltspath.learning.domain.speaking.repository.SpeakingSubmissionRepository;
+import com.ieltspath.learning.domain.speaking.vo.SpeakingGradingMode;
+import com.ieltspath.learning.domain.speaking.vo.SpeakingRecording;
+import com.ieltspath.learning.domain.speaking.vo.SpeakingScope;
+import com.ieltspath.learning.domain.speaking.vo.SpeakingSubmissionStatus;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;

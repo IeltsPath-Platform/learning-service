@@ -1,6 +1,6 @@
 package com.ieltspath.learning.infrastructure.persistence;
 
-import com.ieltspath.learning.domain.repository.SpeakingHumanReviewRequestRepository;
+import com.ieltspath.learning.domain.speaking.repository.SpeakingHumanReviewRequestRepository;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
