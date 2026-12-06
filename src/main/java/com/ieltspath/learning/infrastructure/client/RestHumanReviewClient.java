@@ -120,7 +120,7 @@ public class RestHumanReviewClient implements HumanReviewClient {
         rubric.put("version", request.rubricVersion());
         rubric.put("criteria", java.util.List.of());
         return Map.of("requestId", request.requestId(), "learnerId", request.learnerId(),
-                "sourceSubmissionId", request.sourceSubmissionId(), "source", "PRACTICE", "skill", "SPEAKING",
+                "sourceSubmissionId", request.sourceSubmissionId(), "source", request.source(), "skill", "SPEAKING",
                 "promptSnapshot", Map.of("stem", request.promptStem()), "rubric", rubric,
                 "recordings", request.recordings().stream().map(recording -> Map.of(
                         "partNo", recording.partNo(), "questionNo", recording.questionNo(),

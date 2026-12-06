@@ -165,6 +165,20 @@ public class SpeakingSubmission {
         return gradingMode == SpeakingGradingMode.EXAMINER;
     }
 
+    /**
+     * A copy of an examiner's submission as it reads once the examiner has graded it: GRADED, with the grade as its result.
+     * It exists only to be read (the practice attempt derives its evidence from it, as from an AI grade) and is never saved,
+     * so the stored submission keeps waiting for the examiner's own review to be shown.
+     */
+    public SpeakingSubmission asGradedByExaminer(Map<String, Object> result, BigDecimal overallBand) {
+        if (!isForExaminer()) throw new IllegalStateException("the submission is graded by the AI");
+        return new SpeakingSubmission(id, userId, requestId, packageVersionId, scope, SpeakingSubmissionStatus.GRADED,
+                pointCost, consentAt, null, createdAt, updatedAt, queuedAt, recordings, false, result, overallBand, null,
+                rubricCode, rubricVersion, promptChecksum, promptVersion, gradingAttempts, gradingStartedAt, updatedAt,
+                rubricSnapshot).withCourseContext(lessonId, practiceAttemptId).withTestTitle(testTitle)
+                .withGradingMode(gradingMode);
+    }
+
     public Optional<SpeakingRecording> recordingFor(UUID questionVersionId) {
         return recordings.stream().filter(recording -> recording.questionVersionId().equals(questionVersionId))
                 .findFirst();

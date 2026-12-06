@@ -25,6 +25,12 @@ public class PracticeAttemptViewAssembler {
     private final WritingSubmissionRepository essays;
     private final SpeakingSubmissionRepository speaking;
     private final SpeakingPracticeSettings speakingSettings;
+    private SpeakingExaminerGrades examinerGrades;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setExaminerGrades(SpeakingExaminerGrades examinerGrades) {
+        this.examinerGrades = examinerGrades;
+    }
 
     public PracticeAttemptViewAssembler(WritingSubmissionRepository essays, SpeakingSubmissionRepository speaking,
                                         SpeakingPracticeSettings speakingSettings) {
@@ -80,10 +86,14 @@ public class PracticeAttemptViewAssembler {
         Map<String, Object> spec = item.answerSpec();
         BigDecimal passBand = spec.get("passBand") instanceof Number band ? new BigDecimal(band.toString())
                 : BigDecimal.valueOf(speakingSettings.passBand());
-        boolean graded = submission != null && submission.status() == SpeakingSubmissionStatus.GRADED;
-        BigDecimal band = graded ? SpeakingPracticeBand.of(submission) : null;
-        LessonResult.LatestSubmission latest = submission == null ? null : new LessonResult.LatestSubmission(
-                submission.id(), submission.status().name(), band, band != null ? band.compareTo(passBand) >= 0 : null);
+        // An answer whose examiner has graded it reads as graded, with the examiner's band, exactly like an AI-graded one;
+        // until then it stays AWAITING_EXAMINER and has no band.
+        SpeakingSubmission shown = submission != null && examinerGrades != null
+                ? examinerGrades.gradedView(submission).orElse(submission) : submission;
+        boolean graded = shown != null && shown.status() == SpeakingSubmissionStatus.GRADED;
+        BigDecimal band = graded ? SpeakingPracticeBand.of(shown) : null;
+        LessonResult.LatestSubmission latest = shown == null ? null : new LessonResult.LatestSubmission(
+                shown.id(), shown.status().name(), band, band != null ? band.compareTo(passBand) >= 0 : null);
         return new PracticeAttemptView.Recorded(item.questionVersionId(), item.sortOrder(), item.stem(),
                 spec.get("durationSeconds") instanceof Number seconds ? seconds.intValue() : null, passBand, latest);
     }

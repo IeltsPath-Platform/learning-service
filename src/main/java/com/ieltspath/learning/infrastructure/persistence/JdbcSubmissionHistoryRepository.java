@@ -69,9 +69,12 @@ public class JdbcSubmissionHistoryRepository implements SubmissionHistoryReposit
                 LEFT JOIN lesson_progress lp ON lp.user_id = s.user_id AND lp.lesson_id = s.lesson_id
                 WHERE s.user_id = ? AND s.source IN ('LESSON_BLOCK', 'PRACTICE_ITEM') AND s.status <> 'FAILED'
                 UNION ALL
-                SELECT 'SPEAKING', p.id, p.created_at, 'SPEAKING', NULL, p.prompt_snapshot->>'title', %s, NULL, NULL, NULL,
-                       NULL, p.status, p.lesson_id, lp.topic_id, NULL, NULL, p.package_version_id, NULL, NULL
+                SELECT 'SPEAKING', p.id, p.created_at, 'SPEAKING', NULL, p.prompt_snapshot->>'title',
+                       COALESCE(o.overall_band::numeric(2,1), %s), NULL, NULL, NULL,
+                       NULL, CASE WHEN o.submission_id IS NOT NULL THEN 'GRADED' ELSE p.status END, p.lesson_id, lp.topic_id, NULL,
+                       NULL, p.package_version_id, NULL, NULL
                 FROM speaking_submissions p
+                LEFT JOIN speaking_examiner_outcomes o ON o.submission_id = p.id
                 LEFT JOIN lesson_progress lp ON lp.user_id = p.user_id AND lp.lesson_id = p.lesson_id
                 WHERE p.user_id = ? AND p.lesson_id IS NOT NULL AND p.status NOT IN ('UPLOADING', 'ABANDONED')
                 UNION ALL

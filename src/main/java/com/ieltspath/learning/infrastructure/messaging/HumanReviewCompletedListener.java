@@ -3,6 +3,7 @@ package com.ieltspath.learning.infrastructure.messaging;
 import com.ieltspath.events.messaging.MessageRetry;
 import com.ieltspath.learning.application.command.HumanReviewResult;
 import com.ieltspath.learning.application.usecase.ApplyHumanReviewResultUseCase;
+import com.ieltspath.learning.application.usecase.ApplySpeakingExaminerResultUseCase;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.amqp.core.Message;
@@ -12,7 +13,8 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Component;
 
 /**
- * Applies an examiner's finished Writing review to the learner's mastery. A payload that breaks the contract is refused and
+ * Applies an examiner's finished review: a standalone Writing review to the learner's mastery, a Speaking answer's review to
+ * the answer's lesson practice attempt. A payload that breaks the contract is refused and
  * dead-lettered. Any other failure is treated as temporary and goes through the shared retry policy. Applying is idempotent
  * per essay, so a message handled twice changes nothing the second time. Logs carry ids only, never the payload.
  */
@@ -22,12 +24,15 @@ public class HumanReviewCompletedListener {
 
     private final HumanReviewCompletedParser parser;
     private final ApplyHumanReviewResultUseCase apply;
+    private final ApplySpeakingExaminerResultUseCase applySpeaking;
     private final MessageRetry retry;
 
     public HumanReviewCompletedListener(HumanReviewCompletedParser parser, ApplyHumanReviewResultUseCase apply,
+                                        ApplySpeakingExaminerResultUseCase applySpeaking,
                                         @Qualifier(HumanReviewCompletedMessagingConfig.RETRY) MessageRetry retry) {
         this.parser = parser;
         this.apply = apply;
+        this.applySpeaking = applySpeaking;
         this.retry = retry;
     }
 
@@ -42,7 +47,8 @@ public class HumanReviewCompletedListener {
             throw new AmqpRejectAndDontRequeueException("Human review completed event breaks the contract", breaksContract);
         }
         try {
-            apply.execute(result);
+            // A review of a Speaking answer is told apart by the request Learning holds for it; any other is a Writing essay.
+            if (!applySpeaking.execute(result)) apply.execute(result);
         } catch (IllegalArgumentException breaksContract) {
             log.warn("Human review completed event refused: reviewSubmissionId={}", result.reviewSubmissionId());
             throw new AmqpRejectAndDontRequeueException("Human review completed event cannot be applied", breaksContract);

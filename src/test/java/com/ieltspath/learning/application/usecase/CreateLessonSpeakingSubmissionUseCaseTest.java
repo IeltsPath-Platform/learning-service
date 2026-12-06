@@ -2,11 +2,13 @@ package com.ieltspath.learning.application.usecase;
 
 import com.ieltspath.learning.application.exception.LearningRequestException;
 import com.ieltspath.learning.application.service.PracticeAccess;
+import com.ieltspath.learning.application.service.SpeakingExaminerGrades;
 import com.ieltspath.learning.domain.aggregate.PracticeAttempt;
 import com.ieltspath.learning.domain.aggregate.SpeakingSubmission;
 import com.ieltspath.learning.domain.repository.PracticeAttemptRepository;
 import com.ieltspath.learning.domain.repository.SpeakingSubmissionRepository;
 import com.ieltspath.learning.domain.vo.PracticeOrigin;
+import com.ieltspath.learning.domain.vo.SpeakingGradingMode;
 import com.ieltspath.learning.domain.vo.SpeakingSubmissionStatus;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -56,7 +58,14 @@ class CreateLessonSpeakingSubmissionUseCaseTest {
         useCase.execute(userId, attemptId, requestId, true);
 
         verify(access).require(userId, lessonId);
-        verify(create).executeForAttempt(userId, requestId, versionId, lessonId, attemptId, true);
+        verify(create).executeForAttempt(userId, requestId, versionId, lessonId, attemptId, true, SpeakingGradingMode.AI);
+    }
+
+    @Test
+    void anAnswerForAnExaminerIsOpenedInExaminerMode() {
+        useCase.execute(userId, attemptId, requestId, true, SpeakingGradingMode.EXAMINER);
+
+        verify(create).executeForAttempt(userId, requestId, versionId, lessonId, attemptId, true, SpeakingGradingMode.EXAMINER);
     }
 
     @Test
@@ -64,7 +73,58 @@ class CreateLessonSpeakingSubmissionUseCaseTest {
         when(attempts.findOwned(userId, attemptId)).thenReturn(Optional.empty());
 
         rejects(() -> useCase.execute(userId, attemptId, requestId, true), 404, "NOT_FOUND");
-        verify(create, never()).executeForAttempt(any(), any(), any(), any(), any(), org.mockito.ArgumentMatchers.anyBoolean());
+        verify(create, never()).executeForAttempt(any(), any(), any(), any(), any(), org.mockito.ArgumentMatchers.anyBoolean(), any());
+    }
+
+    private SpeakingSubmission waitingForExaminer(UUID submissionId) {
+        SpeakingSubmission waiting = mock(SpeakingSubmission.class);
+        when(waiting.id()).thenReturn(submissionId);
+        when(waiting.status()).thenReturn(SpeakingSubmissionStatus.AWAITING_EXAMINER);
+        when(submissions.findLatestForAttempt(userId, attemptId)).thenReturn(Optional.of(waiting));
+        return waiting;
+    }
+
+    @Test
+    void anAnswerStillWithItsExaminerBlocksAnotherAnswerOfTheSameAttempt() {
+        UUID waiting = UUID.randomUUID();
+        waitingForExaminer(waiting);
+        SpeakingExaminerReviewUseCase examinerReviews = mock(SpeakingExaminerReviewUseCase.class);
+        SpeakingExaminerGrades grades = mock(SpeakingExaminerGrades.class);
+        when(grades.isGraded(waiting)).thenReturn(false);
+        when(examinerReviews.reviewStatus(userId, waiting)).thenReturn(Optional.of("PENDING"));
+        useCase.setExaminer(examinerReviews, grades);
+
+        rejects(() -> useCase.execute(userId, attemptId, requestId, true), 409, "EXAMINER_REVIEW_PENDING");
+        rejects(() -> useCase.execute(userId, attemptId, requestId, true, SpeakingGradingMode.EXAMINER), 409,
+                "EXAMINER_REVIEW_PENDING");
+    }
+
+    @Test
+    void anAnswerTheExaminerHasGradedIsAGradeAlready() {
+        UUID waiting = UUID.randomUUID();
+        waitingForExaminer(waiting);
+        SpeakingExaminerReviewUseCase examinerReviews = mock(SpeakingExaminerReviewUseCase.class);
+        SpeakingExaminerGrades grades = mock(SpeakingExaminerGrades.class);
+        when(grades.isGraded(waiting)).thenReturn(true);
+        useCase.setExaminer(examinerReviews, grades);
+
+        rejects(() -> useCase.execute(userId, attemptId, requestId, true), 409, "SPEAKING_ALREADY_GRADED");
+    }
+
+    @Test
+    void aCancelledOrNeverSentExaminerRequestFreesTheAttemptForANewAnswer() {
+        UUID waiting = UUID.randomUUID();
+        waitingForExaminer(waiting);
+        SpeakingExaminerReviewUseCase examinerReviews = mock(SpeakingExaminerReviewUseCase.class);
+        SpeakingExaminerGrades grades = mock(SpeakingExaminerGrades.class);
+        when(examinerReviews.reviewStatus(userId, waiting)).thenReturn(Optional.of("CANCELLED"), Optional.empty());
+        useCase.setExaminer(examinerReviews, grades);
+
+        useCase.execute(userId, attemptId, requestId, true);
+        useCase.execute(userId, attemptId, requestId, true);
+
+        verify(create, org.mockito.Mockito.times(2))
+                .executeForAttempt(userId, requestId, versionId, lessonId, attemptId, true, SpeakingGradingMode.AI);
     }
 
     @Test
@@ -99,6 +159,6 @@ class CreateLessonSpeakingSubmissionUseCaseTest {
 
         useCase.execute(userId, attemptId, requestId, true);
 
-        verify(create).executeForAttempt(userId, requestId, versionId, lessonId, attemptId, true);
+        verify(create).executeForAttempt(userId, requestId, versionId, lessonId, attemptId, true, SpeakingGradingMode.AI);
     }
 }

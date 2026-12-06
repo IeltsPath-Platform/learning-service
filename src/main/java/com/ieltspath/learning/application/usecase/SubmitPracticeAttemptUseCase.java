@@ -92,6 +92,7 @@ public class SubmitPracticeAttemptUseCase {
     private final SpeakingPracticeSettings speakingSettings;
     private final HumanReviewOutcomeRepository outcomes;
     private com.ieltspath.learning.domain.repository.AiResultReportRepository aiReports;
+    private com.ieltspath.learning.application.service.SpeakingExaminerGrades examinerGrades;
     private final ItemGrading grading = new ItemGrading();
     private final LessonHintPolicy hints = new LessonHintPolicy();
     private final PracticeReviewRule reviewRule = new PracticeReviewRule();
@@ -220,6 +221,10 @@ public class SubmitPracticeAttemptUseCase {
                 // The examiner's criterion evidence and reviews were written when the examiner graded the essay. Here only the
                 // question's own points count, on the examiner's pass.
                 for (UUID kp : kps) evidenceByKp.put(kp, grade.correct());
+            } else if (recorded != null && recorded.isForExaminer()) {
+                // The examiner's criterion evidence, marked errors and reviews were written when the examiner graded the
+                // answer. Here only the question's own points count, on the examiner's pass.
+                for (UUID kp : kps) evidenceByKp.put(kp, grade.correct());
             } else if (discredited) {
                 // The examiner found this AI score wrong: nothing from it reaches mastery or reviews.
             } else if (essay != null) {
@@ -341,6 +346,11 @@ public class SubmitPracticeAttemptUseCase {
 
     /** An essay the attempt counts: its submission, whether it passed, and whether an examiner (not the AI) graded it. */
     @Autowired(required = false)
+    void setExaminerGrades(com.ieltspath.learning.application.service.SpeakingExaminerGrades examinerGrades) {
+        this.examinerGrades = examinerGrades;
+    }
+
+    @Autowired(required = false)
     void setAiReports(com.ieltspath.learning.domain.repository.AiResultReportRepository aiReports) {
         this.aiReports = aiReports;
     }
@@ -381,10 +391,18 @@ public class SubmitPracticeAttemptUseCase {
     private Map<UUID, SpeakingSubmission> gradedRecordings(UUID userId, PracticeAttempt attempt, PackageVersion version) {
         var recordedItems = ItemGrading.orderedItems(version).stream().filter(ItemGrading::isSpeaking).toList();
         if (recordedItems.isEmpty()) return Map.of();
-        SpeakingSubmission answer = speaking.findLatestForAttempt(userId, attempt.id())
-                .filter(found -> found.status() == SpeakingSubmissionStatus.GRADED)
-                .orElseThrow(() -> new LearningRequestException(409, "SPEAKING_NOT_GRADED",
+        SpeakingSubmission latest = speaking.findLatestForAttempt(userId, attempt.id()).orElseThrow(
+                () -> new LearningRequestException(409, "SPEAKING_NOT_GRADED",
                         "Vui lòng ghi âm câu trả lời và chờ chấm xong trước."));
+        // An answer an examiner has graded counts like an AI-graded one; one still with its examiner does not yet.
+        SpeakingSubmission answer = latest.status() == SpeakingSubmissionStatus.GRADED ? latest
+                : examinerGrades == null ? null : examinerGrades.gradedView(latest).orElse(null);
+        if (answer == null) {
+            throw new LearningRequestException(409, "SPEAKING_NOT_GRADED",
+                    latest.status() == SpeakingSubmissionStatus.AWAITING_EXAMINER
+                            ? "Giáo viên chưa chấm xong bài nói. Bạn có thể nộp bài khi có kết quả."
+                            : "Vui lòng ghi âm câu trả lời và chờ chấm xong trước.");
+        }
         Map<UUID, SpeakingSubmission> graded = new HashMap<>();
         for (var item : recordedItems) {
             if (answer.recordingFor(item.questionVersionId()).isEmpty()) {

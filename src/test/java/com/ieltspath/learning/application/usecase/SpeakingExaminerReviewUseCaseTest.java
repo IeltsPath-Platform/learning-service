@@ -87,12 +87,26 @@ class SpeakingExaminerReviewUseCaseTest {
         assertEquals(examiner, request.getValue().examinerId());
         assertEquals(submission.id(), request.getValue().sourceSubmissionId());
         assertEquals("Part 1: Hometown", request.getValue().promptStem());
+        assertEquals("PRACTICE", request.getValue().source());
         assertEquals("IELTS_SPEAKING", request.getValue().rubricCode());
         assertEquals(List.of("Do you work or study?", "Part 1, câu 2"),
                 request.getValue().recordings().stream().map(HumanReviewClient.SpeakingRecording::question).toList());
         assertEquals(List.of(12_000L, 9_000L),
                 request.getValue().recordings().stream().map(HumanReviewClient.SpeakingRecording::durationMs).toList());
         verify(requests).insert(submission.id(), user, review);
+    }
+
+    @Test
+    void anAnswerOfALessonsPracticeAttemptReachesTheExaminerAsALessonAnswer() {
+        SpeakingSubmission submission = uploaded(SpeakingGradingMode.EXAMINER, true)
+                .forPracticeAttempt(UUID.randomUUID(), UUID.randomUUID());
+        when(client.createSpeakingReview(any())).thenReturn(UUID.randomUUID());
+
+        useCase.send(user, submission.id(), examiner);
+
+        ArgumentCaptor<CreateSpeakingReview> request = ArgumentCaptor.forClass(CreateSpeakingReview.class);
+        verify(client).createSpeakingReview(request.capture());
+        assertEquals("LESSON", request.getValue().source());
     }
 
     @Test
