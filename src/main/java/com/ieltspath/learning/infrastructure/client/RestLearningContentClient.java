@@ -148,6 +148,11 @@ public class RestLearningContentClient implements LearningContentClient {
     }
 
     @Override
+    public List<MockPackage> getMockPackages() {
+        return get("/mock-packages", new ParameterizedTypeReference<>() { });
+    }
+
+    @Override
     public List<LessonPracticeSet> lessonPracticeSets(UUID lessonId) {
         return get("/lessons/{id}/practice-sets", new ParameterizedTypeReference<>() { }, lessonId);
     }
