@@ -41,7 +41,12 @@ public interface LearningContentClient
     record PlacementPackage(UUID packageId, UUID packageVersionId, String code,
                             com.ieltspath.learning.domain.assessment.vo.PlacementPool pool) {}
 
-    record MockPackage(UUID packageId, UUID packageVersionId, String code, String title, boolean premiumOnly) {}
+    record MockPackage(UUID packageId, UUID packageVersionId, String code, String title, boolean premiumOnly,
+                       String examQuarter) {
+        public MockPackage(UUID packageId, UUID packageVersionId, String code, String title, boolean premiumOnly) {
+            this(packageId, packageVersionId, code, title, premiumOnly, null);
+        }
+    }
 
     record PracticeTestKeys(Map<UUID, UUID> packageByVersion, Map<UUID, PracticeTestQuestionKey> byQuestion) {}
 
