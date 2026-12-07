@@ -147,6 +147,18 @@ class InactivityAndActivityIntegrationTest {
     }
 
     @Test
+    void aDayStartsAtMidnightInVietnamNotInUtc() {
+        LocalDate monday = LocalDate.of(2026, 3, 9);
+        // 17:30 UTC on Sunday the 8th is already 00:30 on Monday the 9th in Vietnam.
+        answeredAt(UUID.randomUUID(), Instant.parse("2026-03-08T17:30:00Z"));
+
+        GetActivityStatsUseCase.Result result = stats.execute(monday.minusDays(1), monday);
+
+        assertEquals(0, result.daily().get(0).dau(), "nothing on Sunday");
+        assertEquals(1, result.daily().get(1).dau(), "counted on Monday");
+    }
+
+    @Test
     void aRangeIsRefusedWhenItEndsBeforeItStartsOrCoversMoreThan180Days() {
         LocalDate from = LocalDate.of(2026, 3, 2);
 
