@@ -7,6 +7,7 @@ import com.ieltspath.learning.application.shared.exception.LearningRequestExcept
 import com.ieltspath.learning.application.shared.port.AccessClient;
 import com.ieltspath.learning.application.shared.port.LearningContentClient;
 import com.ieltspath.learning.application.shared.port.LlmClient;
+import com.ieltspath.learning.application.writing.port.HumanReviewClient;
 import com.ieltspath.learning.application.writing.result.WritingProgressResult;
 import com.ieltspath.learning.application.writing.result.WritingSubmissionResult;
 import com.ieltspath.learning.domain.shared.vo.LearningSkill;
@@ -14,6 +15,7 @@ import com.ieltspath.learning.domain.writing.vo.WritingGrade;
 import com.ieltspath.learning.infrastructure.persistence.LearningContentClientTestSupport;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -107,6 +109,7 @@ class SubmitLessonShortWritingTest {
     @MockitoBean LearningContentClient content;
     @MockitoBean AccessClient access;
     @MockitoBean LlmClient llm;
+    @MockitoBean HumanReviewClient humanReviews;
 
     @BeforeEach
     void seed() {
@@ -117,7 +120,7 @@ class SubmitLessonShortWritingTest {
                 human_review_requests, lesson_writing_submissions, llm_daily_usage, kp_mastery_profiles,
                 question_attempt_events RESTART IDENTITY
                 """);
-        reset(content, access, llm);
+        reset(content, access, llm, humanReviews);
         LearningContentClientTestSupport.stubLessonAccessSummaries(content);
         when(content.activeErrorTypes("WRITING")).thenReturn(List.of(new LearningContentClient.ErrorType("GRAMMAR",
                 "Grammar", "GRAMMAR", 1, "Fix grammar")));
@@ -237,15 +240,24 @@ class SubmitLessonShortWritingTest {
     }
 
     @Test
-    void anExaminerReviewOfAShortAnswerIsRefused() {
+    void anExaminerReviewOfAShortAnswerAsksForItsChecklistAndReadsNoRubric() {
         llmReplies(reply("PASS", "PASS", "PASS"));
         WritingSubmissionResult result = sendAnswer(ANSWER);
+        UUID review = UUID.randomUUID();
+        UUID chosen = UUID.randomUUID();
+        when(humanReviews.consumeCredit(result.submissionId())).thenReturn(new HumanReviewClient.CreditCharge(1, true));
+        when(humanReviews.createReview(any())).thenReturn(review);
 
-        LearningRequestException refused = assertThrows(LearningRequestException.class,
-                () -> humanReviewUseCase.request(USER, result.submissionId(), UUID.randomUUID()));
+        assertEquals(review, humanReviewUseCase.request(USER, result.submissionId(), chosen));
 
-        assertEquals(409, refused.getStatus());
-        assertEquals("EXAMINER_NOT_AVAILABLE_FOR_SHORT", refused.getCode());
+        ArgumentCaptor<HumanReviewClient.CreateReview> sent = ArgumentCaptor.forClass(HumanReviewClient.CreateReview.class);
+        verify(humanReviews).createReview(sent.capture());
+        assertEquals("SHORT", sent.getValue().task());
+        assertNull(sent.getValue().rubricCode());
+        assertEquals(List.of("OV_TREND", "OV_COMPARE", "DATA_FIG"),
+                sent.getValue().checklist().stream().map(HumanReviewClient.ChecklistItem::code).toList());
+        assertEquals(chosen, sent.getValue().examinerId());
+        verify(content, never()).getActiveRubric(any());
     }
 
     @Test

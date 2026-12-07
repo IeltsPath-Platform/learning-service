@@ -53,6 +53,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -309,6 +310,180 @@ class ApplyHumanReviewResultUseCaseTest {
         assertEquals("Linking words", point.get("name").asText());
         assertEquals(id(77).toString(), point.get("reviewItemId").asText());
         assertEquals(PARENT_LINKER.toString(), point.get("practiceKnowledgePointId").asText());
+    }
+
+    // ---- a short writing answer: judged against its checklist, no rubric, no band ----
+
+    private static final UUID OVERVIEW_KP = id(40), DATA_KP = id(41);
+
+    private static EssayPrompt shortPrompt(boolean withPoints) {
+        return new EssayPrompt(QV, "Describe the chart.", "SHORT", 20, null, null, null, List.of(),
+                List.of(OVERVIEW_KP, DATA_KP), QUESTION, "PARAGRAPH", 80, List.of(
+                new EssayPrompt.ChecklistItem("OV_TREND", withPoints ? OVERVIEW_KP : null, "States the trend"),
+                new EssayPrompt.ChecklistItem("OV_COMPARE", withPoints ? OVERVIEW_KP : null, "Compares two groups"),
+                new EssayPrompt.ChecklistItem("DATA_FIG", withPoints ? DATA_KP : null, "Reports a figure")));
+    }
+
+    private void theEssayIsShort(boolean withPoints) {
+        WritingSubmission essay = WritingSubmission.start(ESSAY, LEARNER, LESSON, BLOCK, UUID.randomUUID(),
+                "The chart shows that sales rose sharply.", 30, shortPrompt(withPoints), 3, NOW);
+        when(essays.findOwned(ESSAY, LEARNER)).thenReturn(Optional.of(essay));
+    }
+
+    private static HumanReviewResult shortResult(List<HumanReviewResult.ChecklistMark> checklist,
+                                                 List<HumanReviewResult.ErrorCount> errors) {
+        return new HumanReviewResult(id(90), LEARNER, REVIEW, ESSAY, List.of(), errors, checklist);
+    }
+
+    private static List<HumanReviewResult.ChecklistMark> marks(String overview, String compare, String data) {
+        return List.of(new HumanReviewResult.ChecklistMark("OV_TREND", overview),
+                new HumanReviewResult.ChecklistMark("OV_COMPARE", compare),
+                new HumanReviewResult.ChecklistMark("DATA_FIG", data));
+    }
+
+    @Test
+    void aShortReviewIsEvidencePerKnowledgePointReplacesTheAisAndNeverReadsARubric() throws Exception {
+        theEssayIsShort(true);
+        when(evidence.removeWritingEvidence(eq(LEARNER), anyCollection())).thenReturn(Set.of(OVERVIEW_KP));
+
+        useCase.execute(shortResult(marks("PASS", "PASS", "FAIL"), List.of()));
+
+        verify(content, never()).getActiveRubric(any());
+        ArgumentCaptor<Collection<UUID>> removed = captorOf(Collection.class);
+        verify(evidence).removeWritingEvidence(eq(LEARNER), removed.capture());
+        assertTrue(removed.getValue().containsAll(List.of(LessonEvidenceReference.forWriting(ESSAY, OVERVIEW_KP),
+                LessonEvidenceReference.forWriting(ESSAY, DATA_KP))),
+                "the AI's evidence for every point of the question is replaced, not only a criterion's");
+        ArgumentCaptor<List<KnowledgeEvidence>> appended = captorOf(List.class);
+        verify(evidence).append(eq(LEARNER), appended.capture());
+        assertEquals(Set.of(
+                KnowledgeEvidence.of(OVERVIEW_KP, true, EvidenceSource.HUMAN_REVIEW,
+                        LessonEvidenceReference.forHumanReview(REVIEW, OVERVIEW_KP)).forQuestion(QV),
+                KnowledgeEvidence.of(DATA_KP, false, EvidenceSource.HUMAN_REVIEW,
+                        LessonEvidenceReference.forHumanReview(REVIEW, DATA_KP)).forQuestion(QV)),
+                new HashSet<>(appended.getValue()), "one point judged by its items: all PASS is correct, any FAIL is wrong");
+        assertEquals(2, appended.getValue().size());
+        verify(profiles).rebuild(eq(LEARNER), any(Collection.class));
+        verify(outcomes).insertIfAbsent(eq(REVIEW), eq(LEARNER), eq(ESSAY), anyString(), isNull(), eq(false));
+    }
+
+    @Test
+    void aFailedItemBecomesAStudyPointOfItsKnowledgePoint() throws Exception {
+        theEssayIsShort(true);
+
+        useCase.execute(shortResult(marks("PASS", "PASS", "FAIL"), List.of()));
+
+        ArgumentCaptor<String> stored = captorOf(String.class);
+        verify(outcomes).insertIfAbsent(eq(REVIEW), eq(LEARNER), eq(ESSAY), stored.capture(), isNull(), anyBoolean());
+        JsonNode points = json.readTree(stored.getValue());
+        assertEquals(1, points.size());
+        assertEquals("KNOWLEDGE_POINT", points.get(0).get("kind").asText());
+        assertEquals(DATA_KP.toString(), points.get(0).get("knowledgePointId").asText());
+        assertFalse(stored.getValue().contains("The chart shows"), "study points carry no essay text");
+    }
+
+    @Test
+    void aShortAnswerWithEveryItemPassedHasPassedAndHasNoBand() {
+        theEssayIsShort(true);
+
+        useCase.execute(shortResult(marks("PASS", "PASS", "PASS"), List.of()));
+
+        verify(outcomes).insertIfAbsent(eq(REVIEW), eq(LEARNER), eq(ESSAY), anyString(), isNull(), eq(true));
+    }
+
+    @Test
+    void theMarkedErrorsOfAShortReviewKeepTheirTraps() {
+        theEssayIsShort(true);
+
+        useCase.execute(shortResult(marks("PASS", "PASS", "PASS"), List.of(new HumanReviewResult.ErrorCount("LINKER_MISUSE", 2))));
+
+        ArgumentCaptor<List<KnowledgeEvidence>> appended = captorOf(List.class);
+        verify(evidence).append(eq(LEARNER), appended.capture());
+        assertTrue(appended.getValue().contains(KnowledgeEvidence.of(TRAP_LINKER, false, EvidenceSource.ERROR_TRAP,
+                LessonEvidenceReference.forHumanReview(REVIEW, TRAP_LINKER)).forQuestion(QV)));
+        ArgumentCaptor<Collection<ErrorTrapReviews.MarkedErrorTrap>> marked = captorOf(Collection.class);
+        verify(errorTrapReviews).plan(eq(LEARNER), eq(LESSON), marked.capture());
+        assertEquals(List.of(new ErrorTrapReviews.MarkedErrorTrap("LINKER_MISUSE", TRAP_LINKER, 2)), List.copyOf(marked.getValue()));
+    }
+
+    @Test
+    void aShortReviewOfARevisionIsFeedbackOnlyAndWritesNoEvidence() throws Exception {
+        theEssayIsShort(true);
+        counted.release(LEARNER, ESSAY);
+        counted.claim(LEARNER, QUESTION, CountedPrompt.Source.LESSON, OTHER_ESSAY, NOW);
+
+        useCase.execute(shortResult(marks("PASS", "FAIL", "FAIL"), List.of()));
+
+        verify(evidence, never()).removeWritingEvidence(any(), anyCollection());
+        verify(evidence, never()).append(any(), anyList());
+        verify(profiles, never()).rebuild(any(), any(Collection.class));
+        assertEquals(OTHER_ESSAY, counted.find(LEARNER, QUESTION).orElseThrow().submissionRef());
+        ArgumentCaptor<String> stored = captorOf(String.class);
+        verify(outcomes).insertIfAbsent(eq(REVIEW), eq(LEARNER), eq(ESSAY), stored.capture(), isNull(), eq(false));
+        assertEquals(2, json.readTree(stored.getValue()).size(), "the learner still reads what to study");
+    }
+
+    @Test
+    void aShortAnswerWhoseItemsHaveNoKnowledgePointWritesNothingAndDoesNotKeepThePrompt() {
+        theEssayIsShort(false);
+        counted.release(LEARNER, ESSAY);
+
+        useCase.execute(shortResult(marks("PASS", "PASS", "FAIL"), List.of()));
+
+        verify(evidence).append(eq(LEARNER), eq(List.of()));
+        assertTrue(counted.find(LEARNER, QUESTION).isEmpty(), "a later essay on the prompt can still count");
+        verify(outcomes).insertIfAbsent(eq(REVIEW), eq(LEARNER), eq(ESSAY), anyString(), isNull(), eq(false));
+    }
+
+    @Test
+    void aChecklistThatIsNotTheItemsOfTheStoredPromptIsRefusedAndNothingIsWritten() {
+        theEssayIsShort(true);
+        List<List<HumanReviewResult.ChecklistMark>> wrong = List.of(
+                List.of(new HumanReviewResult.ChecklistMark("OV_TREND", "PASS"),
+                        new HumanReviewResult.ChecklistMark("OV_COMPARE", "PASS")),
+                List.of(new HumanReviewResult.ChecklistMark("OV_TREND", "PASS"),
+                        new HumanReviewResult.ChecklistMark("OV_COMPARE", "PASS"),
+                        new HumanReviewResult.ChecklistMark("MADE_UP", "PASS")),
+                List.of(new HumanReviewResult.ChecklistMark("OV_TREND", "PASS"),
+                        new HumanReviewResult.ChecklistMark("OV_COMPARE", "PASS"),
+                        new HumanReviewResult.ChecklistMark("DATA_FIG", "PASS"),
+                        new HumanReviewResult.ChecklistMark("MADE_UP", "PASS")));
+
+        for (List<HumanReviewResult.ChecklistMark> checklist : wrong) {
+            assertThrows(IllegalArgumentException.class, () -> useCase.execute(shortResult(checklist, List.of())));
+        }
+
+        verify(lock, never()).lock(any());
+        verify(evidence, never()).removeWritingEvidence(any(), anyCollection());
+        verify(evidence, never()).append(any(), anyList());
+        verify(outcomes, never()).insertIfAbsent(any(), any(), any(), any(), any(), anyBoolean());
+    }
+
+    @Test
+    void aShortEssayNeedsAChecklistAndOnlyAShortEssayTakesOne() {
+        theEssayIsShort(true);
+        assertThrows(IllegalArgumentException.class,
+                () -> useCase.execute(result(List.of(new HumanReviewResult.Criterion("coherence", new BigDecimal("5.0"))),
+                        List.of())));
+
+        when(essays.findOwned(ESSAY, LEARNER)).thenReturn(Optional.of(WritingSubmission.start(ESSAY, LEARNER, LESSON, BLOCK,
+                UUID.randomUUID(), "A learner essay of sixty words or so.", 60, prompt(), 3, NOW)));
+        assertThrows(IllegalArgumentException.class, () -> useCase.execute(shortResult(marks("PASS", "PASS", "PASS"), List.of())));
+
+        verify(evidence, never()).append(any(), anyList());
+        verify(outcomes, never()).insertIfAbsent(any(), any(), any(), any(), any(), anyBoolean());
+    }
+
+    @Test
+    void everyContentReadOfAShortReviewHappensBeforeTheLearnerIsLocked() {
+        theEssayIsShort(true);
+
+        useCase.execute(shortResult(marks("PASS", "PASS", "PASS"), List.of()));
+
+        var order = inOrder(content, lock);
+        order.verify(content).activeErrorTypes();
+        order.verify(lock).lock(LEARNER);
+        verify(content, never()).getActiveRubric(any());
     }
 
     private static HumanReviewResult result(List<HumanReviewResult.Criterion> criteria,

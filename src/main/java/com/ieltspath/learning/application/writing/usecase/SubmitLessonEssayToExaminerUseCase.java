@@ -32,7 +32,7 @@ import java.util.function.Supplier;
  * stored: a missing credit or a refusal from Assessment leaves the essay stored without finishing anything. Marking the
  * block done is a second short transaction under the learner's lock; what completing the lesson asks Content for is read
  * before it opens. A resend with the same {@code requestId} runs it again and changes nothing more. A short writing answer
- * has no examiner yet and is refused before anything is stored or spent.
+ * goes the same way: the examiner judges its checklist.
  */
 @Service
 public class SubmitLessonEssayToExaminerUseCase {
@@ -89,7 +89,6 @@ public class SubmitLessonEssayToExaminerUseCase {
         }
         // The examiner's result is counted by question id, so a prompt without one is refused before anything is stored.
         EssayPrompt prompt = EssayPrompts.countable(EssayPrompts.of(block.questions().getFirst()));
-        HumanReviewUseCase.requireExaminerAvailable(prompt);
         int words = flow.validate(prompt, essayText);
         LessonAccess.Remote remote = access.load(userId, lesson); // Content answers before any transaction or lock
         return () -> store(userId, remote, block, prompt, requestId, essayText, words);

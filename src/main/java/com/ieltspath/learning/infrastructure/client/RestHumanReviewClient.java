@@ -126,11 +126,11 @@ public class RestHumanReviewClient implements HumanReviewClient {
                 "examinerId", request.examinerId());
     }
 
+    /**
+     * A review graded on a rubric sends the rubric's code and version. A short writing review ({@code task} SHORT) has no
+     * rubric: it sends the checklist of the prompt inside the prompt snapshot, and the examiner judges each item.
+     */
     private static Map<String, Object> body(CreateReview request) {
-        Map<String, Object> rubric = new java.util.LinkedHashMap<>();
-        rubric.put("code", request.rubricCode());
-        rubric.put("version", request.rubricVersion());
-        rubric.put("criteria", java.util.List.of());
         Map<String, Object> prompt = new java.util.LinkedHashMap<>();
         prompt.put("stem", request.promptStem());
         // The chart of a Task 1 prompt, so the examiner sees what the learner saw.
@@ -141,10 +141,26 @@ public class RestHumanReviewClient implements HumanReviewClient {
                             : Map.of("url", image.url(), "altText", image.altText()))
                     .toList());
         }
-        return Map.of("requestId", request.requestId(), "learnerId", request.learnerId(),
-                "sourceSubmissionId", request.sourceSubmissionId(), "source", request.source(),
-                "task", request.task(), "promptSnapshot", prompt,
-                "essay", request.essay(), "rubric", rubric, "examinerId", request.examinerId());
+        Map<String, Object> body = new java.util.LinkedHashMap<>();
+        body.put("requestId", request.requestId());
+        body.put("learnerId", request.learnerId());
+        body.put("sourceSubmissionId", request.sourceSubmissionId());
+        body.put("source", request.source());
+        body.put("task", request.task());
+        if ("SHORT".equals(request.task())) {
+            prompt.put("checklist", request.checklist().stream()
+                    .map(item -> Map.of("code", item.code(), "criterion", item.criterion())).toList());
+        } else {
+            Map<String, Object> rubric = new java.util.LinkedHashMap<>();
+            rubric.put("code", request.rubricCode());
+            rubric.put("version", request.rubricVersion());
+            rubric.put("criteria", java.util.List.of());
+            body.put("rubric", rubric);
+        }
+        body.put("promptSnapshot", prompt);
+        body.put("essay", request.essay());
+        body.put("examinerId", request.examinerId());
+        return body;
     }
 
     /** {@code refusalIsDefinite}: a 4xx answer to a create call means nothing was created, unlike a timeout or a 5xx. */

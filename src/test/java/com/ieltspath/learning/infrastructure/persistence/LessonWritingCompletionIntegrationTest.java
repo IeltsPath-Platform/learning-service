@@ -32,6 +32,7 @@ import com.ieltspath.learning.infrastructure.messaging.GradingExpiryListener;
 import com.ieltspath.learning.infrastructure.scheduler.WritingGradingJob;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.amqp.core.Message;
 import org.springframework.amqp.core.MessageBuilder;
 import org.springframework.amqp.core.MessageProperties;
@@ -58,11 +59,13 @@ import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -123,6 +126,8 @@ class LessonWritingCompletionIntegrationTest {
     private static final UUID READING_QUESTION = UUID.randomUUID();
     private static final UUID KP = UUID.randomUUID();
     private static final UUID ESSAY_KP = UUID.randomUUID();
+    private static final String SHORT_ANSWER = "The chart shows that tea sales rose sharply while coffee sales stayed flat "
+            + "over the whole period, and tea was always the more popular drink in every single year.";
     private static final String ESSAY = ("Cities should plant more trees because trees cool streets, clean the air "
             + "and make people calmer. ").repeat(4);
 
@@ -344,14 +349,34 @@ class LessonWritingCompletionIntegrationTest {
     }
 
     @Test
-    void aShortWritingAnswerIsRefusedForTheExaminerBeforeAnythingIsStoredOrSpent() {
+    void aShortWritingAnswerGoesToTheExaminerWithItsChecklistAndNeverAsksContentForARubric() {
+        layout(lessonWithShortWriting());
+
+        WritingSubmissionResult sent = submitToExaminer.execute(USER, LESSON_S, SHORT_BLOCK, UUID.randomUUID(),
+                SHORT_ANSWER, EXAMINER);
+
+        assertEquals("AWAITING_EXAMINER", sent.status());
+        assertEquals("SHORT", sent.task());
+        assertEquals(1, count("lesson_writing_submissions"));
+        assertEquals(1, count("human_review_requests"));
+        ArgumentCaptor<HumanReviewClient.CreateReview> created = ArgumentCaptor.forClass(HumanReviewClient.CreateReview.class);
+        verify(client).createReview(created.capture());
+        assertEquals("SHORT", created.getValue().task());
+        assertNull(created.getValue().rubricCode());
+        assertEquals(List.of(new HumanReviewClient.ChecklistItem("OV_TREND", "States the main trend")),
+                created.getValue().checklist());
+        verify(content, never()).getActiveRubric(any());
+    }
+
+    @Test
+    void aShortWritingAnswerOutsideItsWordRangeIsRefusedBeforeAnythingIsStoredOrSpent() {
         layout(lessonWithShortWriting());
 
         LearningRequestException refused = assertThrows(LearningRequestException.class,
-                () -> submitToExaminer.execute(USER, LESSON_S, SHORT_BLOCK, UUID.randomUUID(), ESSAY, EXAMINER));
+                () -> submitToExaminer.execute(USER, LESSON_S, SHORT_BLOCK, UUID.randomUUID(),
+                        "word ".repeat(100).trim(), EXAMINER));
 
-        assertEquals(409, refused.getStatus());
-        assertEquals("EXAMINER_NOT_AVAILABLE_FOR_SHORT", refused.getCode());
+        assertEquals("ESSAY_TOO_LONG", refused.getCode());
         assertEquals(0, count("lesson_writing_submissions"));
         verifyNoInteractions(client);
     }
@@ -543,7 +568,9 @@ class LessonWritingCompletionIntegrationTest {
     private static Block shortBlock(UUID blockId, int sortOrder) {
         return new Block(blockId, "EXERCISE", sortOrder, null, null, null,
                 List.of(new Question(UUID.randomUUID(), 1, "Describe the chart in one paragraph.", null,
-                        Map.of("type", "ESSAY", "task", "SHORT", "format", "PARAGRAPH", "minWords", 20, "maxWords", 80),
+                        Map.of("type", "ESSAY", "task", "SHORT", "format", "PARAGRAPH", "minWords", 20, "maxWords", 80,
+                                "checklist", List.of(Map.of("code", "OV_TREND", "knowledgePointId", ESSAY_KP.toString(),
+                                        "criterion", "States the main trend"))),
                         "Model", List.of(ESSAY_KP), null, null, UUID.randomUUID())), "ESSAY");
     }
 

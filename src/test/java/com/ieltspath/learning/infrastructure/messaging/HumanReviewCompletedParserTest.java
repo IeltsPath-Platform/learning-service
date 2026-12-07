@@ -9,6 +9,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class HumanReviewCompletedParserTest {
@@ -33,6 +34,43 @@ class HumanReviewCompletedParserTest {
         assertEquals("30000000-0000-4000-8000-000000000004", result.sourceSubmissionId().toString());
         assertEquals(List.of(new HumanReviewResult.Criterion("coherence", new BigDecimal("5.0"))), result.criteria());
         assertEquals(List.of(new HumanReviewResult.ErrorCount("LINKER_MISUSE", 2)), result.errorCodes());
+    }
+
+    private static final String SHORT_REVIEW = """
+            {"eventId":"30000000-0000-4000-8000-000000000001",
+             "eventType":"assessment.human-review-completed.v1",
+             "occurredAt":"2026-11-05T10:00:00Z",
+             "learnerId":"30000000-0000-4000-8000-000000000002",
+             "reviewSubmissionId":"30000000-0000-4000-8000-000000000003",
+             "sourceSubmissionId":"30000000-0000-4000-8000-000000000004",
+             "criteria":[],
+             "errorCodes":[{"code":"LINKER_MISUSE","count":1}],
+             "checklist":[{"code":"OV_TREND","judgment":"PASS"},{"code":"DATA_FIG","judgment":"FAIL"}]}
+            """;
+
+    @Test
+    void aReviewWithoutAChecklistHasNoneAndOneWithAChecklistKeepsItsOrder() {
+        assertNull(parser.parse(VALID.getBytes(StandardCharsets.UTF_8)).checklist());
+        assertNull(parser.parse(VALID.replace("\"errorCodes\"", "\"checklist\":null,\"errorCodes\"")
+                .getBytes(StandardCharsets.UTF_8)).checklist());
+
+        HumanReviewResult result = parser.parse(SHORT_REVIEW.getBytes(StandardCharsets.UTF_8));
+
+        assertEquals(List.of(new HumanReviewResult.ChecklistMark("OV_TREND", "PASS"),
+                new HumanReviewResult.ChecklistMark("DATA_FIG", "FAIL")), result.checklist());
+        assertEquals(List.of(), result.criteria());
+        assertEquals(List.of(new HumanReviewResult.ErrorCount("LINKER_MISUSE", 1)), result.errorCodes());
+    }
+
+    @Test
+    void refusesAChecklistThatIsEmptyRepeatedOrJudgedNeitherPassNorFail() {
+        for (String checklist : List.of(
+                "[]", "{}", "[{\"code\":\"A\",\"judgment\":\"MAYBE\"}]", "[{\"code\":\"A\",\"judgment\":\"pass\"}]",
+                "[{\"code\":\"A\",\"judgment\":\"PASS\"},{\"code\":\"A\",\"judgment\":\"FAIL\"}]",
+                "[{\"judgment\":\"PASS\"}]", "[{\"code\":\"A\"}]", "[\"A\"]")) {
+            String body = SHORT_REVIEW.replaceAll("\"checklist\":\\[.*\\]\\}", "\"checklist\":" + checklist + "}");
+            assertThrows(IllegalArgumentException.class, () -> parser.parse(body.getBytes(StandardCharsets.UTF_8)), checklist);
+        }
     }
 
     @Test

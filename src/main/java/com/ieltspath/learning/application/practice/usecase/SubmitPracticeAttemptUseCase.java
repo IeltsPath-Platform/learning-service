@@ -272,8 +272,8 @@ public class SubmitPracticeAttemptUseCase {
             if (essayGrade != null && essayGrade.byExaminer()) {
                 // The examiner's criterion evidence and reviews were written when the examiner graded the essay. Here only the
                 // question's own points count, on the examiner's pass, and only while this essay is the one that counts for
-                // its prompt.
-                if (counted && countsForPrompt(userId, item, essay)) {
+                // its prompt. A short answer's points were all judged by the examiner's checklist, so the set adds none.
+                if (counted && !essay.prompt().shortPrompt() && countsForPrompt(userId, item, essay)) {
                     for (UUID kp : kps) evidenceByKp.put(kp, grade.correct());
                 }
             } else if (discredited) {

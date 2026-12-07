@@ -9,7 +9,9 @@ import org.springframework.stereotype.Component;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -50,7 +52,26 @@ public class HumanReviewCompletedParser {
             codes.add(new HumanReviewResult.ErrorCount(text(item, "code"), count.intValue()));
         }
         return new HumanReviewResult(uuid(root, "eventId"), uuid(root, "learnerId"), uuid(root, "reviewSubmissionId"),
-                uuid(root, "sourceSubmissionId"), criteria, codes);
+                uuid(root, "sourceSubmissionId"), criteria, codes, checklist(root));
+    }
+
+    /** The optional checklist of a short writing review: absent (or null) means a review graded on a rubric. */
+    private static List<HumanReviewResult.ChecklistMark> checklist(JsonNode root) {
+        JsonNode items = root.get("checklist");
+        if (items == null || items.isNull()) return null;
+        if (!items.isArray() || items.isEmpty()) throw new IllegalArgumentException("checklist must be a non-empty array");
+        List<HumanReviewResult.ChecklistMark> marks = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        for (JsonNode item : items) {
+            String code = text(item, "code");
+            String judgment = text(item, "judgment");
+            if (!HumanReviewResult.ChecklistMark.PASS.equals(judgment) && !HumanReviewResult.ChecklistMark.FAIL.equals(judgment)) {
+                throw new IllegalArgumentException("checklist judgment must be PASS or FAIL");
+            }
+            if (!seen.add(code)) throw new IllegalArgumentException("checklist code is repeated");
+            marks.add(new HumanReviewResult.ChecklistMark(code, judgment));
+        }
+        return marks;
     }
 
     private static JsonNode array(JsonNode node, String field) {

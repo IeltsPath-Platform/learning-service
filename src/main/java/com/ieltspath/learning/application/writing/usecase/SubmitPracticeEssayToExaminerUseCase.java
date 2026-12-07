@@ -82,8 +82,6 @@ public class SubmitPracticeEssayToExaminerUseCase {
         Item item = essayItem(attempt, questionVersionId);
         // The examiner's result is counted by question id, so a prompt without one is refused before anything is stored.
         var prompt = EssayPrompts.countable(EssayPrompts.of(item));
-        // A short answer has no examiner yet: it is refused before anything is stored or spent, whatever its length.
-        HumanReviewUseCase.requireExaminerAvailable(prompt);
         int words = flow.validate(prompt, essayText);
         var lesson = access.load(attempt.lessonId()); // Content answers before any transaction or lock
         return () -> store(userId, attemptId, item, requestId, essayText, words, lesson);

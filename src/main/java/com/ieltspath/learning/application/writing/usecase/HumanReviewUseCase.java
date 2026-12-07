@@ -81,7 +81,6 @@ public class HumanReviewUseCase {
             throw new LearningRequestException(400, "EXAMINER_REQUIRED", "Vui lòng chọn giám khảo chấm bài.");
         }
         WritingSubmission essay = owned(userId, submissionId);
-        requireExaminerAvailable(essay.prompt());
         var existing = requests.findReviewId(submissionId);
         if (existing.isPresent()) {
             requireNotCancelled(userId, existing.get());
@@ -91,15 +90,31 @@ public class HumanReviewUseCase {
             throw new LearningRequestException(409, "NOT_REVIEWABLE",
                     "Chỉ bài viết đã chấm hoặc đang chờ giám khảo mới có thể gửi chấm bởi giám khảo.");
         }
-        var rubric = content.getActiveRubric(essay.prompt().task());
+        EssayPrompt prompt = essay.prompt();
+        // A short answer is judged against its checklist: it has no rubric, so Content is not asked for one.
+        String rubricCode = null;
+        Integer rubricVersion = null;
+        List<HumanReviewClient.ChecklistItem> checklist = List.of();
+        if (prompt.shortPrompt()) {
+            if (prompt.checklist().isEmpty()) {
+                throw new LearningRequestException(409, "NOT_REVIEWABLE",
+                        "Bài viết ngắn này không có danh sách kiểm tra để giám khảo chấm.");
+            }
+            checklist = prompt.checklist().stream()
+                    .map(item -> new HumanReviewClient.ChecklistItem(item.code(), item.criterion())).toList();
+        } else {
+            var rubric = content.getActiveRubric(prompt.task());
+            rubricCode = rubric.code();
+            rubricVersion = rubric.version();
+        }
 
         boolean charged = client.consumeCredit(submissionId).charged();
         UUID reviewId;
         try {
             reviewId = createReview(new CreateReview(requestId(submissionId), userId, submissionId,
-                    essay.blockId() != null ? "LESSON" : "PRACTICE", essay.prompt().task(), essay.prompt().stem(),
-                    essay.prompt().images().stream().map(image -> new HumanReviewClient.PromptImage(image.mediaUrl(), image.altText())).toList(),
-                    essay.essayText(), rubric.code(), rubric.version(), examinerId));
+                    essay.blockId() != null ? "LESSON" : "PRACTICE", prompt.task(), prompt.stem(),
+                    prompt.images().stream().map(image -> new HumanReviewClient.PromptImage(image.mediaUrl(), image.altText())).toList(),
+                    essay.essayText(), rubricCode, rubricVersion, examinerId, checklist));
         } catch (LearningRequestException failure) {
             if (charged && refused(failure)) refund(submissionId);
             throw failure;
@@ -109,14 +124,6 @@ public class HumanReviewUseCase {
             return requests.findReviewId(submissionId).orElse(reviewId);
         }
         return reviewId;
-    }
-
-    /** A short writing answer is judged against a checklist, which an examiner cannot grade yet: nothing is spent or sent. */
-    public static void requireExaminerAvailable(EssayPrompt prompt) {
-        if (prompt.shortPrompt()) {
-            throw new LearningRequestException(409, "EXAMINER_NOT_AVAILABLE_FOR_SHORT",
-                    "Bài viết ngắn chưa hỗ trợ chấm bởi giám khảo. Vui lòng dùng AI chấm.");
-        }
     }
 
     /** The Mentor's review of the essay, or PENDING while no Examiner has finished it. */
