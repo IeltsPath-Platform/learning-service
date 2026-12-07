@@ -21,7 +21,8 @@ import com.ieltspath.learning.domain.writing.service.WritingErrorCriteria;
  * judgment; one it could not assess, or that was not put to it, takes the essay's pass. Each rubric criterion that names a
  * knowledge point is evidence for that point on its own, correct when its band reaches the pass band, and wins over a
  * judgment of the same point. Judged sub knowledge points of grades made before the question's points were judged add
- * evidence independently of the essay pass mark. Two criteria on one point must both pass.
+ * evidence independently of the essay pass mark. Two criteria on one point must both pass. A short writing grade takes
+ * only the judged points: one it could not assess gets no evidence at all.
  */
 public final class WritingEvidenceRule {
 
@@ -42,8 +43,11 @@ public final class WritingEvidenceRule {
     public Outcome derive(Collection<UUID> questionKnowledgePoints, BigDecimal passBand, boolean passed,
                           WritingGrade grade) {
         Map<UUID, Boolean> correct = new LinkedHashMap<>();
+        // A short writing grade (it alone has a checklist) is evidence only for the points it actually assessed: a point
+        // it could not assess is not credited or charged with the pass of the whole answer.
+        boolean shortWriting = grade != null && !grade.checklist().isEmpty();
         for (UUID kp : questionKnowledgePoints) {
-            if (kp != null) correct.putIfAbsent(kp, passed);
+            if (kp != null && !shortWriting) correct.putIfAbsent(kp, passed);
         }
         Set<UUID> decidedByCriteria = new LinkedHashSet<>();
         List<FailedWritingCriterion> failedCriteria = new ArrayList<>();

@@ -61,7 +61,8 @@ public class SubmitPracticeEssayUseCase {
 
     public WritingSubmissionResult execute(UUID userId, UUID attemptId, UUID questionVersionId, UUID requestId,
                                            String essayText) {
-        int words = flow.validate(essayText);
+        // The word range depends on the prompt (a short writing prompt has its own), so it is checked once the item is known.
+        flow.requireText(essayText);
 
         Optional<WritingSubmission> existing = essays.findByRequestId(requestId);
         if (existing.isPresent()) {
@@ -83,6 +84,8 @@ public class SubmitPracticeEssayUseCase {
                 .filter(ItemGrading::isEssay).findFirst()
                 .orElseThrow(() -> new LearningRequestException(409, "NOT_ESSAY_ITEM",
                         "Câu hỏi này không phải là bài viết luận của bộ luyện tập."));
+        // The set that counts this essay later identifies its prompt by question id, so one without it is refused now.
+        int words = flow.validate(EssayPrompts.countable(EssayPrompts.of(item)), essayText);
         flow.requireBalance(premium);
 
         var lesson = attempt.origin() == com.ieltspath.learning.domain.practice.vo.PracticeOrigin.FREE ? null

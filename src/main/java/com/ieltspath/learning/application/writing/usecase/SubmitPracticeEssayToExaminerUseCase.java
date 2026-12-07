@@ -71,7 +71,7 @@ public class SubmitPracticeEssayToExaminerUseCase {
         if (examinerId == null) {
             throw new LearningRequestException(400, "EXAMINER_REQUIRED", "Vui lòng chọn giám khảo chấm bài.");
         }
-        int words = flow.validate(essayText);
+        flow.requireText(essayText);
         Optional<WritingSubmission> existing = essays.findByRequestId(requestId);
         WritingSubmission submission;
         if (existing.isPresent()) {
@@ -80,6 +80,11 @@ public class SubmitPracticeEssayToExaminerUseCase {
         } else {
             PracticeAttempt attempt = open(userId, attemptId);
             Item item = essayItem(attempt, questionVersionId);
+            // The examiner's result is counted by question id, so a prompt without one is refused before anything is stored.
+            var prompt = EssayPrompts.countable(EssayPrompts.of(item));
+            // A short answer has no examiner yet: it is refused before anything is stored or spent, whatever its length.
+            HumanReviewUseCase.requireExaminerAvailable(prompt);
+            int words = flow.validate(prompt, essayText);
             var lesson = access.load(attempt.lessonId()); // Content answers before any transaction or lock
             submission = transaction.execute(status -> store(userId, attemptId, item, requestId, essayText, words,
                     lesson));

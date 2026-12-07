@@ -9,10 +9,10 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.Mockito.when;
 
-final class LearningContentClientTestSupport {
+public final class LearningContentClientTestSupport {
     private LearningContentClientTestSupport() {}
 
-    static void stubLessonAccessSummaries(LearningContentClient content) {
+    public static void stubLessonAccessSummaries(LearningContentClient content) {
         when(content.getLessonAccessSummary(any(UUID.class))).thenAnswer(invocation -> {
             var lesson = content.getLesson(invocation.getArgument(0));
             return new LearningContentClient.LessonSummary(lesson.lessonId(), lesson.topicId(), lesson.code(),

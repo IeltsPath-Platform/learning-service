@@ -251,6 +251,40 @@ class WritingEvidenceRuleTest {
         assertFalse(rule.derive(List.of(QUESTION_KP), PASS, true, grade).correctByKnowledgePoint().get(QUESTION_KP));
     }
 
+    private static WritingGrade shortGrade(WritingGrade.KnowledgeJudgment... judgments) {
+        var item = new WritingGrade.ChecklistJudgment("OV", QUESTION_KP, WritingGrade.Judgment.NOT_ASSESSED, null, null,
+                null);
+        return new WritingGrade(List.of(), List.of(), "ok", null).withTaskKnowledgePointJudgments(List.of(judgments),
+                List.of(), "chk1").withChecklist(List.of(item), "A rewrite.");
+    }
+
+    @Test
+    void aShortAnswerPointThatWasNotAssessedGetsNoEvidenceWhateverTheAnswerResult() {
+        var grade = shortGrade(taskJudgment(QUESTION_KP, WritingGrade.Judgment.NOT_ASSESSED));
+
+        assertTrue(rule.derive(List.of(QUESTION_KP), null, true, grade).correctByKnowledgePoint().isEmpty());
+        assertTrue(rule.derive(List.of(QUESTION_KP), null, false, grade).correctByKnowledgePoint().isEmpty());
+    }
+
+    @Test
+    void aShortAnswerQuestionPointNotOnTheChecklistGetsNoEvidenceEither() {
+        UUID notOnChecklist = UUID.randomUUID();
+        var grade = shortGrade(taskJudgment(QUESTION_KP, WritingGrade.Judgment.PASS));
+
+        var outcome = rule.derive(List.of(QUESTION_KP, notOnChecklist), null, true, grade);
+
+        assertEquals(Map.of(QUESTION_KP, true), outcome.correctByKnowledgePoint());
+        assertTrue(outcome.criterionKnowledgePoints().isEmpty());
+        assertTrue(outcome.failedCriteria().isEmpty());
+    }
+
+    @Test
+    void aShortAnswerPointTakesItsOwnJudgmentNotTheAnswerResult() {
+        var grade = shortGrade(taskJudgment(QUESTION_KP, WritingGrade.Judgment.FAIL));
+
+        assertFalse(rule.derive(List.of(QUESTION_KP), null, true, grade).correctByKnowledgePoint().get(QUESTION_KP));
+    }
+
     @Test
     void aQuestionPointTheModelDidNotAssessTakesTheEssayResult() {
         var grade = withTaskJudgments(grade(List.of(), List.of()),

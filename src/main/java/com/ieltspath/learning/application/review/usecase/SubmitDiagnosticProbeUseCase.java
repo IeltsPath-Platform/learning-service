@@ -11,6 +11,7 @@ import com.ieltspath.learning.application.mastery.service.ErrorTrapEvidence;
 import com.ieltspath.learning.application.mastery.service.LessonEvidenceReference;
 import com.ieltspath.learning.application.mastery.service.MasteryProfileUpdater;
 import com.ieltspath.learning.application.mastery.service.QuestionEvents;
+import com.ieltspath.learning.application.mastery.service.WritingObjectiveFilter;
 import com.ieltspath.learning.application.practice.service.AnswerDurations;
 import com.ieltspath.learning.application.practice.service.ItemGrading;
 import com.ieltspath.learning.application.review.result.DiagnosticProbeSubmissionResult;
@@ -67,6 +68,7 @@ public class SubmitDiagnosticProbeUseCase {
     private final ErrorTrapEvidence errorTrapEvidence;
     private final TrapReviewCompletion trapReviews;
     private final DiagnosticPreparation preparation;
+    private final WritingObjectiveFilter writingFilter;
     private final ObjectMapper json;
     private final TransactionTemplate transaction;
     private final ItemGrading grading = new ItemGrading();
@@ -78,7 +80,8 @@ public class SubmitDiagnosticProbeUseCase {
                                         MasteryProfileUpdater masteryProfiles, DiagnosticFlow flow,
                                         ErrorTrapEvidence errorTrapEvidence, DiagnosticPreparation preparation,
                                         ObjectMapper json, PlatformTransactionManager transactionManager,
-                                        TrapReviewCompletion trapReviews) {
+                                        TrapReviewCompletion trapReviews, WritingObjectiveFilter writingFilter) {
+        this.writingFilter = writingFilter;
         this.lock = lock;
         this.diagnostics = diagnostics;
         this.attempts = attempts;
@@ -222,9 +225,11 @@ public class SubmitDiagnosticProbeUseCase {
                     QuestionEventSource.DIAGNOSTIC_PROBE, command.requestId(), true));
         }
         questionEvents.record(events);
-        evidence.append(userId, answers);
-        masteryProfiles.recordEvidence(userId, answers, withoutMilestone);
-        List<ErrorTrapReviews.DueTrap> dueTraps = errorTrapEvidence.dueReviews(userId, answers);
+        // Every probe answer is objective: a Writing point (not a trap point) is practice, not evidence.
+        List<KnowledgeEvidence> counted = writingFilter.keep(answers);
+        evidence.append(userId, counted);
+        masteryProfiles.recordEvidence(userId, counted, withoutMilestone);
+        List<ErrorTrapReviews.DueTrap> dueTraps = errorTrapEvidence.dueReviews(userId, counted);
 
         boolean passed = PassMark.passes(graded.correct(), graded.total());
         diagnostics.answerProbe(probe.id(), graded.correct(), graded.total(), passed, command.requestId());

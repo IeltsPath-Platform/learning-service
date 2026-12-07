@@ -14,6 +14,7 @@ import com.ieltspath.learning.application.shared.service.RemoteReads;
 import com.ieltspath.learning.application.writing.result.WritingSubmissionResult;
 import com.ieltspath.learning.application.writing.service.EssayPrompts;
 import com.ieltspath.learning.application.writing.service.EssaySubmissionFlow;
+import com.ieltspath.learning.application.writing.service.WritingMasteryCounting;
 import com.ieltspath.learning.application.writing.service.WritingSubmissionViewAssembler;
 import com.ieltspath.learning.domain.mastery.repository.KnowledgeEvidenceRepository;
 import com.ieltspath.learning.domain.mastery.service.WritingEvidenceRule;
@@ -23,6 +24,8 @@ import com.ieltspath.learning.domain.mastery.vo.QuestionAttemptEvent;
 import com.ieltspath.learning.domain.mastery.vo.QuestionEventSource;
 import com.ieltspath.learning.domain.writing.aggregate.WritingSubmission;
 import com.ieltspath.learning.domain.writing.repository.WritingSubmissionRepository;
+import com.ieltspath.learning.domain.writing.vo.CountedPrompt;
+import com.ieltspath.learning.domain.writing.vo.EssayPrompt;
 import com.ieltspath.learning.domain.writing.vo.FailedWritingCriterion;
 import com.ieltspath.learning.domain.writing.vo.WritingSubmissionStatus;
 import org.slf4j.Logger;
@@ -41,13 +44,15 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * Takes a lesson essay for grading. The request: validate → look up {@code requestId} → load the lesson → check the
- * balance → [transaction: gate, record GRADING] and answer GRADING. {@code WritingGradingJob} then applies the daily
+ * Takes a lesson essay for grading. The request: check the text → look up {@code requestId} → load the lesson → check
+ * the word range of its prompt → check the balance → [transaction: gate, record GRADING] and answer GRADING. {@code WritingGradingJob} then applies the daily
  * limit and grades with the LLM (no transaction, no lock), storing the grade as PAYMENT_PENDING; {@link #settle} debits
  * (idempotent) and records GRADED with the evidence [transaction], from the job when nothing is owed, otherwise from the
  * learner's next read. A resend with the same {@code requestId} continues from where the last one stopped, so the LLM
  * runs and points are charged at most once per success.
  * {@link WritingSubmission} holds the status rules; writes outside the lock are compare-and-set on the status.
+ * Only the first essay graded on a prompt is evidence ({@link WritingMasteryCounting}); a revision or any later essay on
+ * the same prompt is graded and commented but moves no mastery.
  */
 @Service
 public class SubmitLessonEssayUseCase {
@@ -64,6 +69,7 @@ public class SubmitLessonEssayUseCase {
     private final QuestionEvents questionEvents;
     private final MasteryProfileUpdater masteryProfiles;
     private final CriterionReviewCompletion criterionCompletion;
+    private final WritingMasteryCounting counting;
     private final WritingEvidenceRule writingEvidence = new WritingEvidenceRule();
     private final Clock clock = Clock.systemUTC();
 
@@ -71,7 +77,9 @@ public class SubmitLessonEssayUseCase {
                                     KnowledgeEvidenceRepository evidence, WritingSubmissionRepository essays,
                                     EssaySubmissionFlow flow, PlatformTransactionManager transactionManager,
                                     WritingSubmissionViewAssembler view, QuestionEvents questionEvents,
-                                    MasteryProfileUpdater masteryProfiles, CriterionReviewCompletion criterionCompletion) {
+                                    MasteryProfileUpdater masteryProfiles, CriterionReviewCompletion criterionCompletion,
+                                    WritingMasteryCounting counting) {
+        this.counting = counting;
         this.questionEvents = questionEvents;
         this.masteryProfiles = masteryProfiles;
         this.criterionCompletion = criterionCompletion;
@@ -95,7 +103,9 @@ public class SubmitLessonEssayUseCase {
      */
     public WritingSubmissionResult execute(UUID userId, UUID lessonId, UUID blockId, UUID requestId, String essayText,
                                            WritingSubmission revising) {
-        int words = flow.validate(essayText);
+        // The word range depends on the prompt, which is only known once the lesson is read: here only what every
+        // prompt needs is checked, and the range is checked as soon as the prompt is known.
+        flow.requireText(essayText);
 
         Optional<WritingSubmission> existing = essays.findByRequestId(requestId);
         if (existing.isPresent()) {
@@ -117,10 +127,13 @@ public class SubmitLessonEssayUseCase {
         if (!block.isEssay()) {
             throw new LearningRequestException(409, "NOT_ESSAY_BLOCK", "Khối nội dung này không phải là bài viết luận.");
         }
+        // An essay is stored only for a prompt that names its question, so what counts is never decided on a guess.
+        EssayPrompt prompt = EssayPrompts.countable(EssayPrompts.of(block.questions().getFirst()));
+        int words = flow.validate(prompt, essayText);
         flow.requireBalance(premium);
 
         LessonAccess.Remote remote = access.load(userId, lesson);
-        WritingSubmission grading = transaction.execute(status -> startGrading(userId, remote, block, requestId,
+        WritingSubmission grading = transaction.execute(status -> startGrading(userId, remote, block, prompt, requestId,
                 essayText, words, revising, premium));
         return view.assemble(grading);
     }
@@ -151,7 +164,9 @@ public class SubmitLessonEssayUseCase {
     private RemoteReads seeded(WritingSubmission charged) {
         RemoteReads reads = new RemoteReads();
         if (charged.status() == WritingSubmissionStatus.GRADED) return reads;
-        if (essays.blockPassed(charged.userId(), charged.blockId(), charged.id())) return reads;
+        // A prompt that already counts (or has no question id) writes no evidence, so the order is not needed.
+        UUID questionId = charged.prompt().questionId();
+        if (questionId == null || counting.countedOf(charged.userId(), questionId).isPresent()) return reads;
         List<UUID> kpIds = evidenceKnowledgePoints(charged);
         return reads.with(RemoteReads.key("knowledgePointSequence", charged.id()),
                 access.sequenceForKnowledgePoints(charged.userId(), kpIds));
@@ -164,8 +179,9 @@ public class SubmitLessonEssayUseCase {
         return new ArrayList<>(outcome.correctByKnowledgePoint().keySet());
     }
 
-    private WritingSubmission startGrading(UUID userId, LessonAccess.Remote remote, Block block, UUID requestId,
-                                           String essayText, int words, WritingSubmission revising, boolean premium) {
+    private WritingSubmission startGrading(UUID userId, LessonAccess.Remote remote, Block block, EssayPrompt prompt,
+                                           UUID requestId, String essayText, int words, WritingSubmission revising,
+                                           boolean premium) {
         lock.lock(userId);
         Lesson lesson = remote.lesson();
         var context = access.authorize(userId, remote);
@@ -185,8 +201,7 @@ public class SubmitLessonEssayUseCase {
         Optional<WritingSubmission> existing = essays.findByRequestId(requestId);
         if (existing.isEmpty()) {
             WritingSubmission submission = WritingSubmission.start(UUID.randomUUID(), userId, lesson.lessonId(),
-                    block.blockId(), requestId, essayText, words, EssayPrompts.of(block.questions().getFirst()),
-                    flow.pointCost(premium), now);
+                    block.blockId(), requestId, essayText, words, prompt, flow.pointCost(premium), now);
             if (revising != null) {
                 if (essays.hasActiveRevision(revising.id())) {
                     throw new LearningRequestException(409, "REVISION_NOT_LATEST",
@@ -212,12 +227,13 @@ public class SubmitLessonEssayUseCase {
         if (submission.status() == WritingSubmissionStatus.GRADED) {
             return new Finished(view.assemble(submission), submission.userId(), submission.lessonId(), List.of());
         }
-        // Every essay before the block is first passed is new writing, so each one is evidence; none after.
-        boolean firstAttempt = !essays.blockPassed(submission.userId(), submission.blockId(), submission.id());
+        // Only the first essay graded on a prompt is new writing and so evidence; a revision or a later essay is not.
+        boolean firstAttempt = counting.claim(submission.userId(), submission.prompt().questionId(),
+                CountedPrompt.Source.LESSON, submission.id());
         boolean passed = Boolean.TRUE.equals(submission.passed());
         List<UUID> questionKps = List.copyOf(new LinkedHashSet<>(submission.prompt().knowledgePointIds()));
         var outcome = writingEvidence.derive(questionKps, submission.prompt().passBand(), passed, submission.grade());
-        // Each essay is one event for its prompt; a repeat after the block passed is logged with first_submission=false.
+        // Each essay is one event for its prompt; one that does not count is logged with first_submission=false.
         questionEvents.record(List.of(QuestionAttemptEvent.of(submission.userId(), submission.prompt().questionVersionId(),
                 questionKps, passed, null, outcome.dominantErrorCode(), QuestionEventSource.LESSON_WRITING,
                 submission.id(), firstAttempt)));
@@ -231,12 +247,15 @@ public class SubmitLessonEssayUseCase {
             for (UUID kpId : kpIds) {
                 if (known.contains(kpId)) {
                     essayEvidence.add(KnowledgeEvidence.of(kpId, outcome.correctByKnowledgePoint().get(kpId),
-                            EvidenceSource.LESSON_WRITING, LessonEvidenceReference.forWriting(submission.id(), kpId)));
+                            EvidenceSource.LESSON_WRITING, LessonEvidenceReference.forWriting(submission.id(), kpId))
+                            .forQuestion(submission.prompt().questionVersionId()));
                 } else {
                     log.warn("Unknown writing evidence KP: userId={}, submissionId={}, kpId={}",
                             submission.userId(), submission.id(), kpId);
                 }
             }
+            // An essay that wrote no evidence (its prompt has no point the learner knows) must not keep the prompt.
+            if (essayEvidence.isEmpty()) counting.release(submission.userId(), submission.id());
             evidence.append(submission.userId(), essayEvidence);
             masteryProfiles.recordEvidence(submission.userId(), essayEvidence, outcome.criterionKnowledgePoints());
             if (submission.previousSubmissionId() == null) {

@@ -207,7 +207,9 @@ public final class WritingSubmission {
         require(GRADING);
         this.grade = Objects.requireNonNull(grade, "grade");
         this.promptVersion = promptVersion;
-        this.passed = prompt.passBand() != null && grade.overallBand().compareTo(prompt.passBand()) >= 0;
+        // A short writing prompt has no band: it passes on its checklist alone.
+        this.passed = prompt.shortPrompt() ? grade.checklistPassed()
+                : prompt.passBand() != null && grade.overallBand().compareTo(prompt.passBand()) >= 0;
         this.failureCode = null;
         status = PAYMENT_PENDING;
     }

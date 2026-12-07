@@ -51,7 +51,8 @@ class SubmitPracticeEssayExaminerGuardTest {
         useCase = new SubmitPracticeEssayUseCase(attempts, content, mock(PracticeAccess.class), mock(LearnerLock.class),
                 essays, flow, mock(PlatformTransactionManager.class), mock(WritingSubmissionViewAssembler.class), requests);
         item = new LearningContentClient.Item(QUESTION, 1, "Should cities plant trees?", null,
-                Map.of("type", "ESSAY", "task", "TASK_2", "passBand", 6.0), null, null, BigDecimal.ONE, List.of(), null, List.of());
+                Map.of("type", "ESSAY", "task", "TASK_2", "passBand", 6.0), null, null, BigDecimal.ONE, List.of(), null, List.of(),
+                UUID.randomUUID());
         when(flow.validate(any())).thenReturn(120);
         when(essays.findByRequestId(any())).thenReturn(Optional.empty());
         when(attempts.findOwned(USER, ATTEMPT)).thenReturn(Optional.of(PracticeAttempt.start(ATTEMPT, USER, LESSON,

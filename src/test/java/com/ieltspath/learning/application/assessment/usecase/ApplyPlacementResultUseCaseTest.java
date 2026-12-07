@@ -46,7 +46,11 @@ class ApplyPlacementResultUseCaseTest {
             mock(com.ieltspath.learning.domain.assessment.repository.PracticeTestAssignmentRepository.class),
             new com.ieltspath.learning.application.assessment.service.PlacementAssignmentCompleter(placementAssignments),
             questionEvents, masteryProfiles,
-            mock(com.ieltspath.learning.application.assessment.service.CourseOutcomeService.class));
+            mock(com.ieltspath.learning.application.assessment.service.CourseOutcomeService.class),
+            mock(com.ieltspath.learning.application.writing.port.AssessmentEssayLookup.class),
+            com.ieltspath.learning.application.writing.service.InMemoryCountedPrompts.counting(),
+            new com.ieltspath.learning.application.mastery.service.WritingObjectiveFilter(
+                    mock(com.ieltspath.learning.domain.mastery.repository.KnowledgePointCatalogRepository.class)));
     private final UUID user = UUID.randomUUID();
     private final Instant completed = Instant.parse("2026-10-06T10:00:00Z");
 

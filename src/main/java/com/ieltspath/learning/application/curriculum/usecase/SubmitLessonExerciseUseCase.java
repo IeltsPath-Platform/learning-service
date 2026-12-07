@@ -13,6 +13,7 @@ import com.ieltspath.learning.application.mastery.service.ErrorTrapEvidence;
 import com.ieltspath.learning.application.mastery.service.LessonEvidenceReference;
 import com.ieltspath.learning.application.mastery.service.MasteryProfileUpdater;
 import com.ieltspath.learning.application.mastery.service.QuestionEvents;
+import com.ieltspath.learning.application.mastery.service.WritingObjectiveFilter;
 import com.ieltspath.learning.application.practice.service.AnswerDurations;
 import com.ieltspath.learning.application.practice.service.AnswerSheet;
 import com.ieltspath.learning.application.practice.service.PracticeProgress;
@@ -71,6 +72,7 @@ public class SubmitLessonExerciseUseCase {
     private final HeartsService hearts;
     private final ErrorTrapEvidence errorTrapEvidence;
     private final TrapReviewCompletion trapReviews;
+    private final WritingObjectiveFilter writingFilter;
     private final AnswerSpecGrader grader = new AnswerSpecGrader();
     private final ErrorTagger errorTagger = new ErrorTagger();
     private final Clock clock = Clock.systemUTC();
@@ -81,7 +83,9 @@ public class SubmitLessonExerciseUseCase {
                                        TopicCompletion topicCompletion, QuestionEvents questionEvents,
                                        MasteryProfileUpdater masteryProfiles, GamificationRecorder gamificationRecorder,
                                        HeartsService hearts, ErrorTrapEvidence errorTrapEvidence,
-            PlatformTransactionManager transactionManager, TrapReviewCompletion trapReviews) {
+            PlatformTransactionManager transactionManager, TrapReviewCompletion trapReviews,
+                                       WritingObjectiveFilter writingFilter) {
+        this.writingFilter = writingFilter;
         this.trapReviews = trapReviews;
         this.transaction = new TransactionTemplate(transactionManager);
         this.lock = lock;
@@ -260,9 +264,11 @@ public class SubmitLessonExerciseUseCase {
                         question.questionVersionId(), kp -> LessonEvidenceReference.create(command.requestId(),
                                 question.questionVersionId(), kp), trapCatalog);
             }
-            evidence.append(userId, firstAnswers);
-            masteryProfiles.recordEvidence(userId, firstAnswers, withoutMilestone);
-            dueTraps = errorTrapEvidence.dueReviews(userId, firstAnswers);
+            // Every answer of a lesson block is objective: a Writing point (not a trap point) is practice, not evidence.
+            List<KnowledgeEvidence> counted = writingFilter.keep(firstAnswers);
+            evidence.append(userId, counted);
+            masteryProfiles.recordEvidence(userId, counted, withoutMilestone);
+            dueTraps = errorTrapEvidence.dueReviews(userId, counted);
         }
         Map<String, ErrorTypeTexts.Text> errorTexts = reads.texts().or(() -> errorTrapEvidence.errorTexts(resultErrorCodes));
         // Essay blocks never gate completion: a learner without points can still finish every lesson.

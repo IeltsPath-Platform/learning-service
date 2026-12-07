@@ -30,6 +30,7 @@ import com.ieltspath.learning.application.mastery.service.ErrorTrapEvidence;
 import com.ieltspath.learning.application.mastery.service.LessonEvidenceReference;
 import com.ieltspath.learning.application.mastery.service.MasteryProfileUpdater;
 import com.ieltspath.learning.application.mastery.service.QuestionEvents;
+import com.ieltspath.learning.application.mastery.service.WritingObjectiveFilter;
 import com.ieltspath.learning.application.review.service.ErrorTrapReviews;
 import com.ieltspath.learning.application.review.service.ErrorTypeTexts;
 import com.ieltspath.learning.application.review.service.TrapReviewCompletion;
@@ -54,12 +55,15 @@ public class FreePracticeSubmission {
     private final GamificationRecorder gamificationRecorder;
     private final HeartsService hearts;
     private final ErrorTrapEvidence errorTrapEvidence;
+    private final WritingObjectiveFilter writingFilter;
 
     @Autowired
     public FreePracticeSubmission(KnowledgeEvidenceRepository evidence, PracticeAttemptRepository attempts,
                                   QuestionEvents questionEvents, MasteryProfileUpdater masteryProfiles,
                                   PracticeContent content, GamificationRecorder gamificationRecorder,
-                                  HeartsService hearts, ErrorTrapEvidence errorTrapEvidence) {
+                                  HeartsService hearts, ErrorTrapEvidence errorTrapEvidence,
+                                  WritingObjectiveFilter writingFilter) {
+        this.writingFilter = writingFilter;
         this.hearts = hearts;
         this.errorTrapEvidence = errorTrapEvidence;
         this.evidence = evidence;
@@ -144,8 +148,10 @@ public class FreePracticeSubmission {
         attempt.recordResult(command.requestId(), response, clock.instant());
         attempts.saveResult(attempt);
         questionEvents.record(events);
-        evidence.append(userId, firstAnswers);
-        masteryProfiles.recordEvidence(userId, firstAnswers, withoutMilestone);
-        return new Result(response, errorTrapEvidence.dueReviews(userId, firstAnswers));
+        // Essays are refused above, so every answer is objective: a Writing point (not a trap point) is practice only.
+        List<KnowledgeEvidence> kept = writingFilter.keep(firstAnswers);
+        evidence.append(userId, kept);
+        masteryProfiles.recordEvidence(userId, kept, withoutMilestone);
+        return new Result(response, errorTrapEvidence.dueReviews(userId, kept));
     }
 }

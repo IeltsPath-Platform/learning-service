@@ -78,7 +78,9 @@ class AiResultReportIntegrationTest {
     private final PracticeAttemptRepository attempts = mock(PracticeAttemptRepository.class);
     private final SpeakingSubmissionRepository speaking = mock(SpeakingSubmissionRepository.class);
     private final WritingSubmissionRepository writing = mock(WritingSubmissionRepository.class);
-    private final AiResultEvidenceDrop drop = new AiResultEvidenceDrop(evidence, attempts, speaking, essays);
+    private final AiResultEvidenceDrop drop = new AiResultEvidenceDrop(evidence, attempts, speaking, essays,
+            new com.ieltspath.learning.application.writing.service.WritingMasteryCounting(
+                    new JdbcWritingCountedPromptRepository(jdbc)));
 
     @BeforeAll
     static void migrate() {

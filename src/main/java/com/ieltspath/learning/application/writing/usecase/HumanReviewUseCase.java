@@ -5,6 +5,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ieltspath.learning.application.shared.exception.LearningRequestException;
+import com.ieltspath.learning.domain.writing.vo.EssayPrompt;
 import com.ieltspath.learning.application.writing.port.HumanReviewClient.CreateReview;
 import com.ieltspath.learning.application.writing.port.HumanReviewClient;
 import com.ieltspath.learning.domain.writing.aggregate.WritingSubmission;
@@ -77,6 +78,7 @@ public class HumanReviewUseCase {
             throw new LearningRequestException(400, "EXAMINER_REQUIRED", "Vui lòng chọn giám khảo chấm bài.");
         }
         WritingSubmission essay = owned(userId, submissionId);
+        requireExaminerAvailable(essay.prompt());
         var existing = requests.findReviewId(submissionId);
         if (existing.isPresent()) {
             requireNotCancelled(userId, existing.get());
@@ -104,6 +106,14 @@ public class HumanReviewUseCase {
             return requests.findReviewId(submissionId).orElse(reviewId);
         }
         return reviewId;
+    }
+
+    /** A short writing answer is judged against a checklist, which an examiner cannot grade yet: nothing is spent or sent. */
+    public static void requireExaminerAvailable(EssayPrompt prompt) {
+        if (prompt.shortPrompt()) {
+            throw new LearningRequestException(409, "EXAMINER_NOT_AVAILABLE_FOR_SHORT",
+                    "Bài viết ngắn chưa hỗ trợ chấm bởi giám khảo. Vui lòng dùng AI chấm.");
+        }
     }
 
     /** The Mentor's review of the essay, or PENDING while no Examiner has finished it. */

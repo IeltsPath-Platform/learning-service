@@ -9,6 +9,7 @@ import com.ieltspath.learning.application.shared.port.LearningContentClient.Ques
 import com.ieltspath.learning.domain.curriculum.service.LessonHintPolicy;
 import com.ieltspath.learning.domain.practice.service.AnswerSpecGrader;
 import com.ieltspath.learning.domain.writing.repository.WritingSubmissionRepository.BlockSummary;
+import com.ieltspath.learning.domain.writing.vo.EssayPrompt;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
@@ -92,6 +93,9 @@ public class LessonViewAssembler {
                 spec.get("task") instanceof String task ? task : null,
                 spec.get("minWords") instanceof Number words ? words.intValue() : null,
                 spec.get("passBand") instanceof Number band ? new BigDecimal(band.toString()) : null,
-                images);
+                images, spec.get("format") instanceof String format ? format : null,
+                spec.get("maxWords") instanceof Number words ? words.intValue() : null,
+                EssayPrompt.checklistOf(spec.get("checklist")).stream()
+                        .map(item -> new LessonResult.ChecklistCriterion(item.code(), item.criterion())).toList());
     }
 }

@@ -6,6 +6,8 @@ import com.ieltspath.learning.application.service.AiResultReportFixtures;
 import com.ieltspath.learning.application.writing.port.AssessmentEssayLookup.EvidenceKey;
 import com.ieltspath.learning.application.service.AiResultReportFixtures;
 import com.ieltspath.learning.application.writing.port.AssessmentEssayLookup;
+import com.ieltspath.learning.application.writing.service.InMemoryCountedPrompts;
+import com.ieltspath.learning.application.writing.service.WritingMasteryCounting;
 import com.ieltspath.learning.domain.mastery.repository.KnowledgeEvidenceRepository.StoredEvidence;
 import com.ieltspath.learning.domain.mastery.repository.KnowledgeEvidenceRepository;
 import com.ieltspath.learning.domain.mastery.vo.EvidenceSource;
@@ -15,6 +17,7 @@ import com.ieltspath.learning.domain.speaking.aggregate.SpeakingSubmission;
 import com.ieltspath.learning.domain.speaking.repository.SpeakingSubmissionRepository;
 import com.ieltspath.learning.domain.speaking.vo.SpeakingSubmissionStatus;
 import com.ieltspath.learning.domain.writing.aggregate.WritingSubmission;
+import com.ieltspath.learning.domain.writing.vo.CountedPrompt;
 import com.ieltspath.learning.domain.writing.vo.EssayPrompt;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -43,10 +46,13 @@ class AiResultEvidenceDropTest {
     private final PracticeAttemptRepository attempts = mock(PracticeAttemptRepository.class);
     private final SpeakingSubmissionRepository speaking = mock(SpeakingSubmissionRepository.class);
     private final AssessmentEssayLookup assessmentEssays = mock(AssessmentEssayLookup.class);
-    private final AiResultEvidenceDrop drop = new AiResultEvidenceDrop(evidence, attempts, speaking, assessmentEssays);
+    private final InMemoryCountedPrompts counted = new InMemoryCountedPrompts();
+    private final AiResultEvidenceDrop drop = new AiResultEvidenceDrop(evidence, attempts, speaking, assessmentEssays,
+            InMemoryCountedPrompts.countingOver(counted));
 
     private final UUID learner = UUID.randomUUID();
     private final UUID question = UUID.randomUUID();
+    private final UUID questionId = UUID.randomUUID();
     private final UUID taskPoint = UUID.randomUUID();
     private final UUID criterionPoint = UUID.randomUUID();
     private final EssayPrompt prompt = AiResultReportFixtures.prompt(question, List.of(taskPoint));
@@ -192,6 +198,58 @@ class AiResultEvidenceDropTest {
         assertThat(removedReferences(sources)).containsExactlyInAnyOrder(
                 LessonEvidenceReference.forAssessment(resultId, 2, itemResult, taskPoint),
                 LessonEvidenceReference.forAssessment(resultId, 2, itemResult, criterionPoint));
+    }
+
+    @Test
+    void aLessonEssayThatCountedForItsPromptGivesThePromptBackSoALaterEssayCanCount() {
+        WritingSubmission essay = AiResultReportFixtures.lessonEssay(learner,
+                AiResultReportFixtures.prompt(question, questionId, List.of(taskPoint)),
+                AiResultReportFixtures.grade(criterionPoint), 3, UUID.randomUUID());
+        counted.claim(learner, questionId, CountedPrompt.Source.LESSON, essay.id(), AiResultReportFixtures.NOW);
+
+        drop.drop(learner, new ReportedResult.Writing(essay));
+
+        assertThat(counted.find(learner, questionId)).isEmpty();
+    }
+
+    @Test
+    void anEssayThatDidNotCountLeavesThePromptWithTheEssayThatHoldsIt() {
+        UUID holder = UUID.randomUUID();
+        counted.claim(learner, questionId, CountedPrompt.Source.LESSON, holder, AiResultReportFixtures.NOW);
+        WritingSubmission revision = AiResultReportFixtures.lessonEssay(learner,
+                AiResultReportFixtures.prompt(question, questionId, List.of(taskPoint)),
+                AiResultReportFixtures.grade(criterionPoint), 3, UUID.randomUUID());
+
+        drop.drop(learner, new ReportedResult.Writing(revision));
+
+        assertThat(counted.find(learner, questionId).orElseThrow().submissionRef()).isEqualTo(holder);
+    }
+
+    @Test
+    void aPracticeEssayThatCountedForItsPromptGivesThePromptBackEvenWhenItsSetWroteNoRows() {
+        UUID attemptId = UUID.randomUUID();
+        submittedAttempt(attemptId, UUID.randomUUID());
+        WritingSubmission essay = AiResultReportFixtures.practiceEssay(learner, attemptId,
+                AiResultReportFixtures.prompt(question, questionId, List.of(taskPoint)),
+                AiResultReportFixtures.grade(criterionPoint), 3, UUID.randomUUID());
+        counted.claim(learner, questionId, CountedPrompt.Source.PRACTICE, essay.id(), AiResultReportFixtures.NOW);
+
+        drop.drop(learner, new ReportedResult.Writing(essay));
+
+        assertThat(counted.find(learner, questionId)).isEmpty();
+    }
+
+    @Test
+    void anAssessmentEssayThatCountedGivesItsPromptBack() {
+        UUID attemptId = UUID.randomUUID();
+        EssayRecord record = new EssayRecord(attemptId, question, "Stem", "GRADED", "{}");
+        // A test essay's prompt is told by the question version the test served.
+        counted.claim(learner, question, CountedPrompt.Source.ASSESSMENT,
+                WritingMasteryCounting.assessmentRef(attemptId, question), AiResultReportFixtures.NOW);
+
+        drop.drop(learner, new ReportedResult.AssessmentEssay(record, null));
+
+        assertThat(counted.find(learner, question)).isEmpty();
     }
 
     @Test

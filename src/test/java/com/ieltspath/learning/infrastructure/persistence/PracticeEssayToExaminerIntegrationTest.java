@@ -85,20 +85,21 @@ class PracticeEssayToExaminerIntegrationTest {
     private final UUID attempt = UUID.randomUUID();
     private final UUID version = UUID.randomUUID();
     private final UUID question = UUID.randomUUID();
+    private final UUID promptQuestion = UUID.randomUUID();
     private final UUID review = UUID.randomUUID();
     private final UUID taskResponse = UUID.randomUUID(), coherence = UUID.randomUUID();
     private final UUID linkingPoint = UUID.randomUUID(), linkerTrap = UUID.randomUUID();
 
     @BeforeEach
     void setUp() {
-        jdbc.execute("TRUNCATE human_review_outcomes, human_review_requests, lesson_writing_submissions, kp_evidence, "
-                + "review_items, knowledge_point_catalog, practice_attempts CASCADE");
+        jdbc.execute("TRUNCATE writing_counted_prompts, human_review_outcomes, human_review_requests, "
+                + "lesson_writing_submissions, kp_evidence, review_items, knowledge_point_catalog, practice_attempts CASCADE");
         reset(client, content, access);
         jdbc.update("INSERT INTO practice_attempts (id, user_id, lesson_id, skill, skills, package_id, package_version_id) "
                 + "VALUES (?, ?, ?, 'WRITING', ARRAY['WRITING'], ?, ?)", attempt, user, lesson, UUID.randomUUID(), version);
         Map<String, Object> spec = Map.of("type", "ESSAY", "task", "TASK_2", "minWords", 250, "passBand", 6.0);
         var item = new LearningContentClient.Item(question, 1, "Should cities plant more trees?", null, spec, "Sample",
-                null, BigDecimal.ONE, List.of(), null, List.of());
+                null, BigDecimal.ONE, List.of(), null, List.of(), promptQuestion);
         when(content.getPackageVersion(version)).thenReturn(new LearningContentClient.PackageVersion(version,
                 UUID.randomUUID(), "PRACTICE_SET", null, Map.of(),
                 List.of(new LearningContentClient.Section(UUID.randomUUID(), "Write", "WRITING", "", 1, null, List.of(item)))));
@@ -220,6 +221,30 @@ class PracticeEssayToExaminerIntegrationTest {
 
         assertEquals(2, count("SELECT count(*) FROM kp_evidence WHERE source = 'human_review'"), "a repeated event adds nothing");
         assertEquals(1, count("SELECT count(*) FROM kp_evidence WHERE source = 'error_trap'"));
+    }
+
+    @Test
+    void anExaminersResultOnASecondEssayOfTheSamePromptKeepsItsStudyPointsButWritesNoEvidence() {
+        var first = sendToExaminer.execute(user, attempt, question, UUID.randomUUID(), ESSAY, examiner);
+        applyResult.execute(examinerResult(first.submissionId(), "6.5", "5.0"));
+        UUID retake = UUID.randomUUID(), secondReview = UUID.randomUUID();
+        jdbc.update("INSERT INTO practice_attempts (id, user_id, lesson_id, skill, skills, package_id, package_version_id) "
+                + "VALUES (?, ?, ?, 'WRITING', ARRAY['WRITING'], ?, ?)", retake, user, lesson, UUID.randomUUID(), version);
+        when(client.createReview(any())).thenReturn(secondReview);
+        var second = sendToExaminer.execute(user, retake, question, UUID.randomUUID(), ESSAY, examiner);
+
+        applyResult.execute(new HumanReviewResult(UUID.randomUUID(), user, secondReview, second.submissionId(),
+                List.of(new HumanReviewResult.Criterion("taskResponse", new BigDecimal("4.0")),
+                        new HumanReviewResult.Criterion("coherence", new BigDecimal("4.0"))),
+                List.of(new HumanReviewResult.ErrorCount("LINKER_MISUSE", 3))));
+
+        assertEquals(2, count("SELECT count(*) FROM kp_evidence WHERE source = 'human_review'"),
+                "only the examiner's result on the first essay of the prompt counts");
+        assertEquals(1, count("SELECT count(*) FROM kp_evidence WHERE source = 'error_trap'"));
+        assertEquals(1, count("SELECT count(*) FROM human_review_outcomes WHERE submission_id = ?", second.submissionId()),
+                "the second result is still kept for the learner to read");
+        assertEquals(first.submissionId(), jdbc.queryForObject("SELECT submission_ref FROM writing_counted_prompts "
+                + "WHERE user_id = ?", UUID.class, user));
     }
 
     /** The examiner's result for the sent essay: task response 6.5 and coherence 5.0 (a mean of 6.0 against the pass band 6.0). */

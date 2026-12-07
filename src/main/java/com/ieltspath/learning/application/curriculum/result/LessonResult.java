@@ -58,7 +58,22 @@ public record LessonResult(UUID lessonId, UUID topicId, String code, String titl
     }
     public record Option(String optionKey, String content, int sortOrder) {}
     public record Solution(UUID questionVersionId, String correctAnswer, String explanation) {}
+    /**
+     * {@code format}, {@code maxWords} and {@code checklist} are set only for a short writing prompt, which has no pass
+     * band; the checklist shows the learner what the answer must do, never the knowledge points behind it.
+     */
     public record EssayQuestion(UUID questionVersionId, String stem, String task, Integer minWords,
-                                BigDecimal passBand, List<Image> images) {}
+                                BigDecimal passBand, List<Image> images, String format, Integer maxWords,
+                                List<ChecklistCriterion> checklist) {
+        public EssayQuestion {
+            checklist = checklist == null ? List.of() : List.copyOf(checklist);
+        }
+
+        public EssayQuestion(UUID questionVersionId, String stem, String task, Integer minWords,
+                             BigDecimal passBand, List<Image> images) {
+            this(questionVersionId, stem, task, minWords, passBand, images, null, null, List.of());
+        }
+    }
+    public record ChecklistCriterion(String code, String criterion) {}
     public record Image(String mediaUrl, String altText) {}
 }

@@ -15,6 +15,7 @@ import com.ieltspath.learning.application.shared.port.LearningContentClient;
 import com.ieltspath.learning.application.shared.port.TopicCatalog;
 import com.ieltspath.learning.application.writing.command.HumanReviewResult;
 import com.ieltspath.learning.application.writing.service.WritingCriterionReviews;
+import com.ieltspath.learning.application.writing.service.WritingMasteryCounting;
 import com.ieltspath.learning.domain.mastery.repository.KnowledgeEvidenceRepository;
 import com.ieltspath.learning.domain.mastery.service.HumanReviewEvidenceRule.ErrorMark;
 import com.ieltspath.learning.domain.mastery.service.HumanReviewEvidenceRule.Mark;
@@ -31,6 +32,7 @@ import com.ieltspath.learning.domain.writing.aggregate.WritingSubmission;
 import com.ieltspath.learning.domain.writing.repository.HumanReviewOutcomeRepository;
 import com.ieltspath.learning.domain.writing.repository.HumanReviewRequestRepository;
 import com.ieltspath.learning.domain.writing.repository.WritingSubmissionRepository;
+import com.ieltspath.learning.domain.writing.vo.CountedPrompt;
 import com.ieltspath.learning.domain.writing.vo.FailedWritingCriterion;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -44,6 +46,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -51,7 +54,9 @@ import java.util.stream.Collectors;
 /**
  * Applies an examiner's finished standalone Writing review the way the AI grade is applied: criterion bands become evidence for
  * their knowledge points, and each approved error code becomes a wrong answer on its trap point. The examiner's grade replaces
- * the AI's criterion evidence for the same essay, so the essay is not counted twice. Then the weakest points get optional
+ * the AI's criterion evidence for the same essay, so the essay is not counted twice. Only the essay that counts for its prompt
+ * is evidence (see {@link WritingMasteryCounting}): the examiner's result on any other essay of the same prompt is kept as
+ * study points and the outcome only. Then the weakest points get optional
  * reviews (never blocking), and the study points are kept for the learner to read. Applying is idempotent per essay.
  *
  * <p>Two steps. First every read from Content and the catalog happens with no lock and no transaction, so a slow Content holds
@@ -79,6 +84,7 @@ public class ApplyHumanReviewResultUseCase {
     private final WritingCriterionReviews criterionReviews;
     private final ReviewItemRepository reviews;
     private final HumanReviewOutcomeRepository outcomes;
+    private final WritingMasteryCounting counting;
     private final ObjectMapper json;
     private final TransactionTemplate transaction;
     private final HumanReviewEvidenceRule rule = new HumanReviewEvidenceRule();
@@ -97,6 +103,7 @@ public class ApplyHumanReviewResultUseCase {
                                          KnowledgeEvidenceRepository evidence, MasteryProfileUpdater profiles,
                                          ErrorTrapReviews errorTrapReviews, WritingCriterionReviews criterionReviews,
                                          ReviewItemRepository reviews, HumanReviewOutcomeRepository outcomes,
+                                         WritingMasteryCounting counting,
                                          ObjectMapper json, PlatformTransactionManager transactionManager,
                                          @Value("${learning.human-review.review-limit:2}") int limit) {
         if (limit < 0) throw new IllegalArgumentException("human-review.review-limit must not be negative");
@@ -114,6 +121,7 @@ public class ApplyHumanReviewResultUseCase {
         this.criterionReviews = criterionReviews;
         this.reviews = reviews;
         this.outcomes = outcomes;
+        this.counting = counting;
         this.json = json;
         this.transaction = new TransactionTemplate(transactionManager);
         this.limit = limit;
@@ -204,21 +212,40 @@ public class ApplyHumanReviewResultUseCase {
             return;
         }
 
+        // A prompt counts toward mastery once. The examiner's result counts when it grades the essay that already holds the
+        // prompt (it then replaces that essay's AI evidence) or when nothing holds the prompt yet (this essay takes it);
+        // when another essay holds it, the result is feedback only.
+        UUID questionId = essay.prompt().questionId();
+        Optional<CountedPrompt> holder = counting.countedOf(learnerId, questionId);
+        boolean replacesAi = holder.filter(held -> held.submissionRef().equals(essayId)).isPresent();
+        CountedPrompt.Source source = essay.practiceAttemptId() == null
+                ? CountedPrompt.Source.LESSON : CountedPrompt.Source.PRACTICE;
+        if (!replacesAi && (holder.isPresent() || !counting.claim(learnerId, questionId, source, essayId))) {
+            outcomes.insertIfAbsent(reviewSubmissionId, learnerId, essayId,
+                    studyPoints(learnerId, marked, reads, failed).toString(), reads.overallBand(), reads.passed());
+            return;
+        }
+
         Map<UUID, Boolean> judged = new LinkedHashMap<>();
         outcome.correctByKnowledgePoint().forEach((kp, correct) -> {
             if (known.contains(kp)) judged.put(kp, correct);
         });
 
         // The examiner's criterion result replaces the AI's for this essay, so one essay is not counted twice.
-        List<UUID> aiReferences = aiReferences(essay, learnerId, judged.keySet());
-        Set<UUID> lost = aiReferences.isEmpty() ? Set.of() : evidence.removeWritingEvidence(learnerId, aiReferences);
+        Set<UUID> lost = Set.of();
+        if (replacesAi) {
+            List<UUID> aiReferences = aiReferences(essay, learnerId, judged.keySet());
+            lost = aiReferences.isEmpty() ? Set.of() : evidence.removeWritingEvidence(learnerId, aiReferences);
+        }
 
+        UUID questionVersionId = essay.prompt().questionVersionId();
         List<KnowledgeEvidence> appended = new ArrayList<>();
         judged.forEach((kp, correct) -> appended.add(KnowledgeEvidence.of(kp, correct, EvidenceSource.HUMAN_REVIEW,
-                LessonEvidenceReference.forHumanReview(reviewSubmissionId, kp))));
+                LessonEvidenceReference.forHumanReview(reviewSubmissionId, kp)).forQuestion(questionVersionId)));
         for (TrapOutcome trap : marked) {
             appended.add(KnowledgeEvidence.of(trap.trapKnowledgePointId(), false, EvidenceSource.ERROR_TRAP,
-                    LessonEvidenceReference.forHumanReview(reviewSubmissionId, trap.trapKnowledgePointId())));
+                    LessonEvidenceReference.forHumanReview(reviewSubmissionId, trap.trapKnowledgePointId()))
+                    .forQuestion(questionVersionId));
         }
         evidence.append(learnerId, appended);
         Set<UUID> affected = new LinkedHashSet<>(lost);

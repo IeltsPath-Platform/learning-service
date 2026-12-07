@@ -1,6 +1,7 @@
 package com.ieltspath.learning.application.staff.service;
 
 import com.ieltspath.learning.application.writing.port.AssessmentEssayLookup;
+import com.ieltspath.learning.application.writing.service.WritingMasteryCounting;
 import com.ieltspath.learning.domain.mastery.repository.KnowledgeEvidenceRepository.StoredEvidence;
 import com.ieltspath.learning.domain.mastery.repository.KnowledgeEvidenceRepository;
 import com.ieltspath.learning.domain.mastery.service.WritingEvidenceRule;
@@ -25,8 +26,9 @@ import com.ieltspath.learning.application.mastery.service.LessonEvidenceReferenc
  * Takes back the mastery evidence one AI grading wrote, and nothing else. Evidence is stored under a reference hashed
  * from the answer that wrote it, so each kind of result recomputes the references of its own rows: a lesson essay by its
  * submission, a Practice answer by the attempt's submit request and its question, an Assessment essay by the result
- * version and item. A free Writing or Speaking submission wrote no evidence. Runs inside the learner's lock; the caller
- * rebuilds the mastery profiles of the knowledge points returned.
+ * version and item. A free Writing or Speaking submission wrote no evidence. An essay that counted for its writing
+ * prompt also gives the prompt back, so the learner's next essay on it counts. Runs inside the learner's lock; the
+ * caller rebuilds the mastery profiles of the knowledge points returned.
  */
 @Component
 public class AiResultEvidenceDrop {
@@ -41,10 +43,13 @@ public class AiResultEvidenceDrop {
     private final PracticeAttemptRepository attempts;
     private final SpeakingSubmissionRepository speaking;
     private final AssessmentEssayLookup assessmentEssays;
+    private final WritingMasteryCounting counting;
     private final WritingEvidenceRule writingEvidence = new WritingEvidenceRule();
 
     public AiResultEvidenceDrop(KnowledgeEvidenceRepository evidence, PracticeAttemptRepository attempts,
-                                SpeakingSubmissionRepository speaking, AssessmentEssayLookup assessmentEssays) {
+                                SpeakingSubmissionRepository speaking, AssessmentEssayLookup assessmentEssays,
+                                WritingMasteryCounting counting) {
+        this.counting = counting;
         this.evidence = evidence;
         this.attempts = attempts;
         this.speaking = speaking;
@@ -64,6 +69,8 @@ public class AiResultEvidenceDrop {
 
     private Set<UUID> ofEssay(UUID userId, WritingSubmission essay) {
         if (essay.isFree()) return Set.of();
+        // The essay no longer counts for its prompt, so a later essay on it can.
+        counting.release(userId, essay.id());
         if (essay.practiceAttemptId() == null) {
             // A lesson essay or revision wrote one row per knowledge point its grade decided, keyed by the submission.
             List<UUID> questionPoints = essay.prompt().knowledgePointIds() == null ? List.of()
@@ -111,6 +118,7 @@ public class AiResultEvidenceDrop {
     }
 
     private Set<UUID> ofAssessmentEssay(UUID userId, AssessmentEssayLookup.EssayRecord essay) {
+        counting.release(userId, WritingMasteryCounting.assessmentRef(essay.attemptId(), essay.questionVersionId()));
         // The result version and item that applied the essay's test result name its evidence rows. A result applied
         // before Learning kept the result id cannot be told apart from the other items of its test.
         return assessmentEssays.findEvidenceKey(userId, essay.attemptId(), essay.questionVersionId())

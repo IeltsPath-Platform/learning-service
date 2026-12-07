@@ -11,6 +11,7 @@ import com.ieltspath.learning.application.shared.port.LearnerLock;
 import com.ieltspath.learning.application.shared.port.LearningContentClient;
 import com.ieltspath.learning.application.shared.port.TopicCatalog;
 import com.ieltspath.learning.application.writing.command.HumanReviewResult;
+import com.ieltspath.learning.application.writing.service.InMemoryCountedPrompts;
 import com.ieltspath.learning.application.writing.service.WritingCriterionReviews;
 import com.ieltspath.learning.domain.mastery.repository.KnowledgeEvidenceRepository;
 import com.ieltspath.learning.domain.mastery.vo.EvidenceSource;
@@ -22,6 +23,7 @@ import com.ieltspath.learning.domain.writing.aggregate.WritingSubmission;
 import com.ieltspath.learning.domain.writing.repository.HumanReviewOutcomeRepository;
 import com.ieltspath.learning.domain.writing.repository.HumanReviewRequestRepository;
 import com.ieltspath.learning.domain.writing.repository.WritingSubmissionRepository;
+import com.ieltspath.learning.domain.writing.vo.CountedPrompt;
 import com.ieltspath.learning.domain.writing.vo.EssayPrompt;
 import com.ieltspath.learning.domain.writing.vo.FailedWritingCriterion;
 import org.junit.jupiter.api.BeforeEach;
@@ -60,6 +62,8 @@ import static org.mockito.Mockito.when;
 class ApplyHumanReviewResultUseCaseTest {
     private static final UUID LEARNER = id(1), ESSAY = id(2), REVIEW = id(3), LESSON = id(4), BLOCK = id(5);
     private static final UUID TR = id(10), CC = id(11), TRAP_LINKER = id(12), PARENT_LINKER = id(13), QV = id(14);
+    private static final UUID QUESTION = id(15), OTHER_ESSAY = id(20), OTHER_REVIEW = id(21);
+    private static final Instant NOW = Instant.parse("2026-11-05T00:00:00Z");
 
     private LearnerLock lock;
     private WritingSubmissionRepository essays;
@@ -75,10 +79,12 @@ class ApplyHumanReviewResultUseCaseTest {
     private ReviewItemRepository reviews;
     private HumanReviewOutcomeRepository outcomes;
     private ObjectMapper json;
+    private InMemoryCountedPrompts counted;
     private ApplyHumanReviewResultUseCase useCase;
 
     @BeforeEach
     void setUp() {
+        counted = new InMemoryCountedPrompts();
         lock = mock(LearnerLock.class);
         essays = mock(WritingSubmissionRepository.class);
         requests = mock(HumanReviewRequestRepository.class);
@@ -94,7 +100,10 @@ class ApplyHumanReviewResultUseCaseTest {
         outcomes = mock(HumanReviewOutcomeRepository.class);
         json = new ObjectMapper();
         useCase = new ApplyHumanReviewResultUseCase(lock, essays, requests, attempts, content, TopicCatalog.direct(content), traps, access, evidence,
-                profiles, errorTrapReviews, criterionReviews, reviews, outcomes, json, mock(PlatformTransactionManager.class), 2);
+                profiles, errorTrapReviews, criterionReviews, reviews, outcomes, InMemoryCountedPrompts.countingOver(counted),
+                json, mock(PlatformTransactionManager.class), 2);
+        // The essay under review is the one that counts for its prompt, as when the AI graded it first.
+        counted.claim(LEARNER, QUESTION, CountedPrompt.Source.LESSON, ESSAY, NOW);
 
         WritingSubmission essay = WritingSubmission.start(ESSAY, LEARNER, LESSON, BLOCK, UUID.randomUUID(),
                 "A learner essay of sixty words or so.", 60, prompt(), 3, Instant.parse("2026-11-05T00:00:00Z"));
@@ -151,11 +160,13 @@ class ApplyHumanReviewResultUseCaseTest {
         ArgumentCaptor<List<KnowledgeEvidence>> appended = captorOf(List.class);
         verify(evidence).append(eq(LEARNER), appended.capture());
         assertTrue(appended.getValue().contains(KnowledgeEvidence.of(CC, false, EvidenceSource.HUMAN_REVIEW,
-                LessonEvidenceReference.forHumanReview(REVIEW, CC))));
+                LessonEvidenceReference.forHumanReview(REVIEW, CC)).forQuestion(QV)),
+                "the examiner's evidence names the question version it judged");
         assertTrue(appended.getValue().contains(KnowledgeEvidence.of(TR, true, EvidenceSource.HUMAN_REVIEW,
-                LessonEvidenceReference.forHumanReview(REVIEW, TR))));
+                LessonEvidenceReference.forHumanReview(REVIEW, TR)).forQuestion(QV)));
         assertTrue(appended.getValue().contains(KnowledgeEvidence.of(TRAP_LINKER, false, EvidenceSource.ERROR_TRAP,
-                LessonEvidenceReference.forHumanReview(REVIEW, TRAP_LINKER))), "one trap wrong answer per marked code");
+                LessonEvidenceReference.forHumanReview(REVIEW, TRAP_LINKER)).forQuestion(QV)),
+                "one trap wrong answer per marked code");
         assertEquals(3, appended.getValue().size());
         verify(profiles).rebuild(eq(LEARNER), any(Collection.class));
 
@@ -241,7 +252,7 @@ class ApplyHumanReviewResultUseCaseTest {
         verify(evidence).append(eq(LEARNER), appended.capture());
         assertTrue(appended.getValue().stream().noneMatch(item -> item.equals(
                 KnowledgeEvidence.of(TRAP_LINKER, false, EvidenceSource.ERROR_TRAP,
-                        LessonEvidenceReference.forHumanReview(REVIEW, TRAP_LINKER)))));
+                        LessonEvidenceReference.forHumanReview(REVIEW, TRAP_LINKER)).forQuestion(QV))));
         ArgumentCaptor<String> stored = captorOf(String.class);
         verify(outcomes).insertIfAbsent(eq(REVIEW), eq(LEARNER), eq(ESSAY), stored.capture(), any(), anyBoolean());
         assertFalse(stored.getValue().contains("ERROR_CODE"));
@@ -307,7 +318,7 @@ class ApplyHumanReviewResultUseCaseTest {
 
     private static EssayPrompt prompt() {
         return new EssayPrompt(QV, "Discuss both views.", "TASK_2", 250, new BigDecimal("6.0"), null, null, List.of(),
-                List.of(CC));
+                List.of(CC), QUESTION);
     }
 
     private static UUID id(int suffix) {
@@ -347,5 +358,84 @@ class ApplyHumanReviewResultUseCaseTest {
 
         verify(outcomes).insertIfAbsent(eq(REVIEW), eq(LEARNER), eq(ESSAY), anyString(),
                 eq(new BigDecimal("5.0")), eq(false));
+    }
+
+    @Test
+    void anExaminersResultOnARevisionOfTheCountedEssayIsFeedbackOnly() throws Exception {
+        counted.release(LEARNER, ESSAY);
+        counted.claim(LEARNER, QUESTION, CountedPrompt.Source.LESSON, OTHER_ESSAY, NOW);
+
+        useCase.execute(result(List.of(new HumanReviewResult.Criterion("coherence", new BigDecimal("5.0")),
+                new HumanReviewResult.Criterion("taskResponse", new BigDecimal("6.5"))),
+                List.of(new HumanReviewResult.ErrorCount("LINKER_MISUSE", 2))));
+
+        verify(evidence, never()).removeWritingEvidence(any(), anyCollection());
+        verify(evidence, never()).append(any(), anyList());
+        verify(profiles, never()).rebuild(any(), any(Collection.class));
+        verify(reviews, never()).promoteCriterionReviewsToBlocking(any(), any(), any());
+        verify(reviews, never()).closeOptionalCriterionReviews(any(), anyCollection());
+        verify(errorTrapReviews, never()).createPlanned(any(), anyCollection(), anyInt());
+        verify(criterionReviews, never()).createWithAvailability(any(), any(), anyCollection(), anyInt(), any());
+        assertEquals(OTHER_ESSAY, counted.find(LEARNER, QUESTION).orElseThrow().submissionRef(),
+                "the prompt stays with the essay that counted first");
+
+        ArgumentCaptor<String> stored = captorOf(String.class);
+        verify(outcomes).insertIfAbsent(eq(REVIEW), eq(LEARNER), eq(ESSAY), stored.capture(), any(), anyBoolean());
+        JsonNode points = json.readTree(stored.getValue());
+        assertEquals("ERROR_CODE", points.get(0).get("kind").asText());
+        assertEquals("CRITERION", points.get(1).get("kind").asText());
+    }
+
+    @Test
+    void aPracticeEssaySentStraightToAnExaminerCountsWhenItsPromptWasNotCountedYet() {
+        counted.release(LEARNER, ESSAY);
+        UUID attempt = id(30);
+        WritingSubmission practice = WritingSubmission.startPracticeForExaminer(ESSAY, LEARNER, LESSON, attempt,
+                UUID.randomUUID(), "A learner essay of sixty words or so.", 60, prompt(), NOW);
+        when(essays.findOwned(ESSAY, LEARNER)).thenReturn(Optional.of(practice));
+
+        useCase.execute(result(List.of(new HumanReviewResult.Criterion("coherence", new BigDecimal("5.0"))), List.of()));
+
+        ArgumentCaptor<List<KnowledgeEvidence>> appended = captorOf(List.class);
+        verify(evidence).append(eq(LEARNER), appended.capture());
+        assertEquals(List.of(KnowledgeEvidence.of(CC, false, EvidenceSource.HUMAN_REVIEW,
+                LessonEvidenceReference.forHumanReview(REVIEW, CC)).forQuestion(QV)), appended.getValue());
+        verify(evidence, never()).removeWritingEvidence(any(), anyCollection());
+        CountedPrompt holder = counted.find(LEARNER, QUESTION).orElseThrow();
+        assertEquals(ESSAY, holder.submissionRef());
+        assertEquals(CountedPrompt.Source.PRACTICE, holder.source());
+    }
+
+    @Test
+    void aSecondEssayOfTheSamePromptReviewedAfterTheFirstWasCountedWritesNoEvidence() {
+        counted.release(LEARNER, ESSAY);
+        WritingSubmission second = WritingSubmission.start(OTHER_ESSAY, LEARNER, LESSON, BLOCK, UUID.randomUUID(),
+                "Another essay of sixty words or so.", 60, prompt(), 3, NOW);
+        when(essays.findOwned(OTHER_ESSAY, LEARNER)).thenReturn(Optional.of(second));
+        when(requests.findReviewId(OTHER_ESSAY)).thenReturn(Optional.of(OTHER_REVIEW));
+        when(outcomes.studyPointsOf(OTHER_ESSAY)).thenReturn(Optional.empty());
+        var criteria = List.of(new HumanReviewResult.Criterion("coherence", new BigDecimal("5.0")));
+
+        useCase.execute(result(criteria, List.of()));
+        useCase.execute(new HumanReviewResult(id(91), LEARNER, OTHER_REVIEW, OTHER_ESSAY, criteria, List.of()));
+
+        verify(evidence, org.mockito.Mockito.times(1)).append(eq(LEARNER), anyList());
+        assertEquals(ESSAY, counted.find(LEARNER, QUESTION).orElseThrow().submissionRef());
+        verify(outcomes).insertIfAbsent(eq(OTHER_REVIEW), eq(LEARNER), eq(OTHER_ESSAY), anyString(), any(), anyBoolean());
+    }
+
+    @Test
+    void anEssayWhosePromptHasNoQuestionIdNeverCounts() {
+        counted.release(LEARNER, ESSAY);
+        EssayPrompt unidentified = new EssayPrompt(QV, "Discuss both views.", "TASK_2", 250, new BigDecimal("6.0"), null,
+                null, List.of(), List.of(CC));
+        WritingSubmission legacy = WritingSubmission.start(ESSAY, LEARNER, LESSON, BLOCK, UUID.randomUUID(),
+                "A learner essay of sixty words or so.", 60, unidentified, 3, NOW);
+        when(essays.findOwned(ESSAY, LEARNER)).thenReturn(Optional.of(legacy));
+
+        useCase.execute(result(List.of(new HumanReviewResult.Criterion("coherence", new BigDecimal("5.0"))), List.of()));
+
+        verify(evidence, never()).append(any(), anyList());
+        verify(outcomes).insertIfAbsent(eq(REVIEW), eq(LEARNER), eq(ESSAY), anyString(), any(), anyBoolean());
     }
 }

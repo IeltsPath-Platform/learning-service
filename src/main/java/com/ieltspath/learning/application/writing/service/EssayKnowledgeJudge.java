@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.ieltspath.learning.application.shared.port.LearningContentClient.ErrorType;
 import com.ieltspath.learning.application.shared.port.LearningContentClient.KnowledgePoint;
 import com.ieltspath.learning.domain.mastery.service.KnowledgeJudgmentRule;
+import com.ieltspath.learning.domain.writing.service.ShortChecklistRule;
 import com.ieltspath.learning.domain.writing.vo.EssayPrompt;
 import com.ieltspath.learning.domain.writing.vo.WritingGrade;
 import org.slf4j.Logger;
@@ -31,7 +32,13 @@ public class EssayKnowledgeJudge {
     public static final int MAX_POINTS = 4;
     private static final String TEMPLATE = loadTemplate("essay-kp-judgment-v3.txt");
 
+    /** Stored with a grade made from a short writing checklist. */
+    public static final String CHECKLIST_VERSION = "chk1";
+    /** Stands for "no knowledge point" so a checklist item without one is judged like any other and matches no correction. */
+    private static final UUID NO_POINT = new UUID(0L, 0L);
+
     private final KnowledgeJudgmentRule rule = new KnowledgeJudgmentRule();
+    private final ShortChecklistRule shortRule = new ShortChecklistRule();
 
     /** A knowledge point of the question as the prompt shows it. */
     public record TaskPoint(UUID id, String code, String name, String description, boolean hasPracticeSet) {}
@@ -83,6 +90,20 @@ public class EssayKnowledgeJudge {
             }
         }
 
+        List<KnowledgeJudgmentRule.CorrectionEvidence> corrections = correctionEvidence(grade, errorTypes);
+
+        List<WritingGrade.KnowledgeJudgment> judgments = rule.judgeByCode(candidates, raws, essay, corrections);
+        Map<UUID, Boolean> practice = new java.util.HashMap<>();
+        points.forEach(point -> practice.put(point.id(), point.hasPracticeSet()));
+        // A point with a practice set sends the learner to it; one without sends nowhere, never to a criterion's point.
+        List<WritingGrade.StudyPoint> studyPoints = rule.withTaskStudyPoints(grade.studyPoints(), judgments,
+                judgment -> Boolean.TRUE.equals(practice.get(judgment.knowledgePointId())) ? judgment.knowledgePointId() : null);
+        return grade.withTaskKnowledgePointJudgments(judgments, studyPoints, VERSION);
+    }
+
+    /** The corrections whose error type is tied to a knowledge point; a suggestion never counts against a point. */
+    private static List<KnowledgeJudgmentRule.CorrectionEvidence> correctionEvidence(WritingGrade grade,
+                                                                                    Map<String, ErrorType> errorTypes) {
         List<KnowledgeJudgmentRule.CorrectionEvidence> corrections = new ArrayList<>();
         if (grade.corrections() != null) {
             for (WritingGrade.Correction correction : grade.corrections()) {
@@ -95,14 +116,66 @@ public class EssayKnowledgeJudge {
                 }
             }
         }
+        return corrections;
+    }
 
-        List<WritingGrade.KnowledgeJudgment> judgments = rule.judgeByCode(candidates, raws, essay, corrections);
+    /**
+     * Judges the checklist of a short writing prompt and adds it to the grade, with the model's rewrite of the answer
+     * and the per knowledge point result that mastery evidence reads. {@code points} are only used to name the points
+     * and to send a failed one to its practice set.
+     */
+    public WritingGrade judgeChecklist(String essay, WritingGrade grade, EssayPrompt prompt, List<TaskPoint> points,
+                                       Map<String, ErrorType> errorTypes, JsonNode entries, String rewrite) {
+        List<ShortChecklistRule.Raw> raws = new ArrayList<>();
+        if (entries != null && entries.isArray()) {
+            for (JsonNode entry : entries) {
+                if (!entry.isObject()) continue;
+                raws.add(new ShortChecklistRule.Raw(text(entry, "code"), text(entry, "judgment"), text(entry, "excerpt"),
+                        text(entry, "reason"), text(entry, "fix")));
+            }
+        }
+        // What the learner was handed can never be what the learner wrote.
+        List<String> given = new ArrayList<>();
+        given.add(prompt.stem());
+        given.add(prompt.chartFacts());
+        prompt.checklist().forEach(item -> given.add(item.criterion()));
+        List<ShortChecklistRule.Raw> sanitized = shortRule.sanitize(raws, given);
+
+        List<KnowledgeJudgmentRule.Raw> judgeable = sanitized.stream().map(raw -> new KnowledgeJudgmentRule.Raw(null,
+                raw.code(), raw.judgment(), raw.excerpt(), raw.reason())).toList();
+        List<KnowledgeJudgmentRule.Candidate> candidates = prompt.checklist().stream()
+                .map(item -> new KnowledgeJudgmentRule.Candidate(null,
+                        item.knowledgePointId() == null ? NO_POINT : item.knowledgePointId(), item.code(), item.code(),
+                        item.criterion())).toList();
+        List<WritingGrade.KnowledgeJudgment> judged = rule.judgeByCode(candidates, judgeable, essay,
+                correctionEvidence(grade, errorTypes));
+
+        Map<String, ShortChecklistRule.Raw> rawByCode = new java.util.HashMap<>();
+        sanitized.forEach(raw -> rawByCode.putIfAbsent(raw.code(), raw));
+        List<WritingGrade.ChecklistJudgment> items = new ArrayList<>();
+        for (int i = 0; i < prompt.checklist().size(); i++) {
+            EssayPrompt.ChecklistItem item = prompt.checklist().get(i);
+            WritingGrade.KnowledgeJudgment result = judged.get(i);
+            ShortChecklistRule.Raw raw = rawByCode.get(item.code());
+            // The way to fix it is the model's own words: it is kept only for an item that failed.
+            String fix = result.judgment() == WritingGrade.Judgment.FAIL && raw != null
+                    ? ShortChecklistRule.fix(raw.fix()) : null;
+            items.add(new WritingGrade.ChecklistJudgment(item.code(), item.knowledgePointId(), result.judgment(),
+                    result.excerpt(), result.reason(), fix));
+        }
+
+        Map<UUID, ShortChecklistRule.Label> labels = new java.util.HashMap<>();
         Map<UUID, Boolean> practice = new java.util.HashMap<>();
-        points.forEach(point -> practice.put(point.id(), point.hasPracticeSet()));
-        // A point with a practice set sends the learner to it; one without sends nowhere, never to a criterion's point.
-        List<WritingGrade.StudyPoint> studyPoints = rule.withTaskStudyPoints(grade.studyPoints(), judgments,
-                judgment -> Boolean.TRUE.equals(practice.get(judgment.knowledgePointId())) ? judgment.knowledgePointId() : null);
-        return grade.withTaskKnowledgePointJudgments(judgments, studyPoints, VERSION);
+        points.forEach(point -> {
+            labels.put(point.id(), new ShortChecklistRule.Label(point.code(), point.name()));
+            practice.put(point.id(), point.hasPracticeSet());
+        });
+        List<WritingGrade.KnowledgeJudgment> byPoint = shortRule.byKnowledgePoint(items, labels);
+        List<WritingGrade.StudyPoint> studyPoints = rule.withTaskStudyPoints(grade.studyPoints(), byPoint,
+                judgment -> Boolean.TRUE.equals(practice.get(judgment.knowledgePointId()))
+                        ? judgment.knowledgePointId() : null);
+        return grade.withTaskKnowledgePointJudgments(byPoint, studyPoints, CHECKLIST_VERSION)
+                .withChecklist(items, rewrite);
     }
 
     /** The prompt extension that asks for the judgments; empty when there are no points to ask about. */

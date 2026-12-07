@@ -3,6 +3,7 @@ package com.ieltspath.learning.application.writing.port;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -22,6 +23,12 @@ public interface AssessmentEssayLookup {
      * the attempt's result was never applied.
      */
     Optional<EvidenceKey> findEvidenceKey(UUID userId, UUID attemptId, UUID questionVersionId);
+
+    /**
+     * The question versions of the essays Learning was asked to grade for this test attempt, which is how the essay items
+     * of a test result are told from its other items; empty when Learning graded none for the attempt.
+     */
+    Set<UUID> essayQuestionVersions(UUID userId, UUID attemptId);
 
     record EssayRecord(UUID attemptId, UUID questionVersionId, String stem, String jobStatus, String gradedItemJson,
                        Instant completedAt) {

@@ -105,8 +105,8 @@ public class JdbcWritingSubmissionRepository implements WritingSubmissionReposit
                     INSERT INTO lesson_writing_submissions (id, user_id, lesson_id, block_id, question_version_id,
                     knowledge_point_ids, request_id, essay_text, word_count, prompt_snapshot, status, point_cost,
                 grading_started_at, submitted_at, source, practice_attempt_id, prompt_version, previous_submission_id,
-                    revision_no, essay_hash)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, CAST(? AS jsonb), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    revision_no, essay_hash, question_id)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, CAST(? AS jsonb), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """);
             Timestamp started = Timestamp.from(submission.gradingStartedAt());
             statement.setObject(1, submission.id());
@@ -130,6 +130,7 @@ public class JdbcWritingSubmissionRepository implements WritingSubmissionReposit
             statement.setObject(18, submission.previousSubmissionId());
             statement.setInt(19, submission.revisionNo());
             statement.setString(20, com.ieltspath.learning.domain.staff.service.AnomalyRules.essayHash(submission.essayText()));
+            statement.setObject(21, submission.prompt().questionId());
             return statement;
         }) == 1;
     }
@@ -169,7 +170,7 @@ public class JdbcWritingSubmissionRepository implements WritingSubmissionReposit
                 grade == null ? null : write(new StoredGrade(grade.criteria(), grade.corrections(), grade.summary(),
                         grade.studyPoints(), grade.judgmentVersion(), grade.model(), grade.bandLimits(), grade.priorities(),
                         grade.errorExamples(), grade.task1Checks(), grade.task2Checks(),
-                        grade.taskKnowledgePointJudgments())),
+                        grade.taskKnowledgePointJudgments(), grade.checklist(), grade.rewrite())),
                 submission.overallBand(), submission.passed(), submission.ledgerEntryId(),
                 Timestamp.from(submission.gradingStartedAt()), submission.promptVersion(), submission.status().name(),
                 submission.status().name(), submission.status().name(), submission.id(),
@@ -239,7 +240,7 @@ public class JdbcWritingSubmissionRepository implements WritingSubmissionReposit
                 stored == null ? null : new WritingGrade(stored.criteria(), stored.corrections(), stored.summary(), band,
                         stored.studyPoints(), stored.judgmentVersion(), stored.model(), stored.bandLimits(), stored.priorities(),
                         stored.errorExamples(), stored.task1Checks(), stored.task2Checks(),
-                        stored.taskKnowledgePointJudgments()),
+                        stored.taskKnowledgePointJudgments(), stored.checklist(), stored.rewrite()),
                 row.getString("prompt_version"), (Boolean) row.getObject("passed"), row.getObject("debit_ledger_entry_id", UUID.class),
                 row.getTimestamp("grading_started_at").toInstant());
         var gradedAt = row.getTimestamp("graded_at");
@@ -279,12 +280,16 @@ public class JdbcWritingSubmissionRepository implements WritingSubmissionReposit
         }
     }
 
-    /** The overall band lives in its own column; the JSON keeps the criteria and feedback. */
+    /**
+     * The overall band lives in its own column; the JSON keeps the criteria and feedback. A grade stored before short
+     * writing has no {@code checklist} or {@code rewrite}, which read as empty.
+     */
     private record StoredGrade(List<WritingGrade.Criterion> criteria, List<WritingGrade.Correction> corrections,
                                String summary, List<WritingGrade.StudyPoint> studyPoints, String judgmentVersion,
                                String model, List<WritingGrade.AppliedBandLimit> bandLimits,
                                List<WritingGrade.Priority> priorities,
                                List<WritingGrade.ErrorExample> errorExamples, WritingGrade.Task1Checks task1Checks,
                                WritingGrade.Task2Checks task2Checks,
-                               List<WritingGrade.KnowledgeJudgment> taskKnowledgePointJudgments) {}
+                               List<WritingGrade.KnowledgeJudgment> taskKnowledgePointJudgments,
+                               List<WritingGrade.ChecklistJudgment> checklist, String rewrite) {}
 }

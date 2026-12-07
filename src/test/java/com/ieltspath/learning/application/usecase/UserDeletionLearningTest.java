@@ -84,7 +84,11 @@ class UserDeletionLearningTest {
                 mock(PlacementAssignmentCompleter.class),
                 mock(QuestionEvents.class),
                 mock(MasteryProfileUpdater.class),
-                mock(CourseOutcomeService.class));
+                mock(CourseOutcomeService.class),
+                mock(com.ieltspath.learning.application.writing.port.AssessmentEssayLookup.class),
+                com.ieltspath.learning.application.writing.service.InMemoryCountedPrompts.counting(),
+                new com.ieltspath.learning.application.mastery.service.WritingObjectiveFilter(
+                        mock(com.ieltspath.learning.domain.mastery.repository.KnowledgePointCatalogRepository.class)));
         useCase.setDeletedUsers(deletedUsers);
 
         AssessmentResult result = new AssessmentResult(

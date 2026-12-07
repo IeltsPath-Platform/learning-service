@@ -34,6 +34,56 @@ class WritingSubmissionResponseTest {
         assertFalse(response.contains("\"model\""));
     }
 
+    @Test
+    void aShortAnswerReturnsItsChecklistAndRewriteWithoutABandAndTheCountingFlag() throws Exception {
+        UUID point = UUID.randomUUID();
+        var grade = new WritingGrade(List.of(), List.of(), "Summary", null).withChecklist(List.of(
+                new WritingGrade.ChecklistJudgment("OV", point, WritingGrade.Judgment.FAIL, "sales rose", "Thiếu.",
+                        "Nêu xu hướng."),
+                new WritingGrade.ChecklistJudgment("DATA", null, WritingGrade.Judgment.NOT_ASSESSED, null, null, null)),
+                "Sales rose sharply.");
+        var result = new WritingSubmissionResult(UUID.randomUUID(), "GRADED", "SHORT", 30, null, false, grade, 3, null,
+                null, null, "sales rose", null, true);
+
+        var tree = json.readTree(json.writeValueAsString(WritingSubmissionResponse.from(result)));
+
+        assertFalse(tree.has("overallBand"));
+        assertTrue(tree.get("criteria").isEmpty());
+        assertTrue(tree.get("countsForMastery").asBoolean());
+        assertTrue(tree.get("rewrite").asText().equals("Sales rose sharply."));
+        var checklist = tree.get("checklist");
+        assertTrue(checklist.size() == 2);
+        assertTrue(checklist.get(0).get("code").asText().equals("OV"));
+        assertTrue(checklist.get(0).get("knowledgePointId").asText().equals(point.toString()));
+        assertTrue(checklist.get(0).get("judgment").asText().equals("FAIL"));
+        assertTrue(checklist.get(0).get("fix").asText().equals("Nêu xu hướng."));
+        assertTrue(checklist.get(1).get("judgment").asText().equals("NOT_ASSESSED"));
+        assertFalse(checklist.get(1).has("excerpt"));
+        assertFalse(checklist.get(1).has("knowledgePointId"));
+    }
+
+    @Test
+    void anEssayWithoutAChecklistHasNoChecklistRewriteOrFlagKeys() throws Exception {
+        var tree = json.readTree(json.writeValueAsString(WritingSubmissionResponse.from(
+                graded("TASK_2", new WritingGrade(List.of(), List.of(), "Summary", new BigDecimal("6.0"))))));
+
+        assertFalse(tree.has("checklist"));
+        assertFalse(tree.has("rewrite"));
+        assertFalse(tree.has("countsForMastery"));
+    }
+
+    @Test
+    void theCountingFlagIsReturnedForAnyEssayWhenKnown() throws Exception {
+        var withFlag = new WritingSubmissionResult(UUID.randomUUID(), "GRADED", "TASK_2", 250, new BigDecimal("6.0"), true,
+                new WritingGrade(List.of(), List.of(), "Summary", new BigDecimal("6.0")), 3, null, null, null, "essay",
+                null, false);
+
+        var tree = json.readTree(json.writeValueAsString(WritingSubmissionResponse.from(withFlag)));
+
+        assertTrue(tree.has("countsForMastery"));
+        assertFalse(tree.get("countsForMastery").asBoolean());
+    }
+
     private static WritingSubmissionResult graded(String task, WritingGrade grade) {
         return new WritingSubmissionResult(UUID.randomUUID(), "GRADED", task, 250, new BigDecimal("6.0"), true, grade, 3,
                 null, null, null, "essay text");

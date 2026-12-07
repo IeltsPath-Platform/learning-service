@@ -80,6 +80,7 @@ class LessonWritingIntegrationTest {
     private static final UUID LESSON = UUID.randomUUID();
     private static final UUID EXERCISE_BLOCK = UUID.randomUUID();
     private static final UUID ESSAY_BLOCK = UUID.randomUUID();
+    private static final UUID ESSAY_QUESTION = UUID.randomUUID();
     private static final UUID KP = UUID.randomUUID();
     private static final UUID ESSAY_KP = UUID.randomUUID();
     private static final UUID TR_KP = UUID.randomUUID();
@@ -108,7 +109,7 @@ class LessonWritingIntegrationTest {
     @BeforeEach
     void seed() {
         jdbc.execute("""
-                TRUNCATE review_theory_checks, diagnostic_probes, diagnostic_sessions,review_sets, review_items, lesson_exercise_submissions, kp_evidence, lesson_progress,
+                TRUNCATE writing_counted_prompts, review_theory_checks, diagnostic_probes, diagnostic_sessions,review_sets, review_items, lesson_exercise_submissions, kp_evidence, lesson_progress,
                 topic_progress, knowledge_point_catalog, topic_test_assignments, assessment_result_versions,
                 human_review_outcomes, human_review_requests, lesson_writing_submissions, llm_daily_usage, kp_mastery_profiles,
                 question_attempt_events RESTART IDENTITY
@@ -129,7 +130,7 @@ class LessonWritingIntegrationTest {
         var essay = new LearningContentClient.Block(ESSAY_BLOCK, "EXERCISE", 2, null, null, null,
                 List.of(new LearningContentClient.Question(UUID.randomUUID(), 1, "Should cities plant more trees?",
                         null, Map.of("type", "ESSAY", "task", "TASK_2", "minWords", 250, "passBand", 6.0),
-                        "Model essay", List.of(ESSAY_KP))), "ESSAY");
+                        "Model essay", List.of(ESSAY_KP), null, null, ESSAY_QUESTION)), "ESSAY");
         when(content.getLesson(LESSON)).thenReturn(new LearningContentClient.Lesson(LESSON, TOPIC, "L4",
                 "Essay lesson", null, 1, List.of(KP, ESSAY_KP), List.of(exercise, essay)));
         when(llm.configured()).thenReturn(true);
@@ -270,11 +271,11 @@ class LessonWritingIntegrationTest {
     }
 
     @Test
-    void evidenceIsRecordedForEveryEssayUntilTheBlockIsFirstPassed() {
+    void onlyTheFirstGradedEssayOfAPromptIsEvidenceWhateverTheLaterOnesScore() {
         llmReplies(grade("5"), grade("6.5"), grade("8"));
         for (int i = 0; i < 3; i++) sendEssay(USER, LESSON, ESSAY_BLOCK, UUID.randomUUID(), ESSAY);
 
-        assertEquals(List.of(false, true), jdbc.queryForList(
+        assertEquals(List.of(false), jdbc.queryForList(
                 "SELECT correct FROM kp_evidence WHERE source = 'lesson_writing' ORDER BY ordinal", Boolean.class));
         assertEquals(0, count("review_items"), "essays never insert reviews");
         LessonResult.Block block = essayBlock(getLessonUseCase.execute(USER, LESSON));
@@ -396,8 +397,8 @@ class LessonWritingIntegrationTest {
         assertEquals(2, jdbc.queryForObject("SELECT revision_no FROM lesson_writing_submissions WHERE id = ?",
                 Integer.class, revised.submissionId()));
         verify(access, times(2)).debit(any(), anyInt(), any(), anyString(), any());
-        // Evidence follows the existing rule: the first essay (5.5, not passed) counted, the 6.5 one passes the block.
-        assertEquals(List.of(false, true), jdbc.queryForList("SELECT correct FROM kp_evidence "
+        // Only the first essay (5.5, not passed) is evidence; its revision passes the block but adds none.
+        assertEquals(List.of(false), jdbc.queryForList("SELECT correct FROM kp_evidence "
                 + "WHERE source = 'lesson_writing' ORDER BY ordinal", Boolean.class));
 
         // A resend of the same revision replays it and charges nothing more.
@@ -419,7 +420,8 @@ class LessonWritingIntegrationTest {
         assertEquals(404, assertThrows(LearningRequestException.class,
                 () -> getEssayHistoryUseCase.execute(OTHER_USER, first.submissionId())).getStatus());
 
-        // The report's evidence shows each essay's version and how much its band moved from the version it revised.
+        // The report lists the answer events, so it shows each essay's version and how much its band moved from the
+        // version it revised, even though only the first essay is mastery evidence (checked above).
         var essayEvidence = learnerReport.execute(USER).knowledgePoints().stream()
                 .filter(point -> point.knowledgeId().equals(ESSAY_KP)).findFirst().orElseThrow().evidence().stream()
                 .filter(entry -> "lesson_writing".equals(entry.source())).toList();
@@ -655,7 +657,7 @@ class LessonWritingIntegrationTest {
     }
 
     @Test
-    void aSecondEssayWithTheSameWeakCriterionAddsNoSecondReviewForIt() {
+    void aSecondEssayOnTheSamePromptWithTheSameWeakCriterionAddsNoSecondReviewForIt() {
         UUID wordsKp = UUID.randomUUID(), otherKp = UUID.randomUUID();
         when(content.activeErrorTypes("WRITING")).thenReturn(List.of(
                 new LearningContentClient.ErrorType("WORD_CHOICE", "Word choice", "VOCABULARY", 2, "Choose", wordsKp),

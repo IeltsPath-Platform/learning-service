@@ -8,6 +8,7 @@ import com.ieltspath.learning.application.mastery.service.ErrorTrapEvidence;
 import com.ieltspath.learning.application.mastery.service.LessonEvidenceReference;
 import com.ieltspath.learning.application.mastery.service.MasteryProfileUpdater;
 import com.ieltspath.learning.application.mastery.service.QuestionEvents;
+import com.ieltspath.learning.application.mastery.service.WritingObjectiveFilter;
 import com.ieltspath.learning.application.practice.service.AnswerDurations;
 import com.ieltspath.learning.application.practice.service.AnswerSheet;
 import com.ieltspath.learning.application.practice.service.ItemGrading;
@@ -72,6 +73,7 @@ public class SubmitReviewUseCase {
     private final ErrorTrapEvidence errorTrapEvidence;
     private final TrapReviewCompletion trapReviews;
     private final ReviewSettings reviewSettings;
+    private final WritingObjectiveFilter writingFilter;
     private final TransactionTemplate transaction;
     private final ItemGrading grading = new ItemGrading();
 
@@ -82,7 +84,8 @@ public class SubmitReviewUseCase {
                                MasteryProfileUpdater masteryProfiles,
                                GamificationRecorder gamificationRecorder, ErrorTrapEvidence errorTrapEvidence,
                                ReviewSettings reviewSettings, TrapReviewCompletion trapReviews,
-                               PlatformTransactionManager transactionManager) {
+                               PlatformTransactionManager transactionManager, WritingObjectiveFilter writingFilter) {
+        this.writingFilter = writingFilter;
         this.trapReviews = trapReviews;
         this.reviewSettings = reviewSettings;
         this.gamificationRecorder = gamificationRecorder;
@@ -212,9 +215,11 @@ public class SubmitReviewUseCase {
                     errorTrapEvidence.feedback(graded.errorCodes().get(index), errorTexts)));
         }
         questionEvents.record(setEvents);
-        evidence.append(userId, setAnswers);
-        masteryProfiles.recordEvidence(userId, setAnswers, withoutMilestone);
-        List<ErrorTrapReviews.DueTrap> dueTraps = errorTrapEvidence.dueReviews(userId, setAnswers);
+        // Every answer of a review set is objective: a Writing point (not a trap point) is practice, not evidence.
+        List<KnowledgeEvidence> counted = writingFilter.keep(setAnswers);
+        evidence.append(userId, counted);
+        masteryProfiles.recordEvidence(userId, counted, withoutMilestone);
+        List<ErrorTrapReviews.DueTrap> dueTraps = errorTrapEvidence.dueReviews(userId, counted);
 
         ReviewStatus status = review.recordSetResult(preparedSet.id(), command.requestId(), graded.correct(),
                 graded.total(), reviewSettings.unblockAfterFailedSets());

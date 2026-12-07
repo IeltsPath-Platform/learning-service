@@ -92,6 +92,56 @@ class WritingSubmissionTest {
         assertThat(submission.passed()).isFalse();
     }
 
+    private static final EssayPrompt SHORT_PROMPT = new EssayPrompt(UUID.randomUUID(), "Describe the chart.", "SHORT", 20,
+            null, null, "Sample", List.of(), List.of(), UUID.randomUUID(), "PARAGRAPH", 80, List.of(
+            new EssayPrompt.ChecklistItem("A", UUID.randomUUID(), "Does A"),
+            new EssayPrompt.ChecklistItem("B", UUID.randomUUID(), "Does B")));
+
+    private static WritingSubmission shortGrading() {
+        return WritingSubmission.start(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
+                UUID.randomUUID(), "essay", 30, SHORT_PROMPT, 3, NOW);
+    }
+
+    private static WritingGrade checklist(WritingGrade.Judgment first, WritingGrade.Judgment second) {
+        return new WritingGrade(List.of(), List.of(), "summary", null).withChecklist(List.of(
+                new WritingGrade.ChecklistJudgment("A", null, first, null, null, null),
+                new WritingGrade.ChecklistJudgment("B", null, second, null, null, null)), "Rewrite.");
+    }
+
+    @Test
+    void aShortAnswerPassesWhenEveryAssessedItemPassesAndAtLeastOneWasAssessed() {
+        WritingSubmission allPass = shortGrading();
+        allPass.recordGrade(checklist(WritingGrade.Judgment.PASS, WritingGrade.Judgment.PASS));
+        assertThat(allPass.passed()).isTrue();
+        assertThat(allPass.overallBand()).isNull();
+
+        WritingSubmission oneAssessed = shortGrading();
+        oneAssessed.recordGrade(checklist(WritingGrade.Judgment.PASS, WritingGrade.Judgment.NOT_ASSESSED));
+        assertThat(oneAssessed.passed()).isTrue();
+    }
+
+    @Test
+    void aShortAnswerFailsOnAnyFailedItemAndWhenNothingWasAssessed() {
+        WritingSubmission oneFailed = shortGrading();
+        oneFailed.recordGrade(checklist(WritingGrade.Judgment.PASS, WritingGrade.Judgment.FAIL));
+        assertThat(oneFailed.passed()).isFalse();
+
+        WritingSubmission nothingAssessed = shortGrading();
+        nothingAssessed.recordGrade(checklist(WritingGrade.Judgment.NOT_ASSESSED, WritingGrade.Judgment.NOT_ASSESSED));
+        assertThat(nothingAssessed.passed()).isFalse();
+    }
+
+    @Test
+    void aGradedShortAnswerWithoutABandStillGoesThroughPaymentToGraded() {
+        WritingSubmission submission = shortGrading();
+        submission.recordGrade(checklist(WritingGrade.Judgment.PASS, WritingGrade.Judgment.PASS));
+        assertThat(submission.status()).isEqualTo(PAYMENT_PENDING);
+
+        submission.markGraded(UUID.randomUUID());
+
+        assertThat(submission.status()).isEqualTo(GRADED);
+    }
+
     @Test
     void failedGradingCanRestartOnlyFromFailed() {
         WritingSubmission submission = grading();
