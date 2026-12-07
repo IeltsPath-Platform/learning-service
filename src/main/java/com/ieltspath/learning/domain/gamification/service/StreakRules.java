@@ -16,7 +16,6 @@ public final class StreakRules {
     public static final int MAX_CONSECUTIVE_FREEZES = 5;
     public static final int WEEK_XP = 100;
     public static final int MONTH_XP = 500;
-    public static final int WEEK_POINTS = 10;
     private static final int MONTH_DAYS = 30;
 
     private StreakRules() {}
@@ -29,11 +28,6 @@ public final class StreakRules {
     /** The XP a milestone pays: the thirtieth day pays more than a week. */
     public static int milestoneXp(int days) {
         return days == MONTH_DAYS ? MONTH_XP : WEEK_XP;
-    }
-
-    /** Points paid with a milestone: only the weekly ones, the thirtieth day pays XP alone. */
-    public static int milestonePoints(int days) {
-        return days % 7 == 0 ? WEEK_POINTS : 0;
     }
 
     /** The result of recording an answer on a day: the new state and the milestone values reached that day. */

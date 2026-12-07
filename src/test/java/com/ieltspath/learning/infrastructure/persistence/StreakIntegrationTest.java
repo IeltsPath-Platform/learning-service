@@ -97,7 +97,7 @@ class StreakIntegrationTest {
     }
 
     @Test
-    void aSeventhDayPaysOneHundredXpAndQueuesTenPointsOnce() {
+    void aSeventhDayPaysOneHundredXpOnceAndOwesNoPoints() {
         UUID user = UUID.randomUUID();
         seedStreak(user, 6, yesterday());
 
@@ -106,11 +106,11 @@ class StreakIntegrationTest {
 
         assertEquals(7, streaks.find(user).orElseThrow().currentDays());
         assertEquals(100, gamification.progress(user).totalXp(), "the milestone XP, paid once");
-        assertEquals(1, pendingPoints(user, 10), "the weekly points, queued once");
+        assertEquals(0, owedGrants(user), "a streak owes no points");
     }
 
     @Test
-    void theThirtiethDayPaysFiveHundredXpAndNoPoints() {
+    void theThirtiethDayPaysFiveHundredXp() {
         UUID user = UUID.randomUUID();
         seedStreak(user, 29, yesterday());
 
@@ -118,7 +118,6 @@ class StreakIntegrationTest {
 
         assertEquals(30, streaks.find(user).orElseThrow().currentDays());
         assertEquals(500, gamification.progress(user).totalXp());
-        assertEquals(0, pendingPoints(user, 10), "only weekly milestones pay points");
     }
 
     @Test
@@ -169,9 +168,8 @@ class StreakIntegrationTest {
         streaks.save(user, new StreakState(days, days, lastActive, start, lastActive, false, null, null, 0, 0));
     }
 
-    private int pendingPoints(UUID user, int amount) {
-        return jdbc.queryForObject("SELECT count(*) FROM reward_grants WHERE user_id = ? AND reason = "
-                + "'STREAK_MILESTONE' AND amount = ? AND status = 'PENDING'", Integer.class, user, amount);
+    private int owedGrants(UUID user) {
+        return jdbc.queryForObject("SELECT count(*) FROM reward_grants WHERE user_id = ?", Integer.class, user);
     }
 
     /** One new answer the learner submitted in a lesson, as a write of the event log reports it. */

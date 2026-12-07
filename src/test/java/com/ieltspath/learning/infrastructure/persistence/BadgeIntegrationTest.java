@@ -62,7 +62,7 @@ class BadgeIntegrationTest {
     @Autowired StreakRepository streaks;
 
     @Test
-    void aSevenDayStreakAwardsTheBadgeOnceWithItsPoints() {
+    void aSevenDayStreakAwardsTheBadgeOnceAndOwesNoPoints() {
         UUID user = UUID.randomUUID();
         LocalDate yesterday = LocalDate.now(DEFAULT_ZONE).minusDays(1);
         streaks.save(user, new StreakState(6, 6, yesterday, yesterday.minusDays(5), yesterday, false, null, null, 0,
@@ -72,8 +72,7 @@ class BadgeIntegrationTest {
         streakRecorder.onAnswers(answered(user));
 
         assertEquals(List.of("STREAK_3", "STREAK_7"), held(user));
-        assertEquals(1, count("SELECT count(*) FROM reward_grants WHERE user_id = '" + user
-                + "' AND reason = 'BADGE' AND reference_id = 'STREAK_7' AND amount = 5"));
+        assertEquals(0, count("SELECT count(*) FROM reward_grants WHERE user_id = '" + user + "'"));
     }
 
     @Test
@@ -84,7 +83,7 @@ class BadgeIntegrationTest {
         service.onCoursePassed(user);
 
         assertEquals(List.of("COURSE_PASSED"), held(user));
-        assertEquals(1, count("SELECT count(*) FROM reward_grants WHERE user_id = '" + user + "' AND reason = 'BADGE'"));
+        assertEquals(0, count("SELECT count(*) FROM reward_grants WHERE user_id = '" + user + "'"));
     }
 
     @Test

@@ -16,10 +16,10 @@ public final class QuestRules {
 
     public enum Type { PRACTICE, WEAKNESS, PRACTICE_PLUS, STREAK }
 
-    public record Params(int practiceRequired, int practiceXp, int practicePoints, int weaknessRequired,
+    public record Params(int practiceRequired, int practiceXp, int weaknessRequired,
                          int weaknessXp, int plusRequired, int plusXp, int streakXp) {}
 
-    public record Spec(Type type, int required, int xp, int points) {}
+    public record Spec(Type type, int required, int xp) {}
 
     /** A knowledge point still being built; {@code practicable} means a practice set or a blocking review exists. */
     public record Candidate(UUID knowledgePointId, double mastery, boolean blockingReview, boolean practicable) {}
@@ -27,10 +27,10 @@ public final class QuestRules {
     /** The three quests of a day. */
     public static List<Spec> dailySet(Params params, boolean hasWeaknessTarget) {
         Spec second = hasWeaknessTarget
-                ? new Spec(Type.WEAKNESS, params.weaknessRequired(), params.weaknessXp(), 0)
-                : new Spec(Type.PRACTICE_PLUS, params.plusRequired(), params.plusXp(), 0);
-        return List.of(new Spec(Type.PRACTICE, params.practiceRequired(), params.practiceXp(), params.practicePoints()),
-                second, new Spec(Type.STREAK, 1, params.streakXp(), 0));
+                ? new Spec(Type.WEAKNESS, params.weaknessRequired(), params.weaknessXp())
+                : new Spec(Type.PRACTICE_PLUS, params.plusRequired(), params.plusXp());
+        return List.of(new Spec(Type.PRACTICE, params.practiceRequired(), params.practiceXp()),
+                second, new Spec(Type.STREAK, 1, params.streakXp()));
     }
 
     /** The point to work on: one with a blocking review first, then the lowest mastery. */
