@@ -282,7 +282,7 @@ under the user lock and acknowledged after commit: versions are idempotent per a
 the attempt's `assessment` evidence. Equal or older versions are ignored. No learning goal or existing learning
 progress is required, and the consumer makes no HTTP calls. `TOPIC_GATE` selects the latest assignment for the same
 user/package version with `consumed_at IS NULL` and `assigned_at <= completed_at`, consumes it even on failure and
-passes the topic at 70% (one way); `TOPIC_GATE`, `MOCK`, `OFFICIAL_PRACTICE` and `QUIZ`
+passes the topic at 70% (one way); `TOPIC_GATE`, `MOCK` and `OFFICIAL_PRACTICE`
 reevaluate reviews; `PLACEMENT` only records its version. Contract violations and the last failed attempt go to the
 DLQ with header `x-learning-failure`. Settings: `LEARNING_RETRY_DELAY_MS` (30 s), `LEARNING_MAX_DELIVERY_ATTEMPTS`
 (5), `LEARNING_CONSUMER_ENABLED` (true).

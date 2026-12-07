@@ -49,7 +49,7 @@ import java.util.UUID;
 @Service
 public class ApplyAssessmentResultUseCase {
     private static final Logger log = LoggerFactory.getLogger(ApplyAssessmentResultUseCase.class);
-    private static final Set<String> REVIEWED_TYPES = Set.of("TOPIC_GATE", "COURSE_GATE", "MOCK", "QUIZ");
+    private static final Set<String> REVIEWED_TYPES = Set.of("TOPIC_GATE", "COURSE_GATE", "MOCK");
 
     private final LearnerLock lock;
     private final KnowledgeEvidenceRepository evidence;
