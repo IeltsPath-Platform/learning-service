@@ -389,6 +389,24 @@ public class JdbcReviewItemRepository implements ReviewItemRepository {
                 """, params) == 1;
     }
 
+    @Override
+    public Optional<UUID> sourceSubmissionOf(UUID userId, UUID reviewId) {
+        return jdbc.queryForList("""
+                SELECT source_submission_id FROM review_items
+                WHERE id = :reviewId AND user_id = :userId AND source_submission_id IS NOT NULL
+                """, Map.of("reviewId", reviewId, "userId", userId), UUID.class).stream().findFirst();
+    }
+
+    @Override
+    public Optional<UUID> lessonOfOpenWritingSet(UUID userId, UUID packageId) {
+        return jdbc.queryForList("""
+                SELECT r.lesson_id FROM review_items r
+                JOIN review_sets s ON s.review_item_id = r.id AND s.submitted_at IS NULL
+                WHERE r.user_id = :userId AND r.status = 'PENDING' AND r.trigger_kind = 'WRITING_CRITERION'
+                  AND s.package_id = :packageId
+                """, Map.of("userId", userId, "packageId", packageId), UUID.class).stream().findFirst();
+    }
+
     /** Called once per loaded review: inserts the set it assigned, closes the set it answered, then the status. */
     @Override
     public void save(ReviewItem review) {

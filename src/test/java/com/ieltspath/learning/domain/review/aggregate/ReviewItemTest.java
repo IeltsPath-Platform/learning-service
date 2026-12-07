@@ -252,6 +252,93 @@ class ReviewItemTest {
         assertThatThrownBy(review::release).isInstanceOf(IllegalStateException.class);
     }
 
+    private static ReviewItem writing(boolean blocking) {
+        return ReviewItem.restore(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
+                ReviewStatus.PENDING, null, 0, LearningSkill.WRITING, ReviewStage.PRACTICE, null, 0, "WRITING_CRITERION",
+                blocking);
+    }
+
+    @Test
+    void aWritingReviewStartsWithItsReminderAndOnlyAWritingReviewHasOne() {
+        ReviewItem review = writing(false);
+        assertTrue(review.isWritingReview());
+
+        review.startWithReminder();
+
+        assertEquals(ReviewStage.THEORY, review.stage());
+        assertEquals(TheoryReason.WRONG_IN_LESSON, review.theoryReason());
+        assertThatThrownBy(review::startWithReminder).isInstanceOf(IllegalStateException.class);
+        assertFalse(optional("PRACTICE").isWritingReview());
+        assertThatThrownBy(() -> optional("PRACTICE").startWithReminder()).isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    void aWritingReviewIsClosedByAPassedFirstEssay() {
+        ReviewItem review = writing(true);
+        review.startWithReminder();
+        review.completeTheory();
+        UUID set = assign(review);
+
+        assertEquals(ReviewStatus.DONE, review.recordWritingResult(set, UUID.randomUUID(), true));
+
+        assertEquals(0, review.failedSets());
+        assertThat(review.answeredSet()).get().satisfies(answered -> assertThat(answered.passed()).isTrue());
+        assertThat(review.openSet()).isEmpty();
+    }
+
+    @Test
+    void aFailedPromptSendsTheLearnerBackToTheReminderAndTheSecondFailureMakesABlockingReviewOptional() {
+        ReviewItem review = writing(true);
+
+        assertEquals(ReviewStatus.PENDING, review.recordWritingResult(assign(review), UUID.randomUUID(), false));
+        assertEquals(1, review.failedSets());
+        assertEquals(ReviewStage.THEORY, review.stage());
+        assertEquals(TheoryReason.SECOND_FAIL, review.theoryReason());
+        assertTrue(review.blocking());
+        review.completeTheory();
+
+        assertEquals(ReviewStatus.PENDING, review.recordWritingResult(assign(review), UUID.randomUUID(), false));
+        assertEquals(2, review.failedSets());
+        assertFalse(review.blocking());
+        assertTrue(review.unblocked());
+        assertTrue(review.justUnblocked());
+        assertEquals(TheoryReason.REPEATED_FAIL, review.theoryReason());
+    }
+
+    @Test
+    void anOptionalWritingReviewThatFailsTwoPromptsIsSkipped() {
+        ReviewItem review = writing(false);
+        review.recordWritingResult(assign(review), UUID.randomUUID(), false);
+        review.completeTheory();
+
+        assertEquals(ReviewStatus.SKIPPED, review.recordWritingResult(assign(review), UUID.randomUUID(), false));
+    }
+
+    @Test
+    void aWritingReviewWithNoPromptLeftStopsBlockingOrIsSkipped() {
+        ReviewItem blocking = writing(true);
+        blocking.writingPoolExhausted();
+        assertEquals(ReviewStatus.PENDING, blocking.status());
+        assertFalse(blocking.blocking());
+        assertTrue(blocking.unblocked());
+
+        ReviewItem suggestion = writing(false);
+        suggestion.writingPoolExhausted();
+        assertEquals(ReviewStatus.SKIPPED, suggestion.status());
+        assertThatThrownBy(() -> optional("PRACTICE").writingPoolExhausted()).isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    void aWritingResultNeedsTheOpenSetOfAWritingReview() {
+        ReviewItem review = writing(false);
+        assertThatThrownBy(() -> review.recordWritingResult(UUID.randomUUID(), UUID.randomUUID(), true))
+                .isInstanceOf(IllegalStateException.class);
+        ReviewItem practice = optional("PRACTICE");
+        UUID set = assign(practice);
+        assertThatThrownBy(() -> practice.recordWritingResult(set, UUID.randomUUID(), true))
+                .isInstanceOf(IllegalStateException.class);
+    }
+
     @Test
     void finishedReviewsAreFinal() {
         ReviewItem review = pending(0);

@@ -120,7 +120,7 @@ class SubmitPracticeAttemptUseCaseTest {
                 criterion("CC", cc, "5.5"), criterion("LR", lr, "5.0"), criterion("GRA", gra, "4.5")),
                 List.of(), "Summary", new BigDecimal("5.0")));
         when(essays.latestForPractice(userId, attemptId)).thenReturn(Map.of(essayId, essay));
-        when(content.practiceSetAvailability(anyList(), anyList(), eq(3))).thenReturn(Map.of(lr, 3, gra, 3));
+        when(content.shortWritingAvailability(anyList(), anyList())).thenReturn(Map.of(lr, 3, gra, 3));
         when(gamification.recordCorrectAnswers(any(), any(), anyList(), any())).thenReturn(new GamificationSummary(0, false, 0, 1, false));
         when(gamification.current(userId)).thenReturn(new GamificationSummary(0, false, 0, 1, false));
         when(hearts.lose(userId, 0)).thenReturn(new HeartsService.Snapshot(5, 5, null, 5));

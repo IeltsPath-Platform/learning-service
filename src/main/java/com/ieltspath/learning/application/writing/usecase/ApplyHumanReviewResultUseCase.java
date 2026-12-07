@@ -206,7 +206,7 @@ public class ApplyHumanReviewResultUseCase {
         Map<UUID, Integer> availability = Map.of();
         List<ErrorTrapReviews.PlannedTrap> trapPlan = List.of();
         if (!essay.isFree()) {
-            availability = criterionReviews.availabilityOf(learnerId, failed);
+            availability = criterionReviews.writingAvailabilityOf(learnerId, failed);
             trapPlan = errorTrapReviews.plan(learnerId, essay.lessonId(), outcome.traps().stream()
                     .map(t -> new ErrorTrapReviews.MarkedErrorTrap(t.code(), t.trapKnowledgePointId(), t.count())).toList());
         }

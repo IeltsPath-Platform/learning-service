@@ -25,11 +25,14 @@ import com.ieltspath.learning.domain.writing.service.WritingErrorCriteria;
  * only the judged points: one it could not assess gets no evidence at all.
  */
 public final class WritingEvidenceRule {
+    /** The code of a failed point whose judgment names none. */
+    static final String TASK_JUDGMENT_CODE = "TASK_KNOWLEDGE_POINT";
 
     /**
      * {@code correctByKnowledgePoint} lists question points first, then criterion points, then judged sub points;
      * a point appears once. {@code criterionKnowledgePoints} are points decided by a criterion band or sub judgment.
-     * {@code failedCriteria} contains only mapped rubric criteria below the pass band, never judged sub points.
+     * {@code failedCriteria} lists the mapped rubric criteria below the pass band (with their band) and then the question
+     * points the grade judged FAIL (no band); never the judged sub points of an older grade.
      */
     public record Outcome(Map<UUID, Boolean> correctByKnowledgePoint, Set<UUID> criterionKnowledgePoints,
                           String dominantErrorCode, List<FailedWritingCriterion> failedCriteria) {
@@ -83,13 +86,20 @@ public final class WritingEvidenceRule {
         }
         // The question's own points: a judgment overrides the essay's pass. It is not a criterion result, so it does not
         // join the points that criterion evidence alone decides.
+        Set<UUID> judgedFailed = new LinkedHashSet<>();
         if (grade != null) {
             for (WritingGrade.KnowledgeJudgment judgment : grade.taskKnowledgePointJudgments()) {
                 if (judgment == null || judgment.knowledgePointId() == null
                         || judgment.judgment() == WritingGrade.Judgment.NOT_ASSESSED) continue;
                 UUID kp = judgment.knowledgePointId();
                 if (decidedByCriteria.contains(kp) || decidedByJudgments.contains(kp)) continue;
-                correct.put(kp, judgment.judgment() == WritingGrade.Judgment.PASS);
+                boolean right = judgment.judgment() == WritingGrade.Judgment.PASS;
+                correct.put(kp, right);
+                // A point the grade judged FAIL is weak whether or not the answer has bands; the review can practise it.
+                if (!right && judgedFailed.add(kp)) {
+                    failedCriteria.add(FailedWritingCriterion.judgedFail(kp,
+                            judgment.code() == null || judgment.code().isBlank() ? TASK_JUDGMENT_CODE : judgment.code()));
+                }
             }
         }
         Set<UUID> decidedPoints = new LinkedHashSet<>(decidedByCriteria);

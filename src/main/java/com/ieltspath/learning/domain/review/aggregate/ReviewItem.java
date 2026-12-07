@@ -37,6 +37,9 @@ public final class ReviewItem {
     private boolean unblocked;
     private boolean justUnblocked;
     private static final String PRACTICE_TRIGGER = "PRACTICE";
+    private static final String WRITING_TRIGGER = "WRITING_CRITERION";
+    /** A Writing review gives up after this many failed prompts: a blocking one becomes optional. */
+    public static final int WRITING_FAILED_PROMPT_LIMIT = 2;
     private ReviewStatus status;
     private ReviewStage stage;
     private TheoryReason theoryReason;
@@ -137,6 +140,64 @@ public final class ReviewItem {
         if (!isFresh()) throw new IllegalStateException("Review has already started");
         stage = ReviewStage.THEORY;
         theoryReason = Objects.requireNonNull(reason, "reason");
+    }
+
+    /**
+     * A review of a Writing point raised by an essay. It is practised by one new short writing prompt at a time, each
+     * preceded by a reminder of the point (the theory stage), and is decided by the learner's first graded essay on the
+     * prompt rather than by a multiple-choice score.
+     */
+    public boolean isWritingReview() {
+        return WRITING_TRIGGER.equals(triggerKind);
+    }
+
+    /** Sends a fresh Writing review to the reminder before its first prompt; it may be blocking or optional. */
+    public void startWithReminder() {
+        if (!isWritingReview()) throw new IllegalStateException("Only a Writing review has a reminder");
+        if (!isFresh()) throw new IllegalStateException("Review has already started");
+        stage = ReviewStage.THEORY;
+        theoryReason = TheoryReason.WRONG_IN_LESSON;
+    }
+
+    /**
+     * Records the first graded essay on the open prompt: a pass closes the review. A failed prompt sends the learner
+     * back to the reminder (which then shows the newest failed sentence) for the next prompt. The second failed prompt
+     * makes a blocking review optional; an optional review that fails twice is SKIPPED.
+     */
+    public ReviewStatus recordWritingResult(UUID setId, UUID requestId, boolean passed) {
+        if (!isWritingReview()) throw new IllegalStateException("Only a Writing review is decided by an essay");
+        if (!acceptsAnswersFor(setId)) throw new IllegalStateException("Review set is closed");
+        openSet.close(requestId, passed ? 1 : 0, 1, passed);
+        answeredSet = openSet;
+        openSet = null;
+        if (passed) {
+            status = ReviewStatus.DONE;
+            return status;
+        }
+        failedSets++;
+        boolean limitReached = failedSets >= WRITING_FAILED_PROMPT_LIMIT;
+        if (limitReached && !blocking) {
+            status = ReviewStatus.SKIPPED;
+            return status;
+        }
+        if (limitReached) release();
+        stage = ReviewStage.THEORY;
+        theoryReason = limitReached ? TheoryReason.REPEATED_FAIL : TheoryReason.SECOND_FAIL;
+        return status;
+    }
+
+    /**
+     * No unseen prompt is left for the point: a blocking review stops blocking and stays in the list, an optional one
+     * is SKIPPED so the learner is never stuck.
+     */
+    public void writingPoolExhausted() {
+        if (!isWritingReview()) throw new IllegalStateException("Only a Writing review has a prompt pool");
+        requirePending();
+        if (blocking) {
+            release();
+        } else {
+            status = ReviewStatus.SKIPPED;
+        }
     }
 
     /** Whether {@code setId} is this review's open set, the only one that may be answered. */

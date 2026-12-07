@@ -54,7 +54,7 @@ class GetReviewUseCaseTest {
     private final UUID versionId = UUID.randomUUID();
     private final GetReviewUseCase useCase = new GetReviewUseCase(content, content, lock, reviews, attempts, practice,
             mock(FirstAttemptMistakes.class), mock(DiagnosticRepository.class), mock(DiagnosticFlow.class), null, null,
-            null, diagnosticPreparation, ReviewSettings.defaults(), manager);
+            null, diagnosticPreparation, ReviewSettings.defaults(), manager, mock(GetWritingReviewUseCase.class));
 
     GetReviewUseCaseTest() {
         when(manager.getTransaction(any())).thenAnswer(call -> {

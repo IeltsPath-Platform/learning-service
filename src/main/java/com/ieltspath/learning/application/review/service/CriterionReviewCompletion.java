@@ -37,11 +37,12 @@ public class CriterionReviewCompletion {
                     Collection<FailedWritingCriterion> speaking) {
         if (lessonId == null || (writing.isEmpty() && speaking.isEmpty())) return;
         try {
-            Map<UUID, Integer> writingAvailable = reviews.availabilityOf(userId, writing);
+            Map<UUID, Integer> writingAvailable = reviews.writingAvailabilityOf(userId, writing);
             Map<UUID, Integer> speakingAvailable = reviews.availabilityOf(userId, speaking);
             transaction.executeWithoutResult(status -> {
                 lock.lock(userId);
                 if (!writing.isEmpty()) {
+                    reviews.promoteRepeated(userId, writing);
                     reviews.createWithAvailability(userId, lessonId, writing, reviews.writingLimit(), writingAvailable);
                 }
                 if (!speaking.isEmpty()) {

@@ -90,7 +90,8 @@ class SubmitReviewUseCaseTest {
     private final KnowledgePointCatalogRepository catalog = mock(KnowledgePointCatalogRepository.class);
     private final SubmitReviewUseCase useCase = new SubmitReviewUseCase(content, lock, evidence, reviews, attempts,
             submissions, practice, questionEvents, masteryProfiles, recorder, errorTrapEvidence,
-            ReviewSettings.defaults(), trapReviews, manager, new WritingObjectiveFilter(catalog));
+            ReviewSettings.defaults(), trapReviews, manager, new WritingObjectiveFilter(catalog),
+            mock(SubmitWritingReviewUseCase.class));
 
     SubmitReviewUseCaseTest() {
         when(manager.getTransaction(any())).thenAnswer(call -> {

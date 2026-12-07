@@ -66,19 +66,53 @@ public class WritingCriterionReviews {
         reviews.insertCriterionPending(userId, lessonId, LearningSkill.SPEAKING, SPEAKING_TRIGGER, selected);
     }
 
-    /** As {@link #create(UUID, UUID, Collection)} with at most {@code maxReviews} new reviews, for callers that share a cap. */
     /**
      * The practice sets still unseen for the points of these weak criteria. Read before the learner's lock and transaction, as
      * {@link #createWithAvailability} needs it: a Content call never runs under the lock.
      */
     public Map<UUID, Integer> availabilityOf(UUID userId, Collection<FailedWritingCriterion> failedCriteria) {
+        return availabilityOf(userId, failedCriteria, LearningSkill.SPEAKING);
+    }
+
+    /**
+     * As {@link #availabilityOf(UUID, Collection)} for Writing criteria, whose review is a short writing prompt of one
+     * question rather than a multiple-choice set of three or more.
+     */
+    public Map<UUID, Integer> writingAvailabilityOf(UUID userId, Collection<FailedWritingCriterion> failedCriteria) {
+        return availabilityOf(userId, failedCriteria, LearningSkill.WRITING);
+    }
+
+    private Map<UUID, Integer> availabilityOf(UUID userId, Collection<FailedWritingCriterion> failedCriteria,
+                                              LearningSkill skill) {
         if (failedCriteria.isEmpty()) return Map.of();
         List<UUID> pointIds = candidatePoints(failedCriteria, Set.of());
+        return unseenSets(userId, pointIds, skill);
+    }
+
+    /** The unseen sets of these points: short writing prompts for Writing, sets of at least three questions otherwise. */
+    private Map<UUID, Integer> unseenSets(UUID userId, List<UUID> pointIds, LearningSkill skill) {
         Set<UUID> excluded = new HashSet<>(attempts.revealedPackageIds(userId));
         excluded.addAll(reviews.assignedPackageIds(userId));
-        Map<UUID, Integer> available = content.practiceSetAvailability(pointIds,
-                excluded.stream().sorted(Comparator.comparing(UUID::toString)).toList(), MIN_SET_QUESTIONS);
+        List<UUID> excludedList = excluded.stream().sorted(Comparator.comparing(UUID::toString)).toList();
+        Map<UUID, Integer> available = skill == LearningSkill.WRITING
+                ? content.shortWritingAvailability(pointIds, excludedList)
+                : content.practiceSetAvailability(pointIds, excludedList, MIN_SET_QUESTIONS);
         return available == null ? Map.of() : available;
+    }
+
+    /**
+     * Makes blocking the learner's optional Writing reviews of points that another counted essay found weak again: the
+     * point stays weak, so the review is no longer a suggestion. A review raised by the same essay is not a second grade
+     * and stays optional. Run under the learner lock, before the new reviews of the essay are created.
+     */
+    public void promoteRepeated(UUID userId, Collection<FailedWritingCriterion> failedCriteria) {
+        Map<UUID, Set<UUID>> pointsByEssay = new java.util.LinkedHashMap<>();
+        for (FailedWritingCriterion criterion : failedCriteria) {
+            if (criterion.sourceSubmissionId() == null) continue;
+            pointsByEssay.computeIfAbsent(criterion.sourceSubmissionId(), essay -> new HashSet<>())
+                    .add(criterion.knowledgePointId());
+        }
+        pointsByEssay.forEach((essay, points) -> reviews.promoteCriterionReviewsToBlocking(userId, points, essay));
     }
 
     /** As {@link #create(UUID, UUID, Collection, int)} with the availability read by {@link #availabilityOf}; no Content call. */
@@ -107,12 +141,8 @@ public class WritingCriterionReviews {
                 .collect(Collectors.toSet());
         List<UUID> pointIds = candidatePoints(failedCriteria, pending);
         if (pointIds.isEmpty()) return;
-        Set<UUID> excluded = new HashSet<>(attempts.revealedPackageIds(userId));
-        excluded.addAll(reviews.assignedPackageIds(userId));
-        Map<UUID, Integer> available = content.practiceSetAvailability(pointIds,
-                excluded.stream().sorted(Comparator.comparing(UUID::toString)).toList(), MIN_SET_QUESTIONS);
-        List<FailedWritingCriterion> selected = rule.select(failedCriteria, pending,
-                available == null ? Map.of() : available, maxReviews);
+        Map<UUID, Integer> available = unseenSets(userId, pointIds, skill);
+        List<FailedWritingCriterion> selected = rule.select(failedCriteria, pending, available, maxReviews);
         reviews.insertCriterionPending(userId, lessonId, skill, triggerKind, selected);
     }
 

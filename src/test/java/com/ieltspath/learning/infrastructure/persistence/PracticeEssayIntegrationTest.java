@@ -7,7 +7,6 @@ import com.ieltspath.learning.application.practice.usecase.GetLessonPracticeSets
 import com.ieltspath.learning.application.practice.usecase.GetPracticeAttemptUseCase;
 import com.ieltspath.learning.application.practice.usecase.StartPracticeAttemptUseCase;
 import com.ieltspath.learning.application.practice.usecase.SubmitPracticeAttemptUseCase;
-import com.ieltspath.learning.application.review.command.SubmitReviewCommand;
 import com.ieltspath.learning.application.review.usecase.GetReviewBasketUseCase;
 import com.ieltspath.learning.application.review.usecase.GetReviewUseCase;
 import com.ieltspath.learning.application.review.usecase.StartBasketReviewUseCase;
@@ -369,25 +368,11 @@ class PracticeEssayIntegrationTest {
                 + "AND question_version_id=?", Integer.class, USER, ESSAY), "the second package wrote no essay evidence");
 
         var lrReview = pending.stream().filter(review -> review.knowledgePointId().equals(LR_KP)).findFirst().orElseThrow();
-        UUID reviewPackage = UUID.randomUUID(), reviewVersion = UUID.randomUUID();
-        List<UUID> reviewQuestions = List.of(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID());
-        when(content.searchPracticeSets(eq(LR_KP), anyList(), eq(3), eq(1), eq(LESSON)))
-                .thenReturn(List.of(new PracticeSet(reviewPackage, reviewVersion, "PS-WCR-LR-A", 3, 3)));
-        when(content.getPackageVersion(reviewVersion)).thenReturn(new PackageVersion(reviewVersion, reviewPackage,
-                "PRACTICE_SET", null, Map.of(), List.of(new Section(UUID.randomUUID(), "Vocabulary practice", "WRITING", null,
-                0, null, reviewQuestions.stream().map(questionId -> new Item(questionId, 0, "Pick", List.of(new Option("A", "Correct", 0)),
-                        Map.of("type", "CHOICE", "correct", "A"), "Explanation", BigDecimal.ONE,
-                        List.of(new KnowledgePointMapping(LR_KP, BigDecimal.ONE)))).toList()))));
+        // A Writing point is reviewed by writing one new short prompt, never by a multiple-choice set. Content has no unseen
+        // short prompt for the point, so the optional review is skipped and writes no evidence.
         var opened = startBasketReview.execute(USER, LR_KP);
         assertEquals(lrReview.reviewId(), opened.reviewId());
-        assertEquals(reviewPackage, opened.set().packageId());
-        assertEquals(opened.set().reviewSetId(), getReview.execute(USER, lrReview.reviewId()).set().reviewSetId());
-        verify(content, atLeastOnce()).searchPracticeSets(eq(LR_KP), anyList(), eq(3), eq(1), eq(LESSON));
-
-        var result = submitReview.execute(USER, lrReview.reviewId(), new SubmitReviewCommand(opened.set().reviewSetId(),
-                UUID.randomUUID(), reviewQuestions.stream().map(id -> new SubmitExerciseCommand.Answer(id, "A")).toList()));
-        assertEquals("DONE", result.reviewStatus());
-        // A multiple-choice review of a Writing point completes the review but is no mastery evidence: only writing is.
+        assertNull(opened.set(), "no multiple-choice set is offered for a Writing point");
         assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM kp_evidence WHERE user_id=? AND kp_id=? "
                 + "AND source='review_set'", Integer.class, USER, LR_KP));
         assertEquals(before, practiceSets.execute(USER, LESSON).practiceStatus());
@@ -417,7 +402,7 @@ class PracticeEssayIntegrationTest {
                 Map.of("type", "ESSAY", "task", "TASK_1", "minWords", 150, "passBand", 5.5, "chartFacts", "Values rose from ten to twenty."),
                 "Model", null, BigDecimal.ONE, List.of(new KnowledgePointMapping(KP_WRITING, BigDecimal.ONE)), null,
                 List.of(new WritingImage("https://example.test/chart.png", "Chart")), ESSAY_QUESTION))))));
-        when(content.practiceSetAvailability(anyList(), anyList(), eq(3))).thenReturn(Map.of(LR_KP, 3, GRA_KP, 3));
+        when(content.shortWritingAvailability(anyList(), anyList())).thenReturn(Map.of(LR_KP, 3, GRA_KP, 3));
         when(llm.completeJson(any(), any())).thenReturn("{\"criteria\":[" + bandJson("TA", "5.5") + ","
                 + bandJson("CC", "5.5") + "," + bandJson("LR", "5.0") + "," + bandJson("GRA", "4.5")
                 + "],\"corrections\":[],\"summary\":\"ok\",\"focus\":[]}");

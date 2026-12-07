@@ -74,6 +74,7 @@ public class SubmitReviewUseCase {
     private final TrapReviewCompletion trapReviews;
     private final ReviewSettings reviewSettings;
     private final WritingObjectiveFilter writingFilter;
+    private final SubmitWritingReviewUseCase writingReview;
     private final TransactionTemplate transaction;
     private final ItemGrading grading = new ItemGrading();
 
@@ -84,7 +85,9 @@ public class SubmitReviewUseCase {
                                MasteryProfileUpdater masteryProfiles,
                                GamificationRecorder gamificationRecorder, ErrorTrapEvidence errorTrapEvidence,
                                ReviewSettings reviewSettings, TrapReviewCompletion trapReviews,
-                               PlatformTransactionManager transactionManager, WritingObjectiveFilter writingFilter) {
+                               PlatformTransactionManager transactionManager, WritingObjectiveFilter writingFilter,
+                               SubmitWritingReviewUseCase writingReview) {
+        this.writingReview = writingReview;
         this.writingFilter = writingFilter;
         this.trapReviews = trapReviews;
         this.reviewSettings = reviewSettings;
@@ -104,6 +107,8 @@ public class SubmitReviewUseCase {
 
     public ReviewSubmissionResult execute(UUID userId, UUID reviewId, SubmitReviewCommand command) {
         ReviewItem owned = ownedReview(userId, reviewId);
+        // A review of a Writing point is decided by an essay, not by graded answers.
+        if (owned.isWritingReview()) return writingReview.execute(userId, reviewId, command);
         var saved = submissions.find(command.requestId());
         if (saved.isPresent()) {
             var submission = saved.get();

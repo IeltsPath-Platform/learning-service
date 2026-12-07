@@ -67,6 +67,7 @@ public class GetReviewUseCase {
     private final DiagnosticPreparation diagnosticPreparation;
     private final ReviewSettings reviewSettings;
     private final TransactionTemplate transaction;
+    private final GetWritingReviewUseCase writingReview;
     private final TheoryFocus theoryFocus = new TheoryFocus();
 
     @Autowired
@@ -76,7 +77,8 @@ public class GetReviewUseCase {
                             DiagnosticFlow diagnosticFlow, ErrorTrapCatalog errorTraps,
                             MasteryProfileRepository profiles, ErrorTypeTexts errorTypeTexts,
                             DiagnosticPreparation diagnosticPreparation, ReviewSettings reviewSettings,
-                            PlatformTransactionManager transactionManager) {
+                            PlatformTransactionManager transactionManager, GetWritingReviewUseCase writingReview) {
+        this.writingReview = writingReview;
         this.reviewSettings = reviewSettings;
         this.diagnostics = diagnostics;
         this.diagnosticFlow = diagnosticFlow;
@@ -100,6 +102,8 @@ public class GetReviewUseCase {
 
     /** Uses the candidate list prepared by a new basket start, so its access and reserve checks apply to the first set. */
     public ReviewResult execute(UUID userId, UUID reviewId, List<PracticeSet> preparedCandidates) {
+        // A review of a Writing point is a short writing prompt, not a multiple-choice set: it has its own flow.
+        if (ownedReview(userId, reviewId).isWritingReview()) return writingReview.execute(userId, reviewId);
         for (int retry = 0; retry < 2; retry++) {
             ReviewItem snapshot = ownedReview(userId, reviewId);
             Prepared prepared = prepare(userId, snapshot, preparedCandidates);

@@ -9,6 +9,7 @@ import com.ieltspath.learning.application.writing.service.EssaySubmissionFlow;
 import com.ieltspath.learning.application.writing.service.WritingSubmissionViewAssembler;
 import com.ieltspath.learning.domain.practice.aggregate.PracticeAttempt;
 import com.ieltspath.learning.domain.practice.repository.PracticeAttemptRepository;
+import com.ieltspath.learning.domain.review.repository.ReviewItemRepository;
 import com.ieltspath.learning.domain.shared.vo.LearningSkill;
 import com.ieltspath.learning.domain.writing.aggregate.WritingSubmission;
 import com.ieltspath.learning.domain.writing.repository.HumanReviewRequestRepository;
@@ -49,7 +50,8 @@ class SubmitPracticeEssayExaminerGuardTest {
     @BeforeEach
     void setUp() {
         useCase = new SubmitPracticeEssayUseCase(attempts, content, mock(PracticeAccess.class), mock(LearnerLock.class),
-                essays, flow, mock(PlatformTransactionManager.class), mock(WritingSubmissionViewAssembler.class), requests);
+                essays, flow, mock(PlatformTransactionManager.class), mock(WritingSubmissionViewAssembler.class), requests,
+                mock(ReviewItemRepository.class));
         item = new LearningContentClient.Item(QUESTION, 1, "Should cities plant trees?", null,
                 Map.of("type", "ESSAY", "task", "TASK_2", "passBand", 6.0), null, null, BigDecimal.ONE, List.of(), null, List.of(),
                 UUID.randomUUID());

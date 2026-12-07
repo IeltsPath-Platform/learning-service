@@ -50,6 +50,22 @@ public interface PracticeContent {
         return searchPracticeSets(knowledgePointId, excludePackageIds, minQuestions, limit, preferredLessonId);
     }
 
+    /**
+     * The review prompts still unseen per point: packages of exactly one short writing question, none of which is in
+     * {@code excludePackageIds}. A prompt has one question, so the usual minimum of three does not apply. Content that does
+     * not know the short-writing filter counts every set with a matching question, so a caller must treat the count as an
+     * upper bound and check the sets it gets ({@link #searchShortWritingSets}).
+     */
+    default Map<UUID, Integer> shortWritingAvailability(List<UUID> knowledgePointIds, List<UUID> excludePackageIds) {
+        return practiceSetAvailability(knowledgePointIds, excludePackageIds, 1);
+    }
+
+    /** The unseen review prompts of one point, as {@link #shortWritingAvailability}; only sets of one question are returned. */
+    default List<PracticeSet> searchShortWritingSets(UUID knowledgePointId, List<UUID> excludePackageIds, int limit) {
+        return searchPracticeSets(knowledgePointId, excludePackageIds, 1, limit).stream()
+                .filter(set -> set.questionCount() == 1).toList();
+    }
+
     PackageVersion getPackageVersion(UUID versionId);
 
     /**

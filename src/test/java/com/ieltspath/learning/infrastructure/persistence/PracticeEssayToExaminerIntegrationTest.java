@@ -271,7 +271,7 @@ class PracticeEssayToExaminerIntegrationTest {
 
     @Test
     void anAttemptSubmitsOnceTheExaminerHasGradedItsEssayAndCountsTheExaminersPass() {
-        when(content.practiceSetAvailability(anyList(), anyList(), anyInt())).thenAnswer(invocation ->
+        when(content.shortWritingAvailability(anyList(), anyList())).thenAnswer(invocation ->
                 invocation.<List<UUID>>getArgument(0).stream().collect(java.util.stream.Collectors.toMap(p -> p, p -> 3)));
         var sent = sendToExaminer.execute(user, attempt, question, UUID.randomUUID(), ESSAY, examiner);
         applyResult.execute(examinerResult(sent.submissionId(), "6.5", "5.0"));
@@ -284,7 +284,7 @@ class PracticeEssayToExaminerIntegrationTest {
 
     @Test
     void examinerFirstThenSubmitWritesNoCriterionEvidenceOrReviewTwice() {
-        when(content.practiceSetAvailability(anyList(), anyList(), anyInt())).thenAnswer(invocation ->
+        when(content.shortWritingAvailability(anyList(), anyList())).thenAnswer(invocation ->
                 invocation.<List<UUID>>getArgument(0).stream().collect(java.util.stream.Collectors.toMap(p -> p, p -> 3)));
         var sent = sendToExaminer.execute(user, attempt, question, UUID.randomUUID(), ESSAY, examiner);
         applyResult.execute(examinerResult(sent.submissionId(), "6.5", "5.0"));

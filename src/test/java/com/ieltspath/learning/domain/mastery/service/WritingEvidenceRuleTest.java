@@ -335,6 +335,49 @@ class WritingEvidenceRuleTest {
     }
 
     @Test
+    void aShortAnswerPointJudgedFailIsAWeakPointWithoutABand() {
+        var grade = shortGrade(taskJudgment(QUESTION_KP, WritingGrade.Judgment.FAIL));
+
+        var failed = rule.derive(List.of(QUESTION_KP), null, false, grade).failedCriteria();
+
+        assertEquals(1, failed.size());
+        assertEquals(QUESTION_KP, failed.getFirst().knowledgePointId());
+        assertEquals("TASK", failed.getFirst().code());
+        assertNull(failed.getFirst().band());
+    }
+
+    @Test
+    void aPassedOrUnassessedJudgmentAddsNoWeakPoint() {
+        var passed = shortGrade(taskJudgment(QUESTION_KP, WritingGrade.Judgment.PASS));
+        var unassessed = shortGrade(taskJudgment(QUESTION_KP, WritingGrade.Judgment.NOT_ASSESSED));
+
+        assertTrue(rule.derive(List.of(QUESTION_KP), null, true, passed).failedCriteria().isEmpty());
+        assertTrue(rule.derive(List.of(QUESTION_KP), null, false, unassessed).failedCriteria().isEmpty());
+    }
+
+    @Test
+    void aFailedJudgmentWithoutACodeUsesTheTaskCode() {
+        var nameless = new WritingGrade.KnowledgeJudgment(QUESTION_KP, null, "Task point", WritingGrade.Judgment.FAIL,
+                "excerpt", "reason");
+        var grade = withTaskJudgments(grade(List.of(), List.of()), nameless);
+
+        var failed = rule.derive(List.of(QUESTION_KP), PASS, true, grade).failedCriteria();
+
+        assertEquals(List.of(WritingEvidenceRule.TASK_JUDGMENT_CODE), failed.stream().map(f -> f.code()).toList());
+    }
+
+    @Test
+    void aPointAlreadyFailedByItsCriterionBandIsNotListedTwice() {
+        var grade = withTaskJudgments(grade(List.of(criterion("CC", "5.0", CC)), List.of()),
+                taskJudgment(CC, WritingGrade.Judgment.FAIL));
+
+        var failed = rule.derive(List.of(CC), PASS, false, grade).failedCriteria();
+
+        assertEquals(1, failed.size());
+        assertEquals(new BigDecimal("5.0"), failed.getFirst().band());
+    }
+
+    @Test
     void aFailedCriterionCarriesThePointsOfItsOwnErrorsOnly() {
         UUID words = UUID.randomUUID(), articles = UUID.randomUUID();
         var corrections = List.of(

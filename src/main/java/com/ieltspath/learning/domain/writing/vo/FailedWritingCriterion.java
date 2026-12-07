@@ -10,15 +10,20 @@ import java.util.UUID;
  * is the essay whose grade found it weak; null when no essay did (a recorded answer, or a row stored before it was kept).
  * {@code reviewPoints} are the knowledge points of the errors this criterion's essay made most, best first; the review
  * takes the first one that can be practised and falls back to {@code knowledgePointId}. {@code reviewKnowledgePointId} is
- * the point a selected review will practise, null for the criterion's own point.
+ * the point a selected review will practise, null for the criterion's own point. {@code band} is null for a point the
+ * grade judged FAIL without a band (a short writing checklist or a knowledge point judgment of the essay).
  */
 public record FailedWritingCriterion(UUID knowledgePointId, String code, BigDecimal band, UUID sourceSubmissionId,
                                      List<UUID> reviewPoints, UUID reviewKnowledgePointId) {
     public FailedWritingCriterion {
         Objects.requireNonNull(knowledgePointId, "knowledgePointId");
         Objects.requireNonNull(code, "code");
-        Objects.requireNonNull(band, "band");
         reviewPoints = reviewPoints == null ? List.of() : List.copyOf(reviewPoints);
+    }
+
+    /** A point the grade judged FAIL, with no band to show for it. */
+    public static FailedWritingCriterion judgedFail(UUID knowledgePointId, String code) {
+        return new FailedWritingCriterion(knowledgePointId, code, null, null, List.of(), null);
     }
 
     public FailedWritingCriterion(UUID knowledgePointId, String code, BigDecimal band, UUID sourceSubmissionId) {

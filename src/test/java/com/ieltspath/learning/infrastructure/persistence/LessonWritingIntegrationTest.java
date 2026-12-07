@@ -600,7 +600,7 @@ class LessonWritingIntegrationTest {
         when(content.getTopicSequence()).thenReturn(List.of(new LearningContentClient.Topic(TOPIC, "WRITING",
                 "Writing", 900, null, List.of(kp(KP), kp(ESSAY_KP), kp(TR_KP), kp(CC_KP), kp(LR_KP), kp(GRA_KP)),
                 LearningSkill.WRITING, true)));
-        when(content.practiceSetAvailability(anyList(), anyList(), eq(3))).thenReturn(Map.of(LR_KP, 3, GRA_KP, 3));
+        when(content.shortWritingAvailability(anyList(), anyList())).thenReturn(Map.of(LR_KP, 3, GRA_KP, 3));
         topics.execute(USER);
         llmReplies(gradeWithBands("6.0", "6.0", "5.0", "4.5"));
         UUID requestId = UUID.randomUUID();
@@ -622,7 +622,7 @@ class LessonWritingIntegrationTest {
         var revision = sendRevision(USER, original.submissionId(), UUID.randomUUID(), ESSAY);
         assertEquals("GRADED", revision.status());
         assertEquals(0, count("review_items"));
-        verify(content, never()).practiceSetAvailability(anyList(), anyList(), anyInt());
+        verify(content, never()).shortWritingAvailability(anyList(), anyList());
     }
 
     @Test
@@ -635,7 +635,7 @@ class LessonWritingIntegrationTest {
                 "Writing", 900, null, List.of(kp(KP), kp(ESSAY_KP), kp(TR_KP), kp(CC_KP), kp(LR_KP), kp(GRA_KP),
                 new LearningContentClient.KnowledgePoint(wordsKp, "W70_LEXICAL_PRECISION", "Lexical precision",
                         "PROCEDURE", "WRITING", "Choose precise words", true)), LearningSkill.WRITING, true)));
-        when(content.practiceSetAvailability(anyList(), anyList(), eq(3))).thenReturn(Map.of(LR_KP, 3, wordsKp, 3));
+        when(content.shortWritingAvailability(anyList(), anyList())).thenReturn(Map.of(LR_KP, 3, wordsKp, 3));
         topics.execute(USER);
         llmReplies(gradeWithBands("6.0", "6.0", "5.0", "6.0").replace("\"corrections\":[{\"excerpt\":\"Cities should plant more trees\","
                 + "\"suggestion\":\"fix\",\"errorCode\":\"GRAMMAR\"}]", "\"corrections\":[{\"excerpt\":\"Cities should plant more trees\","
@@ -675,7 +675,7 @@ class LessonWritingIntegrationTest {
                         "PROCEDURE", "WRITING", "d", true),
                 new LearningContentClient.KnowledgePoint(otherKp, "V55_PARAPHRASE_WORDS", "Paraphrase",
                         "PROCEDURE", "WRITING", "d", true)), LearningSkill.WRITING, true)));
-        when(content.practiceSetAvailability(anyList(), anyList(), eq(3))).thenReturn(Map.of(LR_KP, 3, wordsKp, 3, otherKp, 3));
+        when(content.shortWritingAvailability(anyList(), anyList())).thenReturn(Map.of(LR_KP, 3, wordsKp, 3, otherKp, 3));
         topics.execute(USER);
         String first = gradeWithBands("6.0", "6.0", "5.0", "6.0").replace("\"errorCode\":\"GRAMMAR\"", "\"errorCode\":\"WORD_CHOICE\"");
         String second = gradeWithBands("6.0", "6.0", "5.0", "6.0").replace("\"errorCode\":\"GRAMMAR\"", "\"errorCode\":\"REPETITION\"");

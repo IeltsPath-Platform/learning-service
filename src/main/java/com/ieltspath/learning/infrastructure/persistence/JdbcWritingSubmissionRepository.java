@@ -93,6 +93,25 @@ public class JdbcWritingSubmissionRepository implements WritingSubmissionReposit
     }
 
     @Override
+    public Optional<WritingSubmission> firstGradedForPractice(UUID userId, UUID practiceAttemptId, UUID questionVersionId) {
+        return jdbc.query("SELECT " + COLUMNS + " FROM lesson_writing_submissions WHERE user_id = ? "
+                        + "AND practice_attempt_id = ? AND question_version_id = ? AND status = 'GRADED' "
+                        + "ORDER BY graded_at, id LIMIT 1",
+                this::submission, userId, practiceAttemptId, questionVersionId).stream().findFirst();
+    }
+
+    @Override
+    public Optional<WritingSubmission> latestFailedForReview(UUID userId, UUID reviewId) {
+        return jdbc.query("SELECT " + COLUMNS + " FROM lesson_writing_submissions WHERE id = ("
+                        + "SELECT w.id FROM lesson_writing_submissions w "
+                        + "JOIN practice_attempts a ON a.id = w.practice_attempt_id AND a.user_id = w.user_id "
+                        + "JOIN review_sets s ON s.package_id = a.package_id AND s.user_id = a.user_id "
+                        + "WHERE w.user_id = ? AND s.review_item_id = ? AND s.passed = FALSE AND w.status = 'GRADED' "
+                        + "ORDER BY s.submitted_at DESC, w.graded_at, w.id LIMIT 1)",
+                this::submission, userId, reviewId).stream().findFirst();
+    }
+
+    @Override
     public boolean save(WritingSubmission submission) {
         boolean written = submission.isNew() ? insert(submission) : update(submission);
         if (written) submission.persisted();

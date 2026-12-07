@@ -219,6 +219,28 @@ public class RestLearningContentClient implements LearningContentClient {
     }
 
     @Override
+    public Map<UUID, Integer> shortWritingAvailability(List<UUID> knowledgePointIds, List<UUID> excludePackageIds) {
+        Availability response = response(CallKind.READ, () -> restClient.post()
+                .uri(INTERNAL_PATH + "/practice-sets/availability")
+                .headers(this::forwardRequestHeaders)
+                .body(new ShortWritingAvailabilityRequest(knowledgePointIds, excludePackageIds, 1, true))
+                .retrieve().body(Availability.class));
+        return response.counts();
+    }
+
+    @Override
+    public List<PracticeSet> searchShortWritingSets(UUID knowledgePointId, List<UUID> excludePackageIds, int limit) {
+        List<PracticeSet> found = response(CallKind.READ, () -> restClient.post()
+                .uri(INTERNAL_PATH + "/practice-sets/search")
+                .headers(this::forwardRequestHeaders)
+                .body(new ShortWritingSearch(knowledgePointId, excludePackageIds, 1, limit, true))
+                .retrieve()
+                .body(new ParameterizedTypeReference<List<PracticeSet>>() { }));
+        // Content that does not know the filter returns every set of the point: keep only the one-question prompts.
+        return found == null ? List.of() : found.stream().filter(set -> set.questionCount() == 1).toList();
+    }
+
+    @Override
     public PackageVersion getPackageVersion(UUID versionId) {
         return get("/package-versions/{id}", new ParameterizedTypeReference<>() { }, versionId);
     }
@@ -317,6 +339,11 @@ public class RestLearningContentClient implements LearningContentClient {
                                   int minQuestions, int limit, UUID preferredLessonId, String trapErrorCode) {}
     private record AvailabilityRequest(List<UUID> knowledgePointIds, List<UUID> excludePackageIds,
                                        int minQuestions) {}
+    /** {@code shortWritingOnly} asks Content for sets of one short writing question; older Content ignores it. */
+    private record ShortWritingSearch(UUID knowledgePointId, List<UUID> excludePackageIds, int minQuestions, int limit,
+                                      boolean shortWritingOnly) {}
+    private record ShortWritingAvailabilityRequest(List<UUID> knowledgePointIds, List<UUID> excludePackageIds,
+                                                   int minQuestions, boolean shortWritingOnly) {}
     private record DifficultyRequest(List<UUID> questionVersionIds) {}
     private record Difficulties(Map<UUID, String> difficulties) {}
     private record SuggestionRequest(List<UUID> knowledgePointIds, java.math.BigDecimal maxBand) {}

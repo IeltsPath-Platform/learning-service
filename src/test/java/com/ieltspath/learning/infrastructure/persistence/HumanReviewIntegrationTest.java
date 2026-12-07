@@ -188,7 +188,7 @@ class HumanReviewIntegrationTest {
                 new LearningContentClient.RubricCriterion("TR", "Task response", "", 1, List.of(), taskResponse),
                 new LearningContentClient.RubricCriterion("CC", "Coherence", "", 2, List.of(), coherence)), List.of()));
         when(content.activeErrorTypes()).thenReturn(List.of());
-        when(content.practiceSetAvailability(anyList(), anyList(), anyInt())).thenAnswer(invocation ->
+        when(content.shortWritingAvailability(anyList(), anyList())).thenAnswer(invocation ->
                 invocation.<List<UUID>>getArgument(0).stream().collect(java.util.stream.Collectors.toMap(p -> p, p -> 3)));
 
         gradeWeak(coherence, "4.0", "6.5");
@@ -229,7 +229,7 @@ class HumanReviewIntegrationTest {
                 new LearningContentClient.RubricCriterion("TR", "Task response", "", 1, List.of(), taskResponse),
                 new LearningContentClient.RubricCriterion("CC", "Coherence", "", 2, List.of(), coherence)), List.of()));
         when(content.activeErrorTypes()).thenReturn(List.of());
-        when(content.practiceSetAvailability(anyList(), anyList(), anyInt())).thenAnswer(invocation ->
+        when(content.shortWritingAvailability(anyList(), anyList())).thenAnswer(invocation ->
                 invocation.<List<UUID>>getArgument(0).stream().collect(java.util.stream.Collectors.toMap(p -> p, p -> 3)));
     }
 

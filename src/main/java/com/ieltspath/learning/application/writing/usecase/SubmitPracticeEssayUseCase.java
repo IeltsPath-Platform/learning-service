@@ -13,6 +13,7 @@ import com.ieltspath.learning.application.writing.service.EssaySubmissionFlow;
 import com.ieltspath.learning.application.writing.service.WritingSubmissionViewAssembler;
 import com.ieltspath.learning.domain.practice.aggregate.PracticeAttempt;
 import com.ieltspath.learning.domain.practice.repository.PracticeAttemptRepository;
+import com.ieltspath.learning.domain.review.repository.ReviewItemRepository;
 import com.ieltspath.learning.domain.writing.aggregate.WritingSubmission;
 import com.ieltspath.learning.domain.writing.repository.HumanReviewRequestRepository;
 import com.ieltspath.learning.domain.writing.repository.WritingSubmissionRepository;
@@ -42,12 +43,15 @@ public class SubmitPracticeEssayUseCase {
     private final TransactionTemplate transaction;
     private final WritingSubmissionViewAssembler view;
     private final HumanReviewRequestRepository requests;
+    private final ReviewItemRepository reviews;
     private final Clock clock = Clock.systemUTC();
 
     public SubmitPracticeEssayUseCase(PracticeAttemptRepository attempts, PracticeContent content,
                                       PracticeAccess access, LearnerLock lock, WritingSubmissionRepository essays,
                                       EssaySubmissionFlow flow, PlatformTransactionManager transactionManager,
-                                      WritingSubmissionViewAssembler view, HumanReviewRequestRepository requests) {
+                                      WritingSubmissionViewAssembler view, HumanReviewRequestRepository requests,
+                                      ReviewItemRepository reviews) {
+        this.reviews = reviews;
         this.requests = requests;
         this.attempts = attempts;
         this.content = content;
@@ -116,11 +120,16 @@ public class SubmitPracticeEssayUseCase {
                                            com.ieltspath.learning.application.shared.port.LearningContentClient.Lesson lesson) {
         lock.lock(userId);
         PracticeAttempt attempt = owned(userId, attemptId);
+        UUID lessonId = attempt.lessonId();
         if (attempt.origin() == com.ieltspath.learning.domain.practice.vo.PracticeOrigin.FREE) {
-            throw new LearningRequestException(409, "FREE_PRACTICE_ESSAY_UNSUPPORTED",
-                    "Luyện tập tự do không hỗ trợ bài viết luận.");
+            // Free practice takes no essays, except the open prompt of a Writing review: that essay belongs to the
+            // review's lesson, which the learner has already done, so no lesson access is checked.
+            lessonId = reviews.lessonOfOpenWritingSet(userId, attempt.packageId()).orElseThrow(() ->
+                    new LearningRequestException(409, "FREE_PRACTICE_ESSAY_UNSUPPORTED",
+                            "Luyện tập tự do không hỗ trợ bài viết luận."));
+        } else {
+            access.require(userId, lesson);
         }
-        access.require(userId, lesson);
         // The examiner's grade of this question already counts toward mastery; an AI grade on top would count it twice.
         WritingSubmission latest = essays.latestForPractice(userId, attemptId).get(item.questionVersionId());
         if (latest != null && latest.status() == WritingSubmissionStatus.AWAITING_EXAMINER
@@ -141,7 +150,7 @@ public class SubmitPracticeEssayUseCase {
         Optional<WritingSubmission> existing = essays.findByRequestId(requestId);
         if (existing.isEmpty()) {
             WritingSubmission submission = WritingSubmission.startPractice(UUID.randomUUID(), userId,
-                    attempt.lessonId(), attemptId, requestId, essayText, words, EssayPrompts.of(item),
+                    lessonId, attemptId, requestId, essayText, words, EssayPrompts.of(item),
                     flow.pointCost(premium), now);
             essays.save(submission);
             return submission;

@@ -35,12 +35,13 @@ class WritingCriterionReviewsTest {
         when(reviews.findPending(userId)).thenReturn(List.of());
         when(attempts.revealedPackageIds(userId)).thenReturn(Set.of(revealed));
         when(reviews.assignedPackageIds(userId)).thenReturn(List.of(assigned));
-        when(content.practiceSetAvailability(anyList(), anyList(), eq(3))).thenReturn(Map.of(lr, 3, gra, 3, cc, 1));
+        when(content.shortWritingAvailability(anyList(), anyList())).thenReturn(Map.of(lr, 3, gra, 3, cc, 1));
 
         service.create(userId, lessonId, List.of(failed(lr, "LR", "5.0"), failed(gra, "GRA", "4.5"), failed(cc, "CC", "5.0")));
 
-        verify(content, times(1)).practiceSetAvailability(argThat(ids -> Set.copyOf(ids).equals(Set.of(lr, gra, cc))),
-                argThat(ids -> Set.copyOf(ids).equals(Set.of(revealed, assigned))), eq(3));
+        verify(content, times(1)).shortWritingAvailability(argThat(ids -> Set.copyOf(ids).equals(Set.of(lr, gra, cc))),
+                argThat(ids -> Set.copyOf(ids).equals(Set.of(revealed, assigned))));
+        verify(content, never()).practiceSetAvailability(anyList(), anyList(), anyInt());
         verify(reviews).insertCriterionPending(userId, lessonId, LearningSkill.WRITING, "WRITING_CRITERION",
                 List.of(failed(gra, "GRA", "4.5"), failed(cc, "CC", "5.0")));
     }
@@ -116,8 +117,8 @@ class WritingCriterionReviewsTest {
         when(reviews.findPending(userId)).thenReturn(List.of());
         when(attempts.revealedPackageIds(userId)).thenReturn(Set.of());
         when(reviews.assignedPackageIds(userId)).thenReturn(List.of());
-        when(content.practiceSetAvailability(anyList(), anyList(), eq(3))).thenReturn(Map.of(kp, 3));
-        var weak = failed(kp, "LR", "5.0").fromSubmission(essay);
+        when(content.shortWritingAvailability(anyList(), anyList())).thenReturn(Map.of(kp, 3));
+        var weak =failed(kp, "LR", "5.0").fromSubmission(essay);
 
         service.create(userId, lessonId, List.of(weak));
 
@@ -132,13 +133,13 @@ class WritingCriterionReviewsTest {
         UUID lr = UUID.randomUUID(), gra = UUID.randomUUID();
         when(attempts.revealedPackageIds(userId)).thenReturn(Set.of());
         when(reviews.assignedPackageIds(userId)).thenReturn(List.of());
-        when(content.practiceSetAvailability(anyList(), anyList(), eq(3))).thenReturn(Map.of(lr, 3, gra, 3));
-        var available = service.availabilityOf(userId, List.of(failed(lr, "LR", "5.0"), failed(gra, "GRA", "4.5")));
-        verify(content, times(1)).practiceSetAvailability(anyList(), anyList(), eq(3));
+        when(content.shortWritingAvailability(anyList(), anyList())).thenReturn(Map.of(lr, 3, gra, 3));
+        var available = service.writingAvailabilityOf(userId, List.of(failed(lr, "LR", "5.0"), failed(gra, "GRA", "4.5")));
+        verify(content, times(1)).shortWritingAvailability(anyList(), anyList());
 
         service.createWithAvailability(userId, lessonId, List.of(failed(lr, "LR", "5.0"), failed(gra, "GRA", "4.5")), 1, available);
 
-        verify(content, times(1)).practiceSetAvailability(anyList(), anyList(), eq(3));
+        verify(content, times(1)).shortWritingAvailability(anyList(), anyList());
         verify(reviews).insertCriterionPending(userId, lessonId, LearningSkill.WRITING, "WRITING_CRITERION",
                 List.of(failed(gra, "GRA", "4.5")));
     }
@@ -154,6 +155,30 @@ class WritingCriterionReviewsTest {
 
     @Test void noAvailabilityIsReadWhenNothingFailed() {
         assertEquals(Map.of(), service.availabilityOf(userId, List.of()));
+        assertEquals(Map.of(), service.writingAvailabilityOf(userId, List.of()));
         verifyNoInteractions(content);
+    }
+
+    @Test void aWeakPointKnownOnlyByItsJudgmentGetsAReviewWithoutABand() {
+        UUID kp = UUID.randomUUID();
+        when(reviews.findPending(userId)).thenReturn(List.of());
+        when(attempts.revealedPackageIds(userId)).thenReturn(Set.of());
+        when(reviews.assignedPackageIds(userId)).thenReturn(List.of());
+        when(content.shortWritingAvailability(anyList(), anyList())).thenReturn(Map.of(kp, 1));
+        var judged = FailedWritingCriterion.judgedFail(kp, "TASK_KNOWLEDGE_POINT");
+
+        service.create(userId, lessonId, List.of(judged));
+
+        verify(reviews).insertCriterionPending(userId, lessonId, LearningSkill.WRITING, "WRITING_CRITERION", List.of(judged));
+    }
+
+    @Test void aPointWeakAgainInAnotherEssayMakesItsWaitingReviewBlocking() {
+        UUID lr = UUID.randomUUID(), gra = UUID.randomUUID(), essay = UUID.randomUUID();
+
+        service.promoteRepeated(userId, List.of(failed(lr, "LR", "5.0").fromSubmission(essay),
+                failed(gra, "GRA", "4.5").fromSubmission(essay), failed(UUID.randomUUID(), "CC", "5.0")));
+
+        verify(reviews).promoteCriterionReviewsToBlocking(userId, Set.of(lr, gra), essay);
+        verifyNoMoreInteractions(reviews);
     }
 }

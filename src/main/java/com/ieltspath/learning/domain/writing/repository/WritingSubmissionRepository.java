@@ -39,6 +39,18 @@ public interface WritingSubmissionRepository {
     Map<UUID, WritingSubmission> latestForPractice(UUID userId, UUID practiceAttemptId);
 
     /**
+     * The first essay of the question in the attempt that was GRADED (by the time it was graded); empty while none is.
+     * It is the essay that decides a review: a later one is a revision for practice only.
+     */
+    Optional<WritingSubmission> firstGradedForPractice(UUID userId, UUID practiceAttemptId, UUID questionVersionId);
+
+    /**
+     * The graded essay that failed the learner's most recent answered prompt of the review: the first graded essay of the
+     * newest review set that was not passed. Empty when the review has no failed prompt.
+     */
+    Optional<WritingSubmission> latestFailedForReview(UUID userId, UUID reviewId);
+
+    /**
      * Inserts a new submission, or writes a loaded one only if it is still in {@link WritingSubmission#persistedStatus()};
      * false when another request changed it first. Moves out of GRADING happen without the learner's lock, so this
      * check is what keeps two requests from overwriting each other.
