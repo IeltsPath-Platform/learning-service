@@ -184,6 +184,18 @@ class ApplyAssessmentEssayCountingTest {
     }
 
     @Test
+    void anEssayOnlyAnExaminerGradesWritesNoEvidenceAndTakesNoPrompt() {
+        UUID attempt = UUID.randomUUID();
+        when(essays.essayQuestionVersions(user, attempt)).thenReturn(Set.of());
+        when(catalog.findByIds(any())).thenReturn(List.of(entry(writingKp, LearningSkill.WRITING)));
+
+        useCase.execute(result(attempt, 1, essayItem("PASS")));
+
+        assertThat(counted.find(user, essayQuestion)).isEmpty();
+        verify(evidence).append(eq(user), eq(List.of()));
+    }
+
+    @Test
     void aPromptFreedByAnAcceptedReportCountsAgainOnTheNextTest() {
         UUID first = UUID.randomUUID(), later = UUID.randomUUID();
         essaysOf(first);
