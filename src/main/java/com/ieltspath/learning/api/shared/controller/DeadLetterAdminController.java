@@ -9,6 +9,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -42,7 +43,8 @@ public class DeadLetterAdminController {
 
     @PostMapping("/{deadLetterQueue}/replay")
     public ReplayResult replay(@PathVariable("deadLetterQueue") String deadLetterQueue,
-                               @RequestParam(name = "max", defaultValue = "50") int max) {
+                               @RequestParam(name = "max", defaultValue = "50") int max,
+                               Authentication administrator) {
         if (replayer.routes().stream().noneMatch(route -> route.deadLetterQueue().equals(deadLetterQueue))) {
             throw new UnknownDeadLetterQueueException(deadLetterQueue);
         }
@@ -50,8 +52,8 @@ public class DeadLetterAdminController {
             throw new InvalidDeadLetterBatchException(max);
         }
         ReplayResult result = replayer.replay(deadLetterQueue, max);
-        log.info("Dead-letter replay: deadLetterQueue={} moved={} remaining={}", deadLetterQueue, result.moved(),
-                result.remaining());
+        log.info("Dead-letter replay: adminId={} deadLetterQueue={} max={} moved={} remaining={}",
+                administrator.getName(), deadLetterQueue, max, result.moved(), result.remaining());
         return result;
     }
 }
