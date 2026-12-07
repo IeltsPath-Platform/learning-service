@@ -3,6 +3,7 @@ package com.ieltspath.learning.application.assessment.usecase;
 import com.ieltspath.learning.application.assessment.command.AssessmentResult.ItemResult;
 import com.ieltspath.learning.application.assessment.command.AssessmentResult.KnowledgePointJudgment;
 import com.ieltspath.learning.application.assessment.command.AssessmentResult;
+import com.ieltspath.learning.application.mockexam.usecase.RefundMockExamFeeUseCase;
 import com.ieltspath.learning.application.assessment.port.AssessmentResultLog;
 import com.ieltspath.learning.application.assessment.service.CourseOutcomeService;
 import com.ieltspath.learning.application.assessment.service.PlacementAssignmentCompleter;
@@ -65,6 +66,7 @@ public class ApplyAssessmentResultUseCase {
     private final QuestionEvents questionEvents;
     private final MasteryProfileUpdater masteryProfiles;
     private final CourseOutcomeService outcomes;
+    private final RefundMockExamFeeUseCase mockFeeRefund;
     private final Clock clock = Clock.systemUTC();
     private com.ieltspath.learning.domain.shared.repository.DeletedUserRepository deletedUsers;
 
@@ -81,7 +83,8 @@ public class ApplyAssessmentResultUseCase {
                                         com.ieltspath.learning.domain.assessment.repository.PracticeTestAssignmentRepository practiceAssignments,
                                         PlacementAssignmentCompleter assignmentCompleter,
                                         QuestionEvents questionEvents, MasteryProfileUpdater masteryProfiles,
-                                        CourseOutcomeService outcomes) {
+                                        CourseOutcomeService outcomes, RefundMockExamFeeUseCase mockFeeRefund) {
+        this.mockFeeRefund = mockFeeRefund;
         this.practiceAssignments = practiceAssignments;
         this.assignmentCompleter = assignmentCompleter;
         this.outcomes = outcomes;
@@ -127,6 +130,8 @@ public class ApplyAssessmentResultUseCase {
                     QuestionEventSource.ASSESSMENT, item.itemResultId(), result.attemptId(), true, null));
         }
         questionEvents.record(items);
+        // A mock exam that could not be fully graded costs the learner nothing; what was graded still counts below.
+        if ("MOCK".equals(result.assessmentType()) && result.partial()) mockFeeRefund.execute(result.attemptId());
         if ("PLACEMENT".equals(result.assessmentType())) {
             applyPlacement(result);
             return;

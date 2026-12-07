@@ -248,6 +248,11 @@ class StartMockExamUseCaseTest {
         }
 
         @Override
+        public Optional<MockExamStart> findByAttemptId(UUID attemptId) {
+            return rows.values().stream().filter(row -> attemptId.equals(row.attemptId())).findFirst();
+        }
+
+        @Override
         public List<MockExamStart> findPending(UUID userId) {
             return rows.values().stream().filter(row -> row.userId().equals(userId)
                     && row.status() == MockExamStart.Status.PENDING).toList();

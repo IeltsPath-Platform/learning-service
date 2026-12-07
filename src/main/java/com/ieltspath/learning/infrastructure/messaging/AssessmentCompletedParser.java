@@ -58,7 +58,15 @@ public class AssessmentCompletedParser {
         optionalUuid(data, "learning_goal_id");
         return new AssessmentResult(uuid(root, "event_id"), uuid(data, "user_id"),
                 optionalUuid(data, "package_version_id"), uuid(data, "attempt_id"), uuid(data, "result_id"),
-                version.intValue(), type, instant(data, "completed_at"), parsed, optionalBand(data));
+                version.intValue(), type, instant(data, "completed_at"), parsed, optionalBand(data), partial(data));
+    }
+
+    /** Optional: only a mock exam that could not be fully graded sends it, as true. */
+    private static boolean partial(JsonNode data) {
+        JsonNode value = data.get("partial");
+        if (value == null || value.isNull()) return false;
+        if (!value.isBoolean()) throw new ContractViolationException("partial must be a boolean or null");
+        return value.booleanValue();
     }
 
     private AssessmentResult.ItemResult item(JsonNode item) {

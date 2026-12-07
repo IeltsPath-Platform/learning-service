@@ -84,7 +84,8 @@ class UserDeletionLearningTest {
                 mock(PlacementAssignmentCompleter.class),
                 mock(QuestionEvents.class),
                 mock(MasteryProfileUpdater.class),
-                mock(CourseOutcomeService.class));
+                mock(CourseOutcomeService.class),
+                mock(com.ieltspath.learning.application.mockexam.usecase.RefundMockExamFeeUseCase.class));
         useCase.setDeletedUsers(deletedUsers);
 
         AssessmentResult result = new AssessmentResult(

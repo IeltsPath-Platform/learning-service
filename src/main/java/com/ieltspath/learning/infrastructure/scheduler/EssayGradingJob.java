@@ -11,6 +11,7 @@ import com.ieltspath.learning.application.writing.exception.WritingGradingExcept
 import com.ieltspath.learning.application.writing.port.EssayGradingJobStore;
 import com.ieltspath.learning.application.writing.service.EssayGrader;
 import com.ieltspath.learning.application.writing.service.WritingSettings;
+import com.ieltspath.learning.domain.mockexam.repository.MockExamStartRepository;
 import com.ieltspath.learning.domain.writing.vo.EssayPrompt;
 import com.ieltspath.learning.domain.writing.vo.WritingGrade;
 import org.slf4j.Logger;
@@ -35,7 +36,8 @@ import java.util.stream.Collectors;
  * Grades the essays of Assessment tests (placement, topic, course, official practice) with the grader of course and
  * free practice, calling the LLM only after the claim transaction ends. No points are charged and no learning evidence
  * is recorded here: the test result Assessment publishes carries that. Each grading takes one unit of the learner's
- * daily allowance for test essays (kept apart from Writing practice) and gives it back when it produced no grade.
+ * daily allowance for test essays (kept apart from Writing practice) and gives it back when it produced no grade;
+ * the essays of a mock exam take none, since the learner paid for the exam.
  * A grading that fails is tried again with a growing delay, up to the configured number of attempts.
  */
 @Component
@@ -50,6 +52,7 @@ public class EssayGradingJob {
     private final ObjectMapper json;
     private final LlmUsageQuota quota;
     private final AccessClient access;
+    private final MockExamStartRepository mockStarts;
     private final WritingSettings settings;
     private final Clock clock;
     private final int dailyLimit;
@@ -61,25 +64,27 @@ public class EssayGradingJob {
 
     @Autowired
     public EssayGradingJob(EssayGradingJobStore jobs, EssayGrader grader, ObjectMapper json, LlmUsageQuota quota,
-                           AccessClient access, WritingSettings settings,
+                           AccessClient access, MockExamStartRepository mockStarts, WritingSettings settings,
                            @Value("${learning.essay-grading.max-attempts:4}") int maxAttempts,
                            @Value("${learning.essay-grading.batch-size:5}") int batchSize,
                            @Value("${learning.essay-grading.retry-delay-seconds:30}") int retrySeconds,
                            @Value("${learning.essay-grading.stale-after-seconds:300}") int staleSeconds,
                            @Value("${learning.essay-grading.daily-limit:20}") int dailyLimit,
                            @Value("${learning.essay-grading.premium-daily-limit:40}") int premiumDailyLimit) {
-        this(jobs, grader, json, quota, access, settings, Clock.systemUTC(), maxAttempts, batchSize, retrySeconds,
-                staleSeconds, dailyLimit, premiumDailyLimit);
+        this(jobs, grader, json, quota, access, mockStarts, settings, Clock.systemUTC(), maxAttempts, batchSize,
+                retrySeconds, staleSeconds, dailyLimit, premiumDailyLimit);
     }
 
     EssayGradingJob(EssayGradingJobStore jobs, EssayGrader grader, ObjectMapper json, LlmUsageQuota quota,
-                    AccessClient access, WritingSettings settings, Clock clock, int maxAttempts, int batchSize,
-                    int retrySeconds, int staleSeconds, int dailyLimit, int premiumDailyLimit) {
+                    AccessClient access, MockExamStartRepository mockStarts, WritingSettings settings, Clock clock,
+                    int maxAttempts, int batchSize, int retrySeconds, int staleSeconds, int dailyLimit,
+                    int premiumDailyLimit) {
         this.jobs = jobs;
         this.grader = grader;
         this.json = json;
         this.quota = quota;
         this.access = access;
+        this.mockStarts = mockStarts;
         this.settings = settings;
         this.clock = clock;
         this.dailyLimit = dailyLimit;
@@ -103,8 +108,10 @@ public class EssayGradingJob {
             List<TestEssayGrade> essays = new ArrayList<>();
             Map<UUID, String> versions = new java.util.HashMap<>();
             Boolean[] premium = new Boolean[1];
+            // A mock exam's two essays are part of what the learner paid for, so the daily allowance does not apply.
+            boolean mockExam = mockStarts.findByAttemptId(request.data().attemptId()).isPresent();
             for (var item : request.data().items()) {
-                essays.add(grade(job.userId(), item, versions, premium));
+                essays.add(grade(job.userId(), item, versions, premium, mockExam));
             }
             String failure = essays.stream().map(TestEssayGrade::failureCode)
                     .filter(java.util.Objects::nonNull).findFirst().orElse(null);
@@ -135,19 +142,21 @@ public class EssayGradingJob {
     }
 
     private TestEssayGrade grade(UUID userId, EssayGradingRequestedV1.Item item, Map<UUID, String> versions,
-                                 Boolean[] premium) {
+                                 Boolean[] premium, boolean mockExam) {
         String essay = item.essayText();
         int words = essay.strip().split("\\s+").length;
         LocalDate day = null;
         try {
             if (!grader.available()) throw new WritingGradingException("NOT_CONFIGURED");
-            if (premium[0] == null) premium[0] = premium(userId);
-            LocalDate today = LocalDate.now(clock.withZone(ZoneId.of(settings.quotaTimezone())));
-            if (!quota.tryConsume(userId, today, USAGE_KIND, premium[0] ? premiumDailyLimit : dailyLimit)) {
-                throw new WritingGradingException(DAILY_LIMIT_CODE);
+            if (!mockExam) {
+                if (premium[0] == null) premium[0] = premium(userId);
+                LocalDate today = LocalDate.now(clock.withZone(ZoneId.of(settings.quotaTimezone())));
+                if (!quota.tryConsume(userId, today, USAGE_KIND, premium[0] ? premiumDailyLimit : dailyLimit)) {
+                    throw new WritingGradingException(DAILY_LIMIT_CODE);
+                }
+                // Only a unit that was really taken can be given back.
+                day = today;
             }
-            // Only a unit that was really taken can be given back.
-            day = today;
             var graded = grader.grade(new EssayPrompt(item.questionVersionId(), item.stem(), item.task(),
                     item.minWords(), item.passBand(), item.chartFacts(), null, List.of(), item.knowledgePointIds()),
                     essay);

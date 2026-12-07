@@ -5,14 +5,24 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
-/** A completed result version from {@code AssessmentCompleted.v2}, already checked against the contract. */
+/**
+ * A completed result version from {@code AssessmentCompleted.v2}, already checked against the contract. {@code partial}
+ * is true when a skill of a mock exam could not be graded, so the result has no overall band.
+ */
 public record AssessmentResult(UUID eventId, UUID userId, UUID packageVersionId, UUID attemptId, UUID resultId,
                                int resultVersion, String assessmentType, Instant completedAt,
-                               List<ItemResult> items, BigDecimal overallBand) {
+                               List<ItemResult> items, BigDecimal overallBand, boolean partial) {
+    public AssessmentResult(UUID eventId, UUID userId, UUID packageVersionId, UUID attemptId, UUID resultId,
+                            int resultVersion, String assessmentType, Instant completedAt, List<ItemResult> items,
+                            BigDecimal overallBand) {
+        this(eventId, userId, packageVersionId, attemptId, resultId, resultVersion, assessmentType, completedAt,
+                items, overallBand, false);
+    }
+
     public AssessmentResult(UUID eventId, UUID userId, UUID packageVersionId, UUID attemptId, UUID resultId,
                             int resultVersion, String assessmentType, Instant completedAt, List<ItemResult> items) {
         this(eventId, userId, packageVersionId, attemptId, resultId, resultVersion, assessmentType, completedAt,
-                items, null);
+                items, null, false);
     }
     public AssessmentResult {
         items = List.copyOf(items);

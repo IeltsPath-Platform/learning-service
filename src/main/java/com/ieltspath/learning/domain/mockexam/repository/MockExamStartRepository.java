@@ -9,6 +9,9 @@ import java.util.UUID;
 public interface MockExamStartRepository {
     Optional<MockExamStart> findByRequestId(UUID requestId);
 
+    /** The start that produced this exam attempt; empty for an attempt that is not a mock exam. */
+    Optional<MockExamStart> findByAttemptId(UUID attemptId);
+
     List<MockExamStart> findPending(UUID userId);
 
     MockExamStart createPending(UUID userId, UUID packageVersionId, int pointCost, UUID requestId);

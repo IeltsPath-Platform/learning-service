@@ -11,6 +11,8 @@ import com.ieltspath.learning.application.writing.exception.WritingGradingExcept
 import com.ieltspath.learning.application.writing.port.EssayGradingJobStore;
 import com.ieltspath.learning.application.writing.service.EssayGrader;
 import com.ieltspath.learning.application.writing.service.WritingSettings;
+import com.ieltspath.learning.domain.mockexam.entity.MockExamStart;
+import com.ieltspath.learning.domain.mockexam.repository.MockExamStartRepository;
 import com.ieltspath.learning.domain.writing.vo.WritingGrade;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -43,6 +45,7 @@ class EssayGradingJobTest {
     private final EssayGrader grader = mock(EssayGrader.class);
     private final LlmUsageQuota quota = mock(LlmUsageQuota.class);
     private final AccessClient access = mock(AccessClient.class);
+    private final MockExamStartRepository mockStarts = mock(MockExamStartRepository.class);
     private final Instant now = Instant.parse("2026-12-04T03:00:00Z");
     private final LocalDate today = LocalDate.of(2026, 12, 4);
     private final UUID userId = UUID.randomUUID();
@@ -192,6 +195,23 @@ class EssayGradingJobTest {
     }
 
     @Test
+    void theEssaysOfAMockExamAreGradedWithoutTakingTheDailyAllowance() throws Exception {
+        claim(1);
+        when(grader.available()).thenReturn(true);
+        when(mockStarts.findByAttemptId(any())).thenReturn(java.util.Optional.of(new MockExamStart(UUID.randomUUID(),
+                userId, UUID.randomUUID(), 12, UUID.randomUUID(), MockExamStart.Status.STARTED, null, UUID.randomUUID())));
+        var grade = new WritingGrade(List.of(new WritingGrade.Criterion("TA", new BigDecimal("6.0"), List.of("Clear."),
+                List.of("Add an overview."), null, List.of(), List.of(), null, null)), List.of(), "A fair answer.",
+                new BigDecimal("6.0"), List.of(), null, "model", List.of(), List.of(), List.of(), null, null, List.of());
+        when(grader.grade(any(), anyString())).thenReturn(new EssayGrader.GradedEssay(grade, "WT2@1+tpl3"));
+
+        job().poll();
+
+        verify(quota, never()).tryConsume(any(), any(), anyString(), anyInt());
+        verify(jobs).complete(eq(eventId), eq("GRADED"), isNull(), anyString(), any());
+    }
+
+    @Test
     void anUnconfiguredGraderTakesNoUnit() throws Exception {
         claim(1);
         when(grader.available()).thenReturn(false);
@@ -218,7 +238,7 @@ class EssayGradingJobTest {
     }
 
     private EssayGradingJob job() {
-        return new EssayGradingJob(jobs, grader, json, quota, access, WritingSettings.defaults(),
+        return new EssayGradingJob(jobs, grader, json, quota, access, mockStarts, WritingSettings.defaults(),
                 Clock.fixed(now, ZoneId.of("UTC")), 4, 5, 30, 300, 20, 40);
     }
 

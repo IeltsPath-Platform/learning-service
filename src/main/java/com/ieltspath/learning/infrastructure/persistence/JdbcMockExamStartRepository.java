@@ -26,6 +26,12 @@ public class JdbcMockExamStartRepository implements MockExamStartRepository {
     }
 
     @Override
+    public Optional<MockExamStart> findByAttemptId(UUID attemptId) {
+        return jdbc.query("SELECT * FROM mock_exam_starts WHERE attempt_id = ?", (row, index) -> map(row), attemptId)
+                .stream().findFirst();
+    }
+
+    @Override
     public List<MockExamStart> findPending(UUID userId) {
         return jdbc.query("SELECT * FROM mock_exam_starts WHERE user_id = ? AND status = 'PENDING' "
                 + "ORDER BY created_at, id", (row, index) -> map(row), userId);
