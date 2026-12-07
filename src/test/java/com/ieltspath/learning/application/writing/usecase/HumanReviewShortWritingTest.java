@@ -5,6 +5,9 @@ import com.ieltspath.learning.application.shared.exception.LearningRequestExcept
 import com.ieltspath.learning.application.shared.port.GradingContent;
 import com.ieltspath.learning.application.shared.port.LearningContentClient;
 import com.ieltspath.learning.application.writing.port.HumanReviewClient;
+import com.ieltspath.learning.domain.practice.aggregate.PracticeAttempt;
+import com.ieltspath.learning.domain.practice.repository.PracticeAttemptRepository;
+import com.ieltspath.learning.domain.shared.vo.LearningSkill;
 import com.ieltspath.learning.domain.writing.aggregate.WritingSubmission;
 import com.ieltspath.learning.domain.writing.repository.HumanReviewOutcomeRepository;
 import com.ieltspath.learning.domain.writing.repository.HumanReviewRequestRepository;
@@ -38,8 +41,9 @@ class HumanReviewShortWritingTest {
     private final HumanReviewClient client = mock(HumanReviewClient.class);
     private final GradingContent content = mock(GradingContent.class);
     private final HumanReviewOutcomeRepository outcomes = mock(HumanReviewOutcomeRepository.class);
+    private final PracticeAttemptRepository attempts = mock(PracticeAttemptRepository.class);
     private final HumanReviewUseCase useCase = new HumanReviewUseCase(essays, requests, client, content, outcomes,
-            new ObjectMapper(), mock(RevokeExaminerReviewUseCase.class));
+            new ObjectMapper(), mock(RevokeExaminerReviewUseCase.class), attempts);
 
     private static EssayPrompt prompt(String task, List<EssayPrompt.ChecklistItem> checklist) {
         return new EssayPrompt(UUID.randomUUID(), "Describe the chart.", task, 20, null, null, null, List.of(),
@@ -78,6 +82,26 @@ class HumanReviewShortWritingTest {
                 new HumanReviewClient.ChecklistItem("DATA_FIG", "Quotes a figure")), sent.getValue().checklist());
         assertEquals(EXAMINER, sent.getValue().examinerId());
         verifyNoInteractions(content);
+    }
+
+    @Test
+    void theEssayOfAWritingReviewIsAiOnlyAndNoCreditIsSpent() {
+        UUID point = UUID.randomUUID();
+        PracticeAttempt reviewAttempt = PracticeAttempt.startFree(UUID.randomUUID(), USER, point,
+                java.util.Set.of(LearningSkill.WRITING), UUID.randomUUID(), UUID.randomUUID(), Instant.now());
+        when(attempts.findOwned(USER, reviewAttempt.id())).thenReturn(Optional.of(reviewAttempt));
+        WritingSubmission essay = WritingSubmission.startPractice(UUID.randomUUID(), USER, UUID.randomUUID(),
+                reviewAttempt.id(), UUID.randomUUID(), "An essay", 30, prompt("SHORT", items()), 0, Instant.now());
+        when(essays.findOwned(essay.id(), USER)).thenReturn(Optional.of(essay));
+        when(requests.findReviewId(essay.id())).thenReturn(Optional.empty());
+
+        LearningRequestException refused = assertThrows(LearningRequestException.class,
+                () -> useCase.request(USER, essay.id(), EXAMINER));
+
+        assertEquals(409, refused.getStatus());
+        assertEquals("REVIEW_ESSAY_AI_ONLY", refused.getCode());
+        verify(client, never()).consumeCredit(any());
+        verify(client, never()).createReview(any());
     }
 
     @Test

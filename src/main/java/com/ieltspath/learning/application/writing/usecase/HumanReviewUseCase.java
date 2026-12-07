@@ -8,6 +8,8 @@ import com.ieltspath.learning.application.shared.exception.LearningRequestExcept
 import com.ieltspath.learning.domain.writing.vo.EssayPrompt;
 import com.ieltspath.learning.application.writing.port.HumanReviewClient.CreateReview;
 import com.ieltspath.learning.application.writing.port.HumanReviewClient;
+import com.ieltspath.learning.domain.practice.repository.PracticeAttemptRepository;
+import com.ieltspath.learning.domain.practice.vo.PracticeOrigin;
 import com.ieltspath.learning.domain.writing.aggregate.WritingSubmission;
 import com.ieltspath.learning.domain.writing.repository.HumanReviewOutcomeRepository;
 import com.ieltspath.learning.domain.writing.repository.HumanReviewRequestRepository;
@@ -41,11 +43,13 @@ public class HumanReviewUseCase {
     private final HumanReviewOutcomeRepository outcomes;
     private final ObjectMapper json;
     private final RevokeExaminerReviewUseCase revocation;
+    private final PracticeAttemptRepository attempts;
 
     public HumanReviewUseCase(WritingSubmissionRepository essays, HumanReviewRequestRepository requests,
                               HumanReviewClient client, GradingContent content,
                               HumanReviewOutcomeRepository outcomes, ObjectMapper json,
-                              RevokeExaminerReviewUseCase revocation) {
+                              RevokeExaminerReviewUseCase revocation, PracticeAttemptRepository attempts) {
+        this.attempts = attempts;
         this.revocation = revocation;
         this.essays = essays;
         this.requests = requests;
@@ -95,6 +99,12 @@ public class HumanReviewUseCase {
             throw new LearningRequestException(400, "EXAMINER_REQUIRED", "Vui lòng chọn giám khảo chấm bài.");
         }
         WritingSubmission essay = owned(userId, submissionId);
+        // The essay of a Writing review is practice inside the review: the AI alone grades it, so no credit is spent.
+        if (essay.practiceAttemptId() != null && attempts.findOwned(userId, essay.practiceAttemptId())
+                .map(attempt -> attempt.origin() == PracticeOrigin.FREE).orElse(false)) {
+            throw new LearningRequestException(409, "REVIEW_ESSAY_AI_ONLY",
+                    "Bài viết của bài ôn tập chỉ do AI chấm, không gửi giám khảo được.");
+        }
         var existing = requests.findReviewId(submissionId);
         if (existing.isPresent()) {
             requireNotCancelled(userId, existing.get());

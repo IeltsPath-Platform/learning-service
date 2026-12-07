@@ -8,6 +8,7 @@ import com.ieltspath.learning.domain.mastery.service.WritingEvidenceRule;
 import com.ieltspath.learning.domain.mastery.vo.EvidenceSource;
 import com.ieltspath.learning.domain.practice.aggregate.PracticeAttempt;
 import com.ieltspath.learning.domain.practice.repository.PracticeAttemptRepository;
+import com.ieltspath.learning.domain.practice.vo.PracticeOrigin;
 import com.ieltspath.learning.domain.speaking.aggregate.SpeakingSubmission;
 import com.ieltspath.learning.domain.speaking.repository.SpeakingSubmissionRepository;
 import com.ieltspath.learning.domain.writing.aggregate.WritingSubmission;
@@ -24,8 +25,9 @@ import com.ieltspath.learning.application.mastery.service.LessonEvidenceReferenc
 
 /**
  * Takes back the mastery evidence one AI grading wrote, and nothing else. Evidence is stored under a reference hashed
- * from the answer that wrote it, so each kind of result recomputes the references of its own rows: a lesson essay by its
- * submission, a Practice answer by the attempt's submit request and its question, an Assessment essay by the result
+ * from the answer that wrote it, so each kind of result recomputes the references of its own rows: a lesson essay, or the
+ * essay of a Writing review's attempt, by its submission, a Practice answer by the attempt's submit request and its
+ * question, an Assessment essay by the result
  * version and item. A free Writing or Speaking submission wrote no evidence. An essay that counted for its writing
  * prompt also gives the prompt back, so the learner's next essay on it counts. Runs inside the learner's lock; the
  * caller rebuilds the mastery profiles of the knowledge points returned.
@@ -33,6 +35,7 @@ import com.ieltspath.learning.application.mastery.service.LessonEvidenceReferenc
 @Component
 public class AiResultEvidenceDrop {
     private static final Set<EvidenceSource> LESSON_ESSAY_SOURCES = EnumSet.of(EvidenceSource.LESSON_WRITING);
+    private static final Set<EvidenceSource> REVIEW_ESSAY_SOURCES = EnumSet.of(EvidenceSource.PRACTICE_SET);
     private static final Set<EvidenceSource> PRACTICE_ESSAY_SOURCES =
             EnumSet.of(EvidenceSource.PRACTICE_SET, EvidenceSource.ERROR_TRAP);
     private static final Set<EvidenceSource> PRACTICE_SPEAKING_SOURCES =
@@ -73,16 +76,24 @@ public class AiResultEvidenceDrop {
         counting.release(userId, essay.id());
         if (essay.practiceAttemptId() == null) {
             // A lesson essay or revision wrote one row per knowledge point its grade decided, keyed by the submission.
-            List<UUID> questionPoints = essay.prompt().knowledgePointIds() == null ? List.of()
-                    : essay.prompt().knowledgePointIds();
-            Set<UUID> points = writingEvidence.derive(questionPoints, essay.prompt().passBand(),
-                    Boolean.TRUE.equals(essay.passed()), essay.grade()).correctByKnowledgePoint().keySet();
-            List<UUID> references = points.stream()
-                    .map(point -> LessonEvidenceReference.forWriting(essay.id(), point)).toList();
-            return evidence.removeBySourceReferences(userId, LESSON_ESSAY_SOURCES, references);
+            return removeKeyedByEssay(userId, essay, LESSON_ESSAY_SOURCES);
         }
+        boolean reviewAttempt = attempts.findOwned(userId, essay.practiceAttemptId())
+                .map(attempt -> attempt.origin() == PracticeOrigin.FREE).orElse(false);
+        // The attempt of a Writing review is never submitted as a set, so its first essay's evidence is keyed by the essay.
+        if (reviewAttempt) return removeKeyedByEssay(userId, essay, REVIEW_ESSAY_SOURCES);
         UUID question = essay.prompt().questionVersionId();
         return ofPracticeAnswers(userId, essay.practiceAttemptId(), List.of(question), PRACTICE_ESSAY_SOURCES);
+    }
+
+    private Set<UUID> removeKeyedByEssay(UUID userId, WritingSubmission essay, Set<EvidenceSource> sources) {
+        List<UUID> questionPoints = essay.prompt().knowledgePointIds() == null ? List.of()
+                : List.copyOf(new java.util.LinkedHashSet<>(essay.prompt().knowledgePointIds()));
+        Set<UUID> points = writingEvidence.derive(questionPoints, essay.prompt().passBand(),
+                Boolean.TRUE.equals(essay.passed()), essay.grade()).correctByKnowledgePoint().keySet();
+        List<UUID> references = points.stream()
+                .map(point -> LessonEvidenceReference.forWriting(essay.id(), point)).toList();
+        return evidence.removeBySourceReferences(userId, sources, references);
     }
 
     private Set<UUID> ofSpeaking(UUID userId, SpeakingSubmission recorded) {

@@ -150,7 +150,9 @@ public class SubmitWritingReviewUseCase {
 
     /**
      * The first graded essay on a prompt is new writing: it counts once, as practice evidence for the points its grade
-     * judged. An essay that judged none of its points writes nothing and so does not take the prompt.
+     * judged. An essay that judged none of its points writes nothing and so does not take the prompt. The rows are keyed
+     * by the essay (the review's attempt is never submitted as a set, so it has no submit request to key them by), which
+     * is what lets an accepted AI-result report find and take them back.
      */
     private void recordEvidence(UUID userId, SubmitReviewCommand command, WritingSubmission essay, boolean passed) {
         EssayPrompt prompt = essay.prompt();
@@ -163,8 +165,7 @@ public class SubmitWritingReviewUseCase {
         if (!counted) return;
         List<KnowledgeEvidence> counts = new ArrayList<>();
         outcome.correctByKnowledgePoint().forEach((point, correct) -> counts.add(KnowledgeEvidence.of(point, correct,
-                EvidenceSource.PRACTICE_SET,
-                LessonEvidenceReference.forPracticeSet(command.requestId(), prompt.questionVersionId(), point))
+                EvidenceSource.PRACTICE_SET, LessonEvidenceReference.forWriting(essay.id(), point))
                 .forQuestion(prompt.questionVersionId())));
         Set<UUID> withoutMilestone = new HashSet<>(outcome.criterionKnowledgePoints());
         withoutMilestone.removeAll(questionPoints);

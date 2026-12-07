@@ -2,6 +2,7 @@ package com.ieltspath.learning.application.review.usecase;
 
 import com.ieltspath.learning.application.curriculum.command.SubmitExerciseCommand;
 import com.ieltspath.learning.application.gamification.service.GamificationRecorder;
+import com.ieltspath.learning.application.mastery.service.LessonEvidenceReference;
 import com.ieltspath.learning.application.mastery.service.MasteryProfileUpdater;
 import com.ieltspath.learning.application.mastery.service.QuestionEvents;
 import com.ieltspath.learning.application.practice.service.PracticeProgress;
@@ -15,6 +16,7 @@ import com.ieltspath.learning.application.shared.port.LearningContentClient.Item
 import com.ieltspath.learning.application.shared.port.LearningContentClient.PackageVersion;
 import com.ieltspath.learning.application.writing.service.WritingMasteryCounting;
 import com.ieltspath.learning.domain.mastery.repository.KnowledgeEvidenceRepository;
+import com.ieltspath.learning.domain.mastery.vo.EvidenceSource;
 import com.ieltspath.learning.domain.practice.aggregate.PracticeAttempt;
 import com.ieltspath.learning.domain.practice.repository.PracticeAttemptRepository;
 import com.ieltspath.learning.domain.review.aggregate.ReviewItem;
@@ -134,8 +136,11 @@ class SubmitWritingReviewUseCaseTest {
 
         assertEquals("DONE", result.reviewStatus());
         assertTrue(result.setPassed());
+        // Keyed by the essay, the only key an accepted AI-result report can recompute for an attempt never submitted as a set.
         verify(evidence).append(eq(user), argThat(rows -> rows.size() == 1 && rows.getFirst().correct()
-                && point.equals(rows.getFirst().knowledgePointId())));
+                && point.equals(rows.getFirst().knowledgePointId())
+                && rows.getFirst().source() == EvidenceSource.PRACTICE_SET
+                && LessonEvidenceReference.forWriting(essay.id(), point).equals(rows.getFirst().sourceReferenceId())));
         verify(questionEvents).record(anyList());
         verify(reviews).save(review);
         verify(submissions).save(eq(setId), any());
