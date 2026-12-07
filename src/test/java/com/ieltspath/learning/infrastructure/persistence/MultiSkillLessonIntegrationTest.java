@@ -114,7 +114,8 @@ class MultiSkillLessonIntegrationTest {
         LearningContentClientTestSupport.stubLessonAccessSummaries(content);
         jdbc.execute("TRUNCATE review_theory_checks, review_sets, review_items, practice_attempts, "
                 + "lesson_practice_passes, lesson_exercise_submissions, kp_evidence, lesson_progress, topic_progress, "
-                + "knowledge_point_catalog, topic_test_assignments, assessment_result_versions CASCADE");
+                + "knowledge_point_catalog, topic_test_assignments, assessment_result_versions, human_review_outcomes, "
+                + "human_review_requests, lesson_writing_submissions CASCADE");
         Course course = new Course(UUID.randomUUID(), "IELTS_5_5", "IELTS 5.5", new BigDecimal("5.5"), false);
         when(content.getTopicSequence()).thenReturn(List.of(new Topic(TOPIC, "TREES", "Trees", 955, null, List.of(
                 new KnowledgePoint(KP_READING, "TR_R", "Scanning", "PROCEDURE", "READING", "d", true),
@@ -198,10 +199,15 @@ class MultiSkillLessonIntegrationTest {
     }
 
     @Test
-    void theMixedLessonCompletesOnceReadingAndListeningPassWithoutTheEssay() {
+    void theMixedLessonNeedsItsEssayDoneAsWellAsReadingAndListening() {
         assertEquals(THREE, getLesson.execute(USER, MIXED).skills());
         assertFalse(answer(MIXED, READING_BLOCK, READING_QUESTION, "A").lessonCompleted());
-        assertTrue(answer(MIXED, LISTENING_BLOCK, LISTENING_QUESTION, "A").lessonCompleted());
+        assertFalse(answer(MIXED, LISTENING_BLOCK, LISTENING_QUESTION, "A").lessonCompleted(),
+                "the essay is still to be written");
+
+        finishTheEssay();
+
+        assertEquals("COMPLETED", getLesson.execute(USER, MIXED).status());
     }
 
     @Test
@@ -236,9 +242,24 @@ class MultiSkillLessonIntegrationTest {
 
     /** {@code firstReading} is the first Reading answer; a wrong one leaves weak evidence before the retry. */
     private void completeMixedLesson(String firstReading) {
+        finishTheEssay();
         answer(MIXED, READING_BLOCK, READING_QUESTION, firstReading);
         if (!"A".equals(firstReading)) answer(MIXED, READING_BLOCK, READING_QUESTION, "A");
         assertTrue(answer(MIXED, LISTENING_BLOCK, LISTENING_QUESTION, "A").lessonCompleted());
+    }
+
+    /** The learner's essay of the lesson went to an examiner and the review was asked for: the writing block is done. */
+    private void finishTheEssay() {
+        UUID essayId = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO lesson_writing_submissions (id, user_id, lesson_id, block_id, source, question_version_id,
+                    knowledge_point_ids, request_id, essay_text, word_count, prompt_snapshot, status, point_cost,
+                    grading_started_at, submitted_at)
+                VALUES (?, ?, ?, ?, 'LESSON_BLOCK', ?, ARRAY[]::uuid[], ?, 'An essay', 2,
+                    CAST('{"task":"TASK_2"}' AS jsonb), 'AWAITING_EXAMINER', 0, now(), now())
+                """, essayId, USER, MIXED, ESSAY_BLOCK, UUID.randomUUID(), UUID.randomUUID());
+        jdbc.update("INSERT INTO human_review_requests (submission_id, user_id, review_submission_id) VALUES (?, ?, ?)",
+                essayId, USER, UUID.randomUUID());
     }
 
     private SubmissionResult answer(UUID lesson, UUID block, UUID question, String value) {

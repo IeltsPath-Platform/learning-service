@@ -366,7 +366,7 @@ class LessonWritingIntegrationTest {
     }
 
     @Test
-    void theEssayBlockNeverBlocksLessonCompletion() {
+    void theEssayBlockKeepsTheLessonOpenUntilItIsGradedAndIsNeverAnsweredAsAnExercise() {
         var lesson = getLessonUseCase.execute(USER, LESSON);
         assertNull(essayBlock(lesson).latestSubmission());
         assertNull(essayBlock(lesson).sampleAnswer());
@@ -375,9 +375,15 @@ class LessonWritingIntegrationTest {
         var submitted = submitLessonExerciseUseCase.execute(USER, LESSON, EXERCISE_BLOCK, new com.ieltspath.learning.application.curriculum.command
                 .SubmitExerciseCommand(UUID.randomUUID(), List.of(new com.ieltspath.learning.application.curriculum.command
                 .SubmitExerciseCommand.Answer(exercise.questions().getFirst().questionVersionId(), "A"))));
-        assertTrue(submitted.lessonCompleted());
+        assertTrue(submitted.blockPassed());
+        assertFalse(submitted.lessonCompleted(), "the essay block still has to be written and graded");
         assertCode(409, "ESSAY_BLOCK", () -> submitLessonExerciseUseCase.execute(USER, LESSON, ESSAY_BLOCK,
                 new com.ieltspath.learning.application.curriculum.command.SubmitExerciseCommand(UUID.randomUUID(), List.of())));
+
+        llmReplies(grade("5.0"));
+        assertEquals("GRADED", sendEssay(USER, LESSON, ESSAY_BLOCK, UUID.randomUUID(), ESSAY).status());
+        assertEquals("COMPLETED", getLessonUseCase.execute(USER, LESSON).status(),
+                "a graded essay finishes the lesson, passed or not");
     }
 
     @Test

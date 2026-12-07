@@ -72,6 +72,12 @@ public class JdbcLearnerCurriculumRepository implements LearnerCurriculumReposit
         });
     }
 
+    @Override
+    public void revokePass(UUID userId, UUID topicId) {
+        jdbc.update("UPDATE topic_progress SET passed_at = NULL, updated_at = clock_timestamp() "
+                + "WHERE user_id = ? AND topic_id = ?", userId, topicId);
+    }
+
     private static Set<LearningSkill> skills(Array array) throws SQLException {
         if (array == null) return Set.of();
         try {

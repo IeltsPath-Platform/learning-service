@@ -4,6 +4,7 @@ import com.ieltspath.learning.application.shared.port.CurriculumContent;
 import com.ieltspath.learning.application.curriculum.port.ExerciseSubmissionLog;
 import com.ieltspath.learning.application.curriculum.result.LessonResult;
 import com.ieltspath.learning.application.curriculum.service.LessonAccess;
+import com.ieltspath.learning.application.curriculum.service.LessonCompletion;
 import com.ieltspath.learning.application.curriculum.service.LessonViewAssembler;
 import com.ieltspath.learning.application.shared.port.LearnerLock;
 import com.ieltspath.learning.application.shared.port.LearningContentClient.Block;
@@ -13,6 +14,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
@@ -25,12 +27,15 @@ public class GetLessonUseCase {
     private final WritingSubmissionRepository essays;
     private final LessonViewAssembler view;
     private final CurriculumContent content;
+    private final LessonCompletion completion;
     private final TransactionTemplate transaction;
 
     public GetLessonUseCase(LearnerLock lock, LessonAccess access, ExerciseSubmissionLog submissions,
                             WritingSubmissionRepository essays, LessonViewAssembler view,
-                            CurriculumContent content, PlatformTransactionManager transactionManager) {
+                            CurriculumContent content, LessonCompletion completion,
+                            PlatformTransactionManager transactionManager) {
         this.content = content;
+        this.completion = completion;
         this.transaction = new TransactionTemplate(transactionManager);
         this.lock = lock;
         this.access = access;
@@ -51,10 +56,14 @@ public class GetLessonUseCase {
             access.authorizeToRead(userId, remote);
         });
         Lesson lesson = content.getLesson(lessonId, true);
+        // A writing block that is done but missing from the progress (a completion that was missed) is recorded below;
+        // what that needs from Content is read here, with no transaction open.
+        Optional<LessonCompletion.Facts> healing = completion.readToHeal(userId, lesson, remote.summaries());
         return transaction.execute(status -> {
             lock.lock(userId);
             // The progress is read again here: another request may have changed it since the gate ran.
             var progress = access.refresh(userId, lesson, null);
+            healing.ifPresent(facts -> completion.heal(userId, facts, progress));
             boolean completed = LessonAccess.completed(progress);
             Set<UUID> passed = progress.passedBlockIds();
             var blocks = view.blocks(lesson, passed, completed,

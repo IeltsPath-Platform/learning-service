@@ -110,10 +110,20 @@ public final class TopicProgress {
         return true;
     }
 
-    /** True when this call passed the topic; passing is one way. */
+    /** True when this call passed the topic; passing is one way, except for {@link #revokePass()}. */
     public boolean pass(Instant now) {
         if (passedAt != null) return false;
         passedAt = Objects.requireNonNull(now, "now");
+        return true;
+    }
+
+    /**
+     * Takes back a pass that came only from finishing the topic's lessons, because one of them was un-completed. A topic
+     * with a test is finished by that test, so it keeps its pass. True when this call took the pass back.
+     */
+    public boolean revokePass() {
+        if (passedAt == null || hasTopicTest || testedAt != null) return false;
+        passedAt = null;
         return true;
     }
 }

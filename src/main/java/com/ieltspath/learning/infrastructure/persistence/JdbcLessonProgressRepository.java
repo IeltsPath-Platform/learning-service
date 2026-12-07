@@ -112,6 +112,22 @@ public class JdbcLessonProgressRepository implements LessonProgressRepository {
         });
     }
 
+    @Override
+    public void revoke(LessonProgress progress) {
+        jdbc.update(connection -> {
+            var statement = connection.prepareStatement("""
+                    UPDATE lesson_progress SET passed_block_ids = ?, completed_at = ?, updated_at = clock_timestamp()
+                    WHERE user_id = ? AND lesson_id = ?
+                    """);
+            statement.setArray(1, connection.createArrayOf("text",
+                    progress.passedBlockIds().stream().map(UUID::toString).toArray()));
+            statement.setTimestamp(2, progress.completedAt() == null ? null : Timestamp.from(progress.completedAt()));
+            statement.setObject(3, progress.userId());
+            statement.setObject(4, progress.lessonId());
+            return statement;
+        });
+    }
+
     private static LessonProgress lesson(ResultSet row) throws SQLException {
         Timestamp completed = row.getTimestamp("completed_at");
         return LessonProgress.restore(row.getObject("user_id", UUID.class), row.getObject("lesson_id", UUID.class),

@@ -41,4 +41,9 @@ public class TopicCompletion {
             curricula.save(curriculum);
         }
     }
+
+    /** A lesson of the topic was un-completed: a topic passed only through its lessons is no longer passed. */
+    public void onLessonRevoked(UUID userId, UUID topicId) {
+        if (curricula.find(userId).revokePass(topicId)) curricula.revokePass(userId, topicId);
+    }
 }

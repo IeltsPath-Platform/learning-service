@@ -9,6 +9,7 @@ import com.ieltspath.learning.application.speaking.service.SpeakingAvailability;
 import com.ieltspath.learning.application.speaking.service.SpeakingPracticeSettings;
 import com.ieltspath.learning.application.speaking.service.SpeakingTestQuestions;
 import com.ieltspath.learning.application.writing.service.EssaySubmissionFlow;
+import com.ieltspath.learning.application.writing.service.ExaminerEssaySubmission;
 import com.ieltspath.learning.application.writing.service.FreeWritingPrompts;
 import com.ieltspath.learning.application.writing.service.WritingSubmissionViewAssembler;
 import com.ieltspath.learning.domain.speaking.repository.SpeakingSubmissionRepository;
@@ -87,7 +88,7 @@ class PremiumPracticeSubmissionUseCaseTest {
         when(flow.premiumStatus()).thenReturn(false);
 
         var useCase = new SubmitFreeWritingToExaminerUseCase(prompts, lock, essays, flow, reviews, view,
-                transactionManager);
+                new ExaminerEssaySubmission(essays, reviews, transactionManager));
         LearningRequestException exception = assertThrows(LearningRequestException.class,
                 () -> useCase.execute(userId, packageVersionId, questionId, requestId,
                         "An essay with words", examinerId));

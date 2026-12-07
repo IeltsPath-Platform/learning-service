@@ -2,6 +2,7 @@ package com.ieltspath.learning.application.writing.usecase;
 
 import com.ieltspath.learning.application.shared.port.CurriculumContent;
 import com.ieltspath.learning.application.curriculum.service.LessonAccess;
+import com.ieltspath.learning.application.curriculum.service.LessonCompletion;
 import com.ieltspath.learning.application.mastery.service.LessonEvidenceReference;
 import com.ieltspath.learning.application.mastery.service.MasteryProfileUpdater;
 import com.ieltspath.learning.application.mastery.service.QuestionEvents;
@@ -70,6 +71,7 @@ public class SubmitLessonEssayUseCase {
     private final MasteryProfileUpdater masteryProfiles;
     private final CriterionReviewCompletion criterionCompletion;
     private final WritingMasteryCounting counting;
+    private final LessonCompletion lessonCompletion;
     private final WritingEvidenceRule writingEvidence = new WritingEvidenceRule();
     private final Clock clock = Clock.systemUTC();
 
@@ -78,7 +80,8 @@ public class SubmitLessonEssayUseCase {
                                     EssaySubmissionFlow flow, PlatformTransactionManager transactionManager,
                                     WritingSubmissionViewAssembler view, QuestionEvents questionEvents,
                                     MasteryProfileUpdater masteryProfiles, CriterionReviewCompletion criterionCompletion,
-                                    WritingMasteryCounting counting) {
+                                    WritingMasteryCounting counting, LessonCompletion lessonCompletion) {
+        this.lessonCompletion = lessonCompletion;
         this.counting = counting;
         this.questionEvents = questionEvents;
         this.masteryProfiles = masteryProfiles;
@@ -160,16 +163,28 @@ public class SubmitLessonEssayUseCase {
                             List<FailedWritingCriterion> failedWriting) {
     }
 
-    /** The topic order the learner's catalog may need, read before the transaction when this grade will count as evidence. */
+    /**
+     * What the transaction would otherwise ask Content for, read before it opens: what finishing the lesson needs (the
+     * lesson, its topic's lessons, its Practice sets) while the block is not yet recorded as done, and the topic order the
+     * learner's catalog may need when this grade will count as evidence. The Premium job settles through here too.
+     */
     private RemoteReads seeded(WritingSubmission charged) {
         RemoteReads reads = new RemoteReads();
         if (charged.status() == WritingSubmissionStatus.GRADED) return reads;
+        if (charged.blockId() != null) {
+            reads.with(completionKey(charged), lessonCompletion.readToRecord(charged.userId(), charged.lessonId(),
+                    charged.blockId()));
+        }
         // A prompt that already counts (or has no question id) writes no evidence, so the order is not needed.
         UUID questionId = charged.prompt().questionId();
         if (questionId == null || counting.countedOf(charged.userId(), questionId).isPresent()) return reads;
         List<UUID> kpIds = evidenceKnowledgePoints(charged);
         return reads.with(RemoteReads.key("knowledgePointSequence", charged.id()),
                 access.sequenceForKnowledgePoints(charged.userId(), kpIds));
+    }
+
+    private static String completionKey(WritingSubmission submission) {
+        return RemoteReads.key("lessonCompletion", submission.id());
     }
 
     private List<UUID> evidenceKnowledgePoints(WritingSubmission submission) {
@@ -266,6 +281,12 @@ public class SubmitLessonEssayUseCase {
         }
         submission.markGraded(ledgerEntryId);
         essays.save(submission);
+        // A graded essay, passed or not, is what finishes the block; the lesson completes when nothing else is missing.
+        if (submission.blockId() != null) {
+            Optional<LessonCompletion.Facts> facts = reads.get(completionKey(submission),
+                    () -> lessonCompletion.readToRecord(submission.userId(), submission.lessonId(), submission.blockId()));
+            facts.ifPresent(read -> lessonCompletion.recordWriting(submission.userId(), read, submission.blockId()));
+        }
         return new Finished(view.assemble(submission), submission.userId(), submission.lessonId(), failedCriteria);
     }
 }

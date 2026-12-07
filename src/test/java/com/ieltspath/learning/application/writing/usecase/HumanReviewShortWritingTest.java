@@ -33,7 +33,7 @@ class HumanReviewShortWritingTest {
     private final GradingContent content = mock(GradingContent.class);
     private final HumanReviewOutcomeRepository outcomes = mock(HumanReviewOutcomeRepository.class);
     private final HumanReviewUseCase useCase = new HumanReviewUseCase(essays, requests, client, content, outcomes,
-            new ObjectMapper());
+            new ObjectMapper(), mock(RevokeExaminerReviewUseCase.class));
 
     private static EssayPrompt prompt(String task) {
         return new EssayPrompt(UUID.randomUUID(), "Describe the chart.", task, 20, null, null, null, List.of(),

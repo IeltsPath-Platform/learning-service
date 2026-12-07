@@ -66,6 +66,12 @@ public final class LearnerCurriculum {
         return topics.computeIfAbsent(topicId, id -> new TopicProgress(id, null, null)).pass(now);
     }
 
+    /** True when this call took back the topic's pass (see {@link TopicProgress#revokePass()}). */
+    public boolean revokePass(UUID topicId) {
+        TopicProgress topic = topics.get(topicId);
+        return topic != null && topic.revokePass();
+    }
+
     /**
      * The learner took the topic test: the first one counts as the mid-course score and finishes the topic, whatever the
      * percent. True when this call was that first test.

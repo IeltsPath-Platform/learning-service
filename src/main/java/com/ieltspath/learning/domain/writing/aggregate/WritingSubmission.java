@@ -105,6 +105,18 @@ public final class WritingSubmission {
                 0, AWAITING_EXAMINER, null, null, null, null, null, null, Objects.requireNonNull(now, "now"));
     }
 
+    /**
+     * An essay of a lesson block that the learner sent to an examiner instead of the AI: AWAITING_EXAMINER from
+     * {@code now}, nothing to grade or charge here. Not stored yet.
+     */
+    public static WritingSubmission startLessonForExaminer(UUID id, UUID userId, UUID lessonId, UUID blockId,
+                                                           UUID requestId, String essayText, int wordCount,
+                                                           EssayPrompt prompt, Instant now) {
+        return new WritingSubmission(id, userId, Objects.requireNonNull(lessonId, "lessonId"),
+                Objects.requireNonNull(blockId, "blockId"), null, requestId, essayText, wordCount, prompt, 0,
+                AWAITING_EXAMINER, null, null, null, null, null, null, Objects.requireNonNull(now, "now"));
+    }
+
     /** A new free-writing essay, answering a prompt of the library outside any lesson; GRADING from {@code now}. */
     public static WritingSubmission startFree(UUID id, UUID userId, UUID requestId, String essayText, int wordCount,
                                               EssayPrompt prompt, int pointCost, Instant now) {

@@ -4,8 +4,9 @@ import java.time.Instant;
 import java.util.*;
 
 /**
- * A learner's progress in one lesson: where Content places it, which exercise blocks passed, and completion. A block
- * passes once; a lesson completes once and stays completed.
+ * A learner's progress in one lesson: where Content places it, which exercise and writing blocks passed, and completion.
+ * A block passes once and a lesson completes once and stays completed, unless a writing block that finished it is
+ * revoked ({@link #unpassBlock}, {@link #uncomplete}).
  */
 public final class LessonProgress {
     private final UUID userId;
@@ -62,6 +63,21 @@ public final class LessonProgress {
     public boolean complete(Instant now) {
         if (completedAt != null) return false;
         completedAt = Objects.requireNonNull(now, "now");
+        return true;
+    }
+
+    /**
+     * Takes a writing block back when the work that finished it no longer stands (an examiner review was cancelled or
+     * closed). True when this call took it back.
+     */
+    public boolean unpassBlock(UUID blockId) {
+        return passedBlockIds.remove(Objects.requireNonNull(blockId, "blockId"));
+    }
+
+    /** Takes the completion back; true when this call did. Only a revoked writing block does this. */
+    public boolean uncomplete() {
+        if (completedAt == null) return false;
+        completedAt = null;
         return true;
     }
 

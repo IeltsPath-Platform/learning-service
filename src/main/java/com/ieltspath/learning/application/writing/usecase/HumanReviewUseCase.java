@@ -38,10 +38,13 @@ public class HumanReviewUseCase {
     private final GradingContent content;
     private final HumanReviewOutcomeRepository outcomes;
     private final ObjectMapper json;
+    private final RevokeExaminerReviewUseCase revocation;
 
     public HumanReviewUseCase(WritingSubmissionRepository essays, HumanReviewRequestRepository requests,
                               HumanReviewClient client, GradingContent content,
-                              HumanReviewOutcomeRepository outcomes, ObjectMapper json) {
+                              HumanReviewOutcomeRepository outcomes, ObjectMapper json,
+                              RevokeExaminerReviewUseCase revocation) {
+        this.revocation = revocation;
         this.essays = essays;
         this.requests = requests;
         this.client = client;
@@ -127,13 +130,15 @@ public class HumanReviewUseCase {
     /**
      * The learner gives up a late review whose examiner can no longer be changed: Assessment closes the job, then the credit
      * goes back to the learner. Both steps are idempotent, so after a failure the learner asks again and the step that
-     * already happened is not repeated.
+     * already happened is not repeated. The essay then no longer finishes its lesson block, which is taken back when no
+     * other essay keeps it done ({@link RevokeExaminerReviewUseCase}), after the credit has gone back and with no call open.
      */
     public HumanReviewClient.Review cancel(UUID userId, UUID reviewSubmissionId) {
         UUID submissionId = requests.findSubmissionId(reviewSubmissionId, userId).orElseThrow(() -> new LearningRequestException(404,
                 "NO_HUMAN_REVIEW", "Bài viết này chưa có yêu cầu chấm bởi giám khảo."));
         HumanReviewClient.Review cancelled = client.cancelReview(reviewSubmissionId);
         client.refundCredit(submissionId);
+        revocation.execute(userId, submissionId);
         return cancelled;
     }
 

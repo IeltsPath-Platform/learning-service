@@ -3,8 +3,8 @@ package com.ieltspath.learning.application.curriculum.usecase;
 import com.ieltspath.learning.application.curriculum.command.SubmitExerciseCommand;
 import com.ieltspath.learning.application.curriculum.port.ExerciseSubmissionLog;
 import com.ieltspath.learning.application.curriculum.service.LessonAccess;
+import com.ieltspath.learning.application.curriculum.service.LessonCompletion;
 import com.ieltspath.learning.application.curriculum.service.LessonViewAssembler;
-import com.ieltspath.learning.application.curriculum.service.TopicCompletion;
 import com.ieltspath.learning.application.gamification.service.GamificationRecorder;
 import com.ieltspath.learning.application.gamification.service.HeartsService;
 import com.ieltspath.learning.application.mastery.service.ErrorTrapEvidence;
@@ -61,7 +61,7 @@ class SubmitLessonExerciseWritingEvidenceTest {
     private final KnowledgePointCatalogRepository catalog = mock(KnowledgePointCatalogRepository.class);
     private final SubmitLessonExerciseUseCase useCase = new SubmitLessonExerciseUseCase(lock, access, submissions,
             evidence, lessons, mock(PracticeProgress.class), mock(LessonViewAssembler.class),
-            mock(TopicCompletion.class), questionEvents, masteryProfiles, gamification, hearts,
+            mock(LessonCompletion.class), questionEvents, masteryProfiles, gamification, hearts,
             mock(ErrorTrapEvidence.class), mock(PlatformTransactionManager.class), mock(TrapReviewCompletion.class),
             new WritingObjectiveFilter(catalog));
 

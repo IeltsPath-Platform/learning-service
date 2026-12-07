@@ -79,6 +79,7 @@ class WritingWebMvcTest {
     @MockitoBean CurrentUserProvider currentUser;
     @MockitoBean GetWritingSubmissionUseCase getWritingSubmissionUseCase;
     @MockitoBean SubmitLessonEssayUseCase submitLessonEssayUseCase;
+    @MockitoBean com.ieltspath.learning.application.writing.usecase.SubmitLessonEssayToExaminerUseCase submitLessonEssayToExaminerUseCase;
     @MockitoBean com.ieltspath.learning.application.writing.usecase.SubmitEssayRevisionUseCase submitEssayRevisionUseCase;
     @MockitoBean com.ieltspath.learning.application.writing.usecase.GetEssayHistoryUseCase getEssayHistoryUseCase;
     @MockitoBean com.ieltspath.learning.application.writing.usecase.GetWritingProgressUseCase getWritingProgressUseCase;
@@ -214,6 +215,50 @@ class WritingWebMvcTest {
         assertEquals(Set.of("questionVersionId", "stem", "task", "minWords", "passBand", "images"),
                 keys(blocks.get(0).get("question")));
         assertFalse(raw.contains("chartFacts"));
+    }
+
+    @Test
+    void anEssayOfALessonBlockGoesToTheChosenExaminerAndComesBackAsWaiting() throws Exception {
+        UUID examiner = UUID.randomUUID();
+        UUID request = UUID.randomUUID();
+        when(submitLessonEssayToExaminerUseCase.execute(USER, LESSON, BLOCK, request, "essay", examiner)).thenReturn(
+                new WritingSubmissionResult(SUBMISSION, "AWAITING_EXAMINER", "TASK_2", 260, null, null, null, null, null,
+                        null, null, "essay"));
+
+        JsonNode body = json.readTree(mvc.perform(authenticated(post(
+                        "/api/learning/lessons/{lessonId}/essays/{blockId}/examiner-submissions", LESSON, BLOCK)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"requestId\":\"%s\",\"essayText\":\"essay\",\"examinerId\":\"%s\"}"
+                                .formatted(request, examiner))))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+
+        assertEquals("AWAITING_EXAMINER", body.get("status").asText());
+        assertEquals(SUBMISSION.toString(), body.get("submissionId").asText());
+    }
+
+    @Test
+    void anExaminerSubmissionWithoutAnExaminerOrRequestIdIsRefusedBeforeTheUseCaseRuns() throws Exception {
+        mvc.perform(authenticated(post("/api/learning/lessons/{lessonId}/essays/{blockId}/examiner-submissions",
+                        LESSON, BLOCK).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"requestId\":\"%s\",\"essayText\":\"essay\"}".formatted(UUID.randomUUID()))))
+                .andExpect(status().isUnprocessableEntity());
+        mvc.perform(authenticated(post("/api/learning/lessons/{lessonId}/essays/{blockId}/examiner-submissions",
+                        LESSON, BLOCK).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"essayText\":\"essay\",\"examinerId\":\"%s\"}".formatted(UUID.randomUUID()))))
+                .andExpect(status().isUnprocessableEntity());
+
+        org.mockito.Mockito.verifyNoInteractions(submitLessonEssayToExaminerUseCase);
+    }
+
+    @Test
+    void completingALessonWhoseWritingIsNotDoneAnswers409WithItsCode() throws Exception {
+        when(completeLessonUseCase.execute(USER, LESSON)).thenThrow(new LearningRequestException(409,
+                "LESSON_HAS_WRITING", "Bài học này có phần viết cần nộp và được chấm trước khi hoàn thành."));
+
+        JsonNode error = json.readTree(mvc.perform(authenticated(post("/api/learning/lessons/{id}/complete", LESSON)))
+                .andExpect(status().isConflict()).andReturn().getResponse().getContentAsString());
+
+        assertEquals("LESSON_HAS_WRITING", error.get("code").asText());
     }
 
     @Test

@@ -4,8 +4,8 @@ import com.ieltspath.learning.application.curriculum.command.SubmitExerciseComma
 import com.ieltspath.learning.application.curriculum.port.ExerciseSubmissionLog;
 import com.ieltspath.learning.application.curriculum.result.SubmissionResult;
 import com.ieltspath.learning.application.curriculum.service.LessonAccess;
+import com.ieltspath.learning.application.curriculum.service.LessonCompletion;
 import com.ieltspath.learning.application.curriculum.service.LessonViewAssembler;
-import com.ieltspath.learning.application.curriculum.service.TopicCompletion;
 import com.ieltspath.learning.application.gamification.service.GamificationRecorder;
 import com.ieltspath.learning.application.gamification.service.HeartsService;
 import com.ieltspath.learning.application.mastery.service.ErrorTrapCatalog;
@@ -63,7 +63,7 @@ public class SubmitLessonExerciseUseCase {
     private final KnowledgeEvidenceRepository evidence;
     private final LessonProgressRepository lessons;
     private final PracticeProgress practice;
-    private final TopicCompletion topicCompletion;
+    private final LessonCompletion completion;
     private final LessonViewAssembler view;
     private final QuestionEvents questionEvents;
     private final MasteryProfileUpdater masteryProfiles;
@@ -80,7 +80,7 @@ public class SubmitLessonExerciseUseCase {
     public SubmitLessonExerciseUseCase(LearnerLock lock, LessonAccess access, ExerciseSubmissionLog submissions,
                                        KnowledgeEvidenceRepository evidence, LessonProgressRepository lessons,
                                        PracticeProgress practice, LessonViewAssembler view,
-                                       TopicCompletion topicCompletion, QuestionEvents questionEvents,
+                                       LessonCompletion completion, QuestionEvents questionEvents,
                                        MasteryProfileUpdater masteryProfiles, GamificationRecorder gamificationRecorder,
                                        HeartsService hearts, ErrorTrapEvidence errorTrapEvidence,
             PlatformTransactionManager transactionManager, TrapReviewCompletion trapReviews,
@@ -95,7 +95,7 @@ public class SubmitLessonExerciseUseCase {
         this.lessons = lessons;
         this.practice = practice;
         this.view = view;
-        this.topicCompletion = topicCompletion;
+        this.completion = completion;
         this.questionEvents = questionEvents;
         this.masteryProfiles = masteryProfiles;
         this.gamificationRecorder = gamificationRecorder;
@@ -192,13 +192,17 @@ public class SubmitLessonExerciseUseCase {
         }
     }
 
-    /** Whether passing this block could finish the lesson: it is not completed and every other exercise block is passed. */
+    /**
+     * Whether passing this block could finish the lesson: it is not completed, every other exercise block is passed and
+     * every writing block is done.
+     */
     private boolean couldCompleteLesson(UUID userId, Lesson lesson, UUID blockId) {
         LessonProgress progress = lessons.find(userId, lesson.lessonId()).orElse(null);
         if (LessonAccess.completed(progress)) return false;
         Set<UUID> passedBefore = progress == null ? Set.of() : progress.passedBlockIds();
         return lesson.blocks().stream().filter(Block::isExercise).map(Block::blockId)
-                .allMatch(id -> id.equals(blockId) || passedBefore.contains(id));
+                .allMatch(id -> id.equals(blockId) || passedBefore.contains(id))
+                && completion.writingDone(userId, lesson);
     }
 
     private Outcome executeLocked(UUID userId, UUID lessonId, UUID blockId, SubmitExerciseCommand command,
@@ -271,9 +275,9 @@ public class SubmitLessonExerciseUseCase {
             dueTraps = errorTrapEvidence.dueReviews(userId, counted);
         }
         Map<String, ErrorTypeTexts.Text> errorTexts = reads.texts().or(() -> errorTrapEvidence.errorTexts(resultErrorCodes));
-        // Essay blocks never gate completion: a learner without points can still finish every lesson.
-        boolean lessonCompleted = LessonAccess.completed(context.progress()) || lesson.blocks().stream()
-                .filter(Block::isExercise).allMatch(item -> passed.contains(item.blockId()));
+        // A writing block gates completion too: it must be done (graded, or its examiner review asked for).
+        boolean lessonCompleted = LessonAccess.completed(context.progress())
+                || completion.requirementsMet(userId, lesson, passed);
         List<SubmissionResult.AnswerResult> results = new ArrayList<>();
         for (int index = 0; index < questions.size(); index++) {
             var question = questions.get(index);
@@ -300,9 +304,8 @@ public class SubmitLessonExerciseUseCase {
         boolean newlyCompleted = lessonCompleted && progress.complete(clock.instant());
         lessons.save(progress);
         if (newlyCompleted) {
-            practice.refreshPassForLesson(userId, lesson.lessonId(),
+            completion.onCompleted(userId, lesson, remote.summaries(),
                     reads.practiceSets().or(() -> practice.lessonSets(lesson.lessonId())));
-            topicCompletion.onLessonCompleted(userId, lesson.topicId(), remote.summaries());
         }
         return new Outcome(response, dueTraps);
     }

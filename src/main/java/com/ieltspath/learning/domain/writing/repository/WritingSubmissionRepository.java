@@ -9,6 +9,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 public interface WritingSubmissionRepository {
@@ -68,6 +69,13 @@ public interface WritingSubmissionRepository {
 
     /** Whether the learner has a GRADED, passed submission for the block, other than {@code excludeId}. */
     boolean blockPassed(UUID userId, UUID blockId, UUID excludeId);
+
+    /**
+     * The blocks, among {@code blockIds}, whose writing the learner has finished: a lesson essay that is GRADED (passed or
+     * not), or one sent to an examiner whose review request is stored and not closed. Grading, payment pending, failed
+     * essays and an essay waiting for an examiner without a request do not finish a block.
+     */
+    Set<UUID> doneBlocks(UUID userId, Collection<UUID> blockIds);
 
     /** Newest submission and whether the block was ever passed, per essay block; one query. */
     Map<UUID, BlockSummary> summarizeBlocks(UUID userId, Collection<UUID> blockIds);

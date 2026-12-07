@@ -185,6 +185,24 @@ public class JdbcWritingSubmissionRepository implements WritingSubmissionReposit
                 """, Boolean.class, userId, blockId, excludeId));
     }
 
+    @Override
+    public Set<UUID> doneBlocks(UUID userId, Collection<UUID> blockIds) {
+        if (blockIds.isEmpty()) return Set.of();
+        Set<UUID> done = new HashSet<>();
+        jdbc.query(connection -> {
+            var statement = connection.prepareStatement("""
+                    SELECT DISTINCT s.block_id FROM lesson_writing_submissions s
+                    WHERE s.user_id = ? AND s.block_id = ANY (?)
+                      AND (s.status = 'GRADED' OR (s.status = 'AWAITING_EXAMINER' AND EXISTS (
+                           SELECT 1 FROM human_review_requests r WHERE r.submission_id = s.id AND r.closed_at IS NULL)))
+                    """);
+            statement.setObject(1, userId);
+            statement.setArray(2, connection.createArrayOf("uuid", blockIds.toArray()));
+            return statement;
+        }, (RowCallbackHandler) row -> done.add(row.getObject("block_id", UUID.class)));
+        return done;
+    }
+
     /** Reads only what progress needs: the stored grade, never the essay text or the prompt. */
     @Override
     public List<WritingProgressEssay> findFirstGradedEssays(UUID userId, String task, int limit) {

@@ -7,19 +7,19 @@ import com.ieltspath.learning.application.shared.port.LearningContentClient.Item
 import com.ieltspath.learning.application.writing.result.WritingSubmissionResult;
 import com.ieltspath.learning.application.writing.service.EssayPrompts;
 import com.ieltspath.learning.application.writing.service.EssaySubmissionFlow;
+import com.ieltspath.learning.application.writing.service.ExaminerEssaySubmission;
 import com.ieltspath.learning.application.writing.service.FreeWritingPrompts;
 import com.ieltspath.learning.application.writing.service.WritingSubmissionViewAssembler;
 import com.ieltspath.learning.domain.writing.aggregate.WritingSubmission;
 import com.ieltspath.learning.domain.writing.repository.WritingSubmissionRepository;
 import com.ieltspath.learning.domain.writing.vo.WritingSubmissionStatus;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Clock;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Supplier;
 
 /**
  * Sends a free-writing essay to the examiner the learner chose, in place of the AI grade. The essay is stored first as
@@ -38,51 +38,49 @@ public class SubmitFreeWritingToExaminerUseCase {
     private final EssaySubmissionFlow flow;
     private final HumanReviewUseCase reviews;
     private final WritingSubmissionViewAssembler view;
-    private final TransactionTemplate transaction;
+    private final ExaminerEssaySubmission examiners;
     private final Clock clock = Clock.systemUTC();
 
     public SubmitFreeWritingToExaminerUseCase(FreeWritingPrompts prompts, LearnerLock lock,
                                               WritingSubmissionRepository essays, EssaySubmissionFlow flow,
                                               HumanReviewUseCase reviews, WritingSubmissionViewAssembler view,
-                                              PlatformTransactionManager transactionManager) {
+                                              ExaminerEssaySubmission examiners) {
         this.prompts = prompts;
         this.lock = lock;
         this.essays = essays;
         this.flow = flow;
         this.reviews = reviews;
         this.view = view;
-        this.transaction = new TransactionTemplate(transactionManager);
+        this.examiners = examiners;
     }
 
     public WritingSubmissionResult execute(UUID userId, UUID packageVersionId, UUID questionVersionId, UUID requestId,
                                            String essayText, UUID examinerId) {
         int words = flow.validate(essayText);
-        Optional<WritingSubmission> existing = essays.findByRequestId(requestId);
-        WritingSubmission submission;
-        if (existing.isPresent()) {
-            submission = existing.get();
-            if (!sameEssay(submission, userId, questionVersionId)) throw EssaySubmissionFlow.requestConflict();
-        } else {
-            // A new essay for a prompt whose last essay still waits for its examiner would spend another credit and take
-            // another place of the examiner's day; the learner can send again once the examiner has graded.
-            pending(userId, questionVersionId).ifPresent(waiting -> { throw reviewPending(waiting); });
-            FreeWritingPrompts.ResolvedPrompt prompt = prompts.resolve(packageVersionId, questionVersionId);
-            if (prompt.requiredFeatureKey() != null) {
-                final boolean premium;
-                try {
-                    premium = flow.premiumStatus();
-                } catch (AccessUnavailableException exception) {
-                    throw entitlementUnavailable();
-                }
-                if (!premium) throw premiumRequired();
-            }
-            Item item = prompt.item();
-            submission = transaction.execute(status -> store(userId, item, requestId, essayText, words));
-            if (!sameEssay(submission, userId, questionVersionId)) throw EssaySubmissionFlow.requestConflict();
-        }
-        // No transaction is open: the credit is spent in Access and the review is made in Assessment.
-        reviews.request(userId, submission.id(), examinerId);
+        WritingSubmission submission = examiners.send(userId, requestId, examinerId,
+                stored -> sameEssay(stored, userId, questionVersionId),
+                () -> prepare(userId, packageVersionId, questionVersionId, requestId, essayText, words), null);
         return view.assemble(submission);
+    }
+
+    /** The checks and Content reads that come before anything is stored; the returned step stores the essay. */
+    private Supplier<WritingSubmission> prepare(UUID userId, UUID packageVersionId, UUID questionVersionId,
+                                                UUID requestId, String essayText, int words) {
+        // A new essay for a prompt whose last essay still waits for its examiner would spend another credit and take
+        // another place of the examiner's day; the learner can send again once the examiner has graded.
+        pending(userId, questionVersionId).ifPresent(waiting -> { throw reviewPending(waiting); });
+        FreeWritingPrompts.ResolvedPrompt prompt = prompts.resolve(packageVersionId, questionVersionId);
+        if (prompt.requiredFeatureKey() != null) {
+            final boolean premium;
+            try {
+                premium = flow.premiumStatus();
+            } catch (AccessUnavailableException exception) {
+                throw entitlementUnavailable();
+            }
+            if (!premium) throw premiumRequired();
+        }
+        Item item = prompt.item();
+        return () -> store(userId, item, requestId, essayText, words);
     }
 
     /**
