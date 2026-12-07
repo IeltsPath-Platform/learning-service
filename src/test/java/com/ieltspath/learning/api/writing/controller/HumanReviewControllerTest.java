@@ -3,6 +3,7 @@ package com.ieltspath.learning.api.writing.controller;
 import com.ieltspath.commonsecurity.config.CommonSecurityAutoConfiguration;
 import com.ieltspath.commonsecurity.currentuser.CurrentUserProvider;
 import com.ieltspath.learning.application.shared.exception.LearningRequestException;
+import com.ieltspath.learning.application.writing.port.HumanReviewClient;
 import com.ieltspath.learning.application.writing.usecase.HumanReviewUseCase;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -18,6 +19,8 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import java.security.SecureRandom;
 import java.util.Base64;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -87,8 +90,29 @@ class HumanReviewControllerTest {
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("EXAMINER_UNAVAILABLE"));
     }
 
+    @Test
+    void aFinishedShortReviewIsReadWithTheWordingOfEachChecklistItem() throws Exception {
+        UUID review = UUID.randomUUID();
+        when(currentUser.requireUserId()).thenReturn(learner);
+        when(reviews.review(learner, essay)).thenReturn(new HumanReviewClient.Review(review, "DONE", null, null,
+                List.of(), null, List.of(), examiner, null, List.of(new HumanReviewClient.ChecklistMark("OV_TREND", "PASS"),
+                new HumanReviewClient.ChecklistMark("DATA_FIG", "FAIL"))));
+        when(reviews.studyPoints(learner, essay)).thenReturn(List.of());
+        when(reviews.checklistCriteria(learner, essay)).thenReturn(Map.of("OV_TREND", "States the overall trend"));
+
+        mvc.perform(get("/api/learning/writing-submissions/{id}/human-review", essay)
+                        .with(user("l").roles("CUSTOMER")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.checklist[0].code").value("OV_TREND"))
+                .andExpect(jsonPath("$.checklist[0].judgment").value("PASS"))
+                .andExpect(jsonPath("$.checklist[0].criterion").value("States the overall trend"))
+                .andExpect(jsonPath("$.checklist[1].code").value("DATA_FIG"))
+                .andExpect(jsonPath("$.checklist[1].judgment").value("FAIL"))
+                .andExpect(jsonPath("$.checklist[1].criterion").doesNotExist());
+    }
+
     @ParameterizedTest
-    @ValueSource(strings = {"{}", "{\"examinerId\":null}", "{\"examinerId\":\"not-a-uuid\"}"})
+    @ValueSource(strings = {"{}","{\"examinerId\":null}", "{\"examinerId\":\"not-a-uuid\"}"})
     void aRequestThatNamesNoExaminerIsRefusedBeforeAnythingIsSpent(String body) throws Exception {
         when(currentUser.requireUserId()).thenReturn(learner);
         mvc.perform(post("/api/learning/writing-submissions/{id}/human-review", essay)

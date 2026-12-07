@@ -111,6 +111,35 @@ class HumanReviewShortWritingTest {
     }
 
     @Test
+    void theWordingOfEachChecklistItemComesFromThePromptKeptWithTheEssay() {
+        WritingSubmission essay = awaitingExaminer(prompt("SHORT", items()));
+
+        var wording = useCase.checklistCriteria(USER, essay.id());
+
+        assertEquals(java.util.Map.of("OV_TREND", "States the overall trend", "DATA_FIG", "Quotes a figure"), wording);
+        verify(client, never()).fetchReview(any(), any());
+        verifyNoInteractions(content);
+    }
+
+    @Test
+    void anEssayWithoutAChecklistHasNoWording() {
+        WritingSubmission essay = awaitingExaminer(prompt("TASK_2", List.of()));
+
+        assertEquals(java.util.Map.of(), useCase.checklistCriteria(USER, essay.id()));
+    }
+
+    @Test
+    void theWordingOfAnEssayOfAnotherLearnerIsNotFound() {
+        UUID essay = UUID.randomUUID();
+        when(essays.findOwned(essay, USER)).thenReturn(Optional.empty());
+
+        LearningRequestException notFound = assertThrows(LearningRequestException.class,
+                () -> useCase.checklistCriteria(USER, essay));
+
+        assertEquals(404, notFound.getStatus());
+    }
+
+    @Test
     void anEssayStillBeingGradedByTheAiIsNotReviewable() {
         WritingSubmission essay = WritingSubmission.start(UUID.randomUUID(), USER, UUID.randomUUID(), UUID.randomUUID(),
                 UUID.randomUUID(), "An essay", 30, prompt("TASK_2", List.of()), 3, Instant.now());

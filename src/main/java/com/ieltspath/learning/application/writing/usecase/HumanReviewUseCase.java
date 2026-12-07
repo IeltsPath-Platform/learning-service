@@ -17,7 +17,9 @@ import org.springframework.stereotype.Service;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.function.Supplier;
 
@@ -70,6 +72,18 @@ public class HumanReviewUseCase {
                     }
                 })
                 .orElse(List.of());
+    }
+
+    /**
+     * The wording of each checklist item of a short writing answer, by item code, read from the prompt kept with the essay:
+     * what the examiner's PASS or FAIL was about. Empty for an essay with no checklist. Reads only Learning's own data.
+     */
+    public Map<String, String> checklistCriteria(UUID userId, UUID submissionId) {
+        Map<String, String> wording = new LinkedHashMap<>();
+        for (EssayPrompt.ChecklistItem item : owned(userId, submissionId).prompt().checklist()) {
+            if (item.code() != null && item.criterion() != null) wording.putIfAbsent(item.code(), item.criterion());
+        }
+        return wording;
     }
 
     /**
