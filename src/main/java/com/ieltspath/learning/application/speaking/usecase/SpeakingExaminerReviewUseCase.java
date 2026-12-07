@@ -92,7 +92,8 @@ public class SpeakingExaminerReviewUseCase {
         UUID reviewId;
         try {
             CreateSpeakingReview request = new CreateSpeakingReview(HumanReviewUseCase.requestId(submissionId), userId,
-                    submissionId, stem(waiting), reviewRecordings(waiting), rubric.code(), rubric.version(), examinerId);
+                    submissionId, waiting.practiceAttemptId() != null ? "LESSON" : "PRACTICE", stem(waiting),
+                    reviewRecordings(waiting), rubric.code(), rubric.version(), examinerId);
             reviewId = HumanReviewUseCase.createWithRetry(() -> client.createSpeakingReview(request));
         } catch (LearningRequestException failure) {
             if (charged && HumanReviewUseCase.refused(failure)) refund(submissionId);
@@ -149,6 +150,14 @@ public class SpeakingExaminerReviewUseCase {
                         "Bài nói này đã được gửi đến giám khảo và đang chờ chấm.", waiting.id());
             }
         }
+    }
+
+    /**
+     * Where the examiner's review of the submission stands in Assessment (PENDING, DONE, CANCELLED, ...); empty when the
+     * submission was never sent to an examiner. Asked with no transaction open.
+     */
+    public Optional<String> reviewStatus(UUID userId, UUID submissionId) {
+        return requests.findReviewId(submissionId).map(reviewId -> client.fetchReview(reviewId, userId).status());
     }
 
     private static boolean overlaps(SpeakingSubmission waiting, List<UUID> partSectionIds) {

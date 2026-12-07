@@ -112,7 +112,8 @@ public class PracticeController {
     @ResponseStatus(HttpStatus.CREATED)
     public SpeakingSubmissionResult createSpeaking(@PathVariable("id") UUID attemptId,
                                                    @Valid @RequestBody CreateLessonSpeakingSubmissionRequest request) {
-        return createSpeaking.execute(currentUser.requireUserId(), attemptId, request.requestId(), request.consent());
+        return createSpeaking.execute(currentUser.requireUserId(), attemptId, request.requestId(), request.consent(),
+                request.gradingMode());
     }
 
     @PostMapping("/practice-attempts/{id}/submissions")

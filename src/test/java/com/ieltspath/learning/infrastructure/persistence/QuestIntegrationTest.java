@@ -118,8 +118,7 @@ class QuestIntegrationTest {
         GetQuestsUseCase.QuestsView view = inTransaction(() -> quests.view(user));
         assertEquals(List.of(true, false, true), view.quests().stream().map(GetQuestsUseCase.Item::completed).toList());
         assertEquals(30, gamification.progress(user).totalXp(), "20 for practice and 10 for the streak, once each");
-        assertEquals(1, count("SELECT count(*) FROM reward_grants WHERE user_id = '" + user
-                + "' AND reason = 'DAILY_QUEST' AND amount = 5"));
+        assertEquals(0, count("SELECT count(*) FROM reward_grants WHERE user_id = '" + user + "'"));
     }
 
     @Test

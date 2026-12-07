@@ -1,8 +1,6 @@
 package com.ieltspath.learning.application.gamification.service;
 
-import com.ieltspath.learning.domain.gamification.repository.BadgeRepository.Badge;
 import com.ieltspath.learning.domain.gamification.repository.BadgeRepository;
-import com.ieltspath.learning.domain.gamification.repository.RewardGrantRepository;
 import com.ieltspath.learning.domain.gamification.service.BadgeRules;
 import org.springframework.stereotype.Component;
 
@@ -13,19 +11,15 @@ import java.util.UUID;
 /**
  * Awards badges. Each event type calls the one check that concerns it, inside the transaction of the event, so a badge
  * and the thing that earned it commit together. A badge is held once: repeating a check, or a redelivered event, awards
- * nothing again. The points of a newly awarded badge go through the reward queue.
+ * nothing again.
  */
 @Component
 public class BadgeService {
-    static final String REWARD_REASON = "BADGE";
-
     private final BadgeRepository badges;
-    private final RewardGrantRepository rewards;
     private final Clock clock = Clock.systemUTC();
 
-    public BadgeService(BadgeRepository badges, RewardGrantRepository rewards) {
+    public BadgeService(BadgeRepository badges) {
         this.badges = badges;
-        this.rewards = rewards;
     }
 
     /** The streak is {@code days} long. */
@@ -57,8 +51,6 @@ public class BadgeService {
 
     private void award(UUID userId, Collection<String> codes) {
         if (codes.isEmpty()) return;
-        for (Badge badge : badges.award(userId, codes, clock.instant())) {
-            if (badge.rewardPoints() > 0) rewards.enqueue(userId, REWARD_REASON, badge.code(), badge.rewardPoints());
-        }
+        badges.award(userId, codes, clock.instant());
     }
 }

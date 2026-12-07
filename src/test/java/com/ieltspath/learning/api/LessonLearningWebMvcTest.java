@@ -180,7 +180,8 @@ class LessonLearningWebMvcTest {
     void theRecordedAnswerOfAPracticeAttemptIsOpenedForTheAttemptAndComesBackCreated() throws Exception {
         UUID attemptId = UUID.randomUUID();
         UUID submission = UUID.randomUUID();
-        when(createLessonSpeaking.execute(USER, attemptId, REQUEST, true))
+        // No gradingMode in the request: the controller passes null and the use case reads that as the AI.
+        when(createLessonSpeaking.execute(eq(USER), eq(attemptId), eq(REQUEST), eq(true), isNull()))
                 .thenReturn(new com.ieltspath.learning.application.speaking.result.SpeakingSubmissionResult(submission,
                         UUID.randomUUID(), com.ieltspath.learning.domain.speaking.vo.SpeakingScope.FULL,
                         com.ieltspath.learning.domain.speaking.vo.SpeakingSubmissionStatus.UPLOADING, 5, null,

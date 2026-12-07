@@ -118,11 +118,25 @@ public class WritingCriterionReviews {
     /** As {@link #create(UUID, UUID, Collection, int)} with the availability read by {@link #availabilityOf}; no Content call. */
     public void createWithAvailability(UUID userId, UUID lessonId, Collection<FailedWritingCriterion> failedCriteria,
                                        int maxReviews, Map<UUID, Integer> available) {
+        createWithAvailability(userId, lessonId, failedCriteria, maxReviews, available, LearningSkill.WRITING, WRITING_TRIGGER);
+    }
+
+    /** As {@link #createWithAvailability}, for the criteria of a recorded answer: Speaking points under their own trigger. */
+    public void createForSpeakingWithAvailability(UUID userId, UUID lessonId,
+                                                  Collection<FailedWritingCriterion> failedCriteria, int maxReviews,
+                                                  Map<UUID, Integer> available) {
+        createWithAvailability(userId, lessonId, failedCriteria, maxReviews, available, LearningSkill.SPEAKING,
+                SPEAKING_TRIGGER);
+    }
+
+    private void createWithAvailability(UUID userId, UUID lessonId, Collection<FailedWritingCriterion> failedCriteria,
+                                        int maxReviews, Map<UUID, Integer> available, LearningSkill skill,
+                                        String triggerKind) {
         if (lessonId == null || maxReviews <= 0 || failedCriteria.isEmpty()) return;
         Set<UUID> pending = reviews.findPending(userId).stream().map(review -> review.knowledgePointId())
                 .collect(Collectors.toSet());
         List<FailedWritingCriterion> selected = rule.select(failedCriteria, pending, available, maxReviews);
-        reviews.insertCriterionPending(userId, lessonId, LearningSkill.WRITING, WRITING_TRIGGER, selected);
+        reviews.insertCriterionPending(userId, lessonId, skill, triggerKind, selected);
     }
 
     public void create(UUID userId, UUID lessonId, Collection<FailedWritingCriterion> failedCriteria, int maxReviews) {

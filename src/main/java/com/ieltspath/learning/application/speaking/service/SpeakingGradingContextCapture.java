@@ -37,8 +37,10 @@ public class SpeakingGradingContextCapture {
     public String capture() {
         List<SpeakingGradingInput.ErrorOption> errorTypes = List.of();
         try {
+            // A code marked not model-selectable (pronunciation, which the AI cannot hear) is the examiner's to choose, never the AI's.
             errorTypes = content.activeErrorTypes().stream()
                     .filter(type -> type.code() != null && type.code().startsWith(ERROR_CODE_PREFIX))
+                    .filter(LearningContentClient.ErrorType::selectableByModel)
                     .map(type -> new SpeakingGradingInput.ErrorOption(type.code(), type.name())).toList();
         } catch (RuntimeException unavailable) {
             log.warn("Speaking error types unavailable: {}", unavailable.getClass().getSimpleName());

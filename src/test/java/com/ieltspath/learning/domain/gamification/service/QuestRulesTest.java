@@ -13,7 +13,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class QuestRulesTest {
-    private static final Params PARAMS = new Params(5, 20, 5, 3, 30, 10, 30, 10);
+    private static final Params PARAMS = new Params(5, 20, 3, 30, 10, 30, 10);
     private final UUID weak = UUID.randomUUID();
     private final UUID weaker = UUID.randomUUID();
     private final UUID blocked = UUID.randomUUID();
@@ -23,9 +23,9 @@ class QuestRulesTest {
         List<Spec> set = QuestRules.dailySet(PARAMS, true);
 
         assertThat(set).extracting(Spec::type).containsExactly(Type.PRACTICE, Type.WEAKNESS, Type.STREAK);
-        assertThat(set.get(0)).isEqualTo(new Spec(Type.PRACTICE, 5, 20, 5));
-        assertThat(set.get(1)).isEqualTo(new Spec(Type.WEAKNESS, 3, 30, 0));
-        assertThat(set.get(2)).isEqualTo(new Spec(Type.STREAK, 1, 10, 0));
+        assertThat(set.get(0)).isEqualTo(new Spec(Type.PRACTICE, 5, 20));
+        assertThat(set.get(1)).isEqualTo(new Spec(Type.WEAKNESS, 3, 30));
+        assertThat(set.get(2)).isEqualTo(new Spec(Type.STREAK, 1, 10));
     }
 
     @Test
@@ -33,7 +33,7 @@ class QuestRulesTest {
         List<Spec> set = QuestRules.dailySet(PARAMS, false);
 
         assertThat(set).extracting(Spec::type).containsExactly(Type.PRACTICE, Type.PRACTICE_PLUS, Type.STREAK);
-        assertThat(set.get(1)).isEqualTo(new Spec(Type.PRACTICE_PLUS, 10, 30, 0));
+        assertThat(set.get(1)).isEqualTo(new Spec(Type.PRACTICE_PLUS, 10, 30));
     }
 
     @Test

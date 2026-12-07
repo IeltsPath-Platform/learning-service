@@ -91,17 +91,30 @@ public class CreateSpeakingSubmissionUseCase {
      */
     public SpeakingSubmissionResult executeForAttempt(UUID userId, UUID requestId, UUID packageVersionId, UUID lessonId,
                                                       UUID attemptId, boolean consent) {
-        requireAvailable(consent);
+        return executeForAttempt(userId, requestId, packageVersionId, lessonId, attemptId, consent, SpeakingGradingMode.AI);
+    }
+
+    /**
+     * With {@code EXAMINER} the recorded answer of the attempt is graded by the examiner the learner will choose after
+     * recording: Premium only (403 {@code PREMIUM_REQUIRED}), no points, and independent of the AI being switched on. The
+     * examiner's grade then counts toward mastery when the attempt is submitted, as an AI grade does.
+     */
+    public SpeakingSubmissionResult executeForAttempt(UUID userId, UUID requestId, UUID packageVersionId, UUID lessonId,
+                                                      UUID attemptId, boolean consent, SpeakingGradingMode mode) {
+        SpeakingGradingMode gradingMode = mode == null ? SpeakingGradingMode.AI : mode;
+        if (gradingMode == SpeakingGradingMode.AI) requireAvailable(consent); else requireConsent(consent);
         Optional<SpeakingSubmission> existing = submissions.findByRequestId(requestId);
         if (existing.isPresent()) {
-            return SpeakingSubmissionResult.from(replay(existing.get(), userId, packageVersionId, attemptId,
-                    SpeakingGradingMode.AI));
+            return SpeakingSubmissionResult.from(replay(existing.get(), userId, packageVersionId, attemptId, gradingMode));
         }
         Resolved resolved = questions.resolveSetItems(packageVersionId);
+        if (gradingMode == SpeakingGradingMode.EXAMINER) {
+            requirePremiumForExaminer();
+            return open(userId, requestId, packageVersionId, resolved, lessonId, attemptId, 0, gradingMode);
+        }
         boolean premium = premiumFor(resolved.requiredFeatureKey());
         requireBalance(premium);
-        return open(userId, requestId, packageVersionId, resolved, lessonId, attemptId, pointCost(premium),
-                SpeakingGradingMode.AI);
+        return open(userId, requestId, packageVersionId, resolved, lessonId, attemptId, pointCost(premium), gradingMode);
     }
 
     private void requireAvailable(boolean consent) {

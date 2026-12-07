@@ -83,8 +83,12 @@ public interface HumanReviewClient {
     /** The examiner's judgment of one checklist item: {@code PASS} or {@code FAIL}. */
     record ChecklistMark(String code, String judgment) {}
 
-    /** {@code promptStem} names the test and the parts; {@code recordings} are in the order the answers were given. */
-    record CreateSpeakingReview(UUID requestId, UUID learnerId, UUID sourceSubmissionId, String promptStem,
+    /**
+     * {@code promptStem} names the test and the parts; {@code recordings} are in the order the answers were given.
+     * {@code source} is {@code LESSON} for an answer of a lesson's practice attempt and {@code PRACTICE} for free speaking
+     * practice, so the examiner's queue tells the two apart.
+     */
+    record CreateSpeakingReview(UUID requestId, UUID learnerId, UUID sourceSubmissionId, String source, String promptStem,
                                 List<SpeakingRecording> recordings, String rubricCode, Integer rubricVersion,
                                 UUID examinerId) {
         public CreateSpeakingReview {

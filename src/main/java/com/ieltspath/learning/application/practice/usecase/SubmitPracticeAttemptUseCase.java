@@ -276,6 +276,10 @@ public class SubmitPracticeAttemptUseCase {
                 if (counted && !essay.prompt().shortPrompt() && countsForPrompt(userId, item, essay)) {
                     for (UUID kp : kps) evidenceByKp.put(kp, grade.correct());
                 }
+            } else if (recorded != null && recorded.isForExaminer()) {
+                // The examiner's criterion evidence, marked errors and reviews were written when the examiner graded the
+                // answer. Here only the question's own points count, on the examiner's pass.
+                for (UUID kp : kps) evidenceByKp.put(kp, grade.correct());
             } else if (discredited) {
                 // The examiner found this AI score wrong: nothing from it reaches mastery or reviews.
             } else if (essay != null) {

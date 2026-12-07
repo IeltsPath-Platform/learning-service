@@ -3,6 +3,7 @@ package com.ieltspath.learning.application.practice.service;
 import com.ieltspath.learning.application.shared.exception.LearningRequestException;
 import com.ieltspath.learning.application.shared.port.LearningContentClient.Item;
 import com.ieltspath.learning.application.shared.port.LearningContentClient.PackageVersion;
+import com.ieltspath.learning.application.speaking.service.SpeakingExaminerGrades;
 import com.ieltspath.learning.application.speaking.service.SpeakingPracticeBand;
 import com.ieltspath.learning.application.speaking.service.SpeakingPracticeSettings;
 import com.ieltspath.learning.domain.practice.aggregate.PracticeAttempt;
@@ -36,6 +37,7 @@ public class PracticeAnswerSources {
     private final HumanReviewOutcomeRepository outcomes;
     private final SpeakingPracticeSettings speakingSettings;
     private AiResultReportRepository aiReports;
+    private SpeakingExaminerGrades examinerGrades;
 
     public PracticeAnswerSources(WritingSubmissionRepository essays, SpeakingSubmissionRepository speaking,
                                  HumanReviewOutcomeRepository outcomes, SpeakingPracticeSettings speakingSettings) {
@@ -43,6 +45,12 @@ public class PracticeAnswerSources {
         this.speaking = speaking;
         this.outcomes = outcomes;
         this.speakingSettings = speakingSettings;
+    }
+
+    /** Optional: without it only an AI-graded recording counts. */
+    @Autowired(required = false)
+    public void setExaminerGrades(SpeakingExaminerGrades examinerGrades) {
+        this.examinerGrades = examinerGrades;
     }
 
     /** Optional: without reports no grading is ever discredited. */
@@ -93,10 +101,18 @@ public class PracticeAnswerSources {
     public Map<UUID, SpeakingSubmission> gradedRecordings(UUID userId, PracticeAttempt attempt, PackageVersion version) {
         var recordedItems = ItemGrading.orderedItems(version).stream().filter(ItemGrading::isSpeaking).toList();
         if (recordedItems.isEmpty()) return Map.of();
-        SpeakingSubmission answer = speaking.findLatestForAttempt(userId, attempt.id())
-                .filter(found -> found.status() == SpeakingSubmissionStatus.GRADED)
-                .orElseThrow(() -> new LearningRequestException(409, "SPEAKING_NOT_GRADED",
+        SpeakingSubmission latest = speaking.findLatestForAttempt(userId, attempt.id()).orElseThrow(
+                () -> new LearningRequestException(409, "SPEAKING_NOT_GRADED",
                         "Vui lòng ghi âm câu trả lời và chờ chấm xong trước."));
+        // An answer an examiner has graded counts like an AI-graded one; one still with its examiner does not yet.
+        SpeakingSubmission answer = latest.status() == SpeakingSubmissionStatus.GRADED ? latest
+                : examinerGrades == null ? null : examinerGrades.gradedView(latest).orElse(null);
+        if (answer == null) {
+            throw new LearningRequestException(409, "SPEAKING_NOT_GRADED",
+                    latest.status() == SpeakingSubmissionStatus.AWAITING_EXAMINER
+                            ? "Giáo viên chưa chấm xong bài nói. Bạn có thể nộp bài khi có kết quả."
+                            : "Vui lòng ghi âm câu trả lời và chờ chấm xong trước.");
+        }
         Map<UUID, SpeakingSubmission> graded = new HashMap<>();
         for (var item : recordedItems) {
             if (answer.recordingFor(item.questionVersionId()).isEmpty()) {

@@ -3,7 +3,6 @@ package com.ieltspath.learning.application.gamification.service;
 import com.ieltspath.learning.application.shared.port.PracticeContent;
 import com.ieltspath.learning.domain.gamification.repository.GamificationRepository.LedgerEntry;
 import com.ieltspath.learning.domain.gamification.repository.GamificationRepository;
-import com.ieltspath.learning.domain.gamification.repository.RewardGrantRepository;
 import com.ieltspath.learning.domain.gamification.service.XpRules.Award;
 import com.ieltspath.learning.domain.gamification.service.XpRules.Candidate;
 import com.ieltspath.learning.domain.gamification.service.XpRules.Params;
@@ -32,7 +31,6 @@ public class GamificationRecorder {
     static final String KP_MAINTAIN = "KP_MAINTAIN";
     static final String STREAK = "STREAK";
     static final String QUEST = "QUEST";
-    static final String KP_MASTERED_REWARD = "KP_MASTERED";
 
     /**
      * A knowledge point that reached consolidate; {@code maintained} also means it reached maintain, and
@@ -53,17 +51,12 @@ public class GamificationRecorder {
     private final HeartsService hearts;
     private final LeagueService league;
     private final BadgeService badges;
-    private final RewardGrantRepository rewards;
-    private final double masteredAt;
-    private final int masteredPoints;
     private final Params params;
     private final Clock clock = Clock.systemUTC();
 
     public GamificationRecorder(GamificationRepository repository, PracticeContent content,
                                 LearnerTimezones timezones, HeartsService hearts, LeagueService league,
-                                BadgeService badges, RewardGrantRepository rewards,
-                                @Value("${learning.rewards.kp-mastered.threshold:0.9}") double masteredAt,
-                                @Value("${learning.rewards.kp-mastered.points:5}") int masteredPoints,
+                                BadgeService badges,
                                 @Value("${learning.gamification.xp.easy:10}") int easy,
                                 @Value("${learning.gamification.xp.medium:15}") int medium,
                                 @Value("${learning.gamification.xp.hard:20}") int hard,
@@ -78,9 +71,6 @@ public class GamificationRecorder {
         this.hearts = hearts;
         this.league = league;
         this.badges = badges;
-        this.rewards = rewards;
-        this.masteredAt = masteredAt;
-        this.masteredPoints = masteredPoints;
         this.params = new Params(easy, medium, hard, unknown, dailyCap, levelXp, consolidate, maintain);
     }
 
@@ -133,10 +123,6 @@ public class GamificationRecorder {
             String ref = rise.knowledgePointId().toString();
             entries.add(new LedgerEntry(KP_CONSOLIDATE, ref, params.consolidateXp(), true, today));
             if (rise.maintained()) entries.add(new LedgerEntry(KP_MAINTAIN, ref, params.maintainXp(), true, today));
-            // Points, not XP: queued once per point (the queue ignores a repeat), paid later through Access.
-            if (masteredPoints > 0 && rise.mastery() >= masteredAt) {
-                rewards.enqueue(userId, KP_MASTERED_REWARD, ref, masteredPoints);
-            }
         }
         boolean[] fresh = repository.insertLedger(userId, entries);
         int earned = 0;

@@ -5,7 +5,6 @@ import com.ieltspath.learning.application.shared.port.TopicCatalog;
 import com.ieltspath.learning.domain.gamification.repository.QuestRepository.NewQuest;
 import com.ieltspath.learning.domain.gamification.repository.QuestRepository.Quest;
 import com.ieltspath.learning.domain.gamification.repository.QuestRepository;
-import com.ieltspath.learning.domain.gamification.repository.RewardGrantRepository;
 import com.ieltspath.learning.domain.gamification.service.QuestRules.Candidate;
 import com.ieltspath.learning.domain.gamification.service.QuestRules.Params;
 import com.ieltspath.learning.domain.gamification.service.QuestRules.Spec;
@@ -44,14 +43,12 @@ import com.ieltspath.learning.application.study.service.LearnerTimezones;
 @Component
 public class QuestService {
     private static final Logger log = LoggerFactory.getLogger(QuestService.class);
-    static final String REWARD_REASON = "DAILY_QUEST";
 
     private final QuestRepository quests;
     private final MasteryProfileRepository profiles;
     private final ReviewItemRepository reviews;
     private final TopicCatalog topicCatalog;
     private final GamificationRecorder gamification;
-    private final RewardGrantRepository rewards;
     private final LearnerTimezones timezones;
     private final BadgeService badges;
     private final Params params;
@@ -59,10 +56,9 @@ public class QuestService {
 
     public QuestService(QuestRepository quests, MasteryProfileRepository profiles, ReviewItemRepository reviews,
                         TopicCatalog topicCatalog, GamificationRecorder gamification,
-                        RewardGrantRepository rewards, LearnerTimezones timezones, BadgeService badges,
+                        LearnerTimezones timezones, BadgeService badges,
                         @Value("${learning.gamification.quests.practice-required:5}") int practiceRequired,
                         @Value("${learning.gamification.quests.practice-xp:20}") int practiceXp,
-                        @Value("${learning.gamification.quests.practice-points:5}") int practicePoints,
                         @Value("${learning.gamification.quests.weakness-required:3}") int weaknessRequired,
                         @Value("${learning.gamification.quests.weakness-xp:30}") int weaknessXp,
                         @Value("${learning.gamification.quests.plus-required:10}") int plusRequired,
@@ -73,10 +69,9 @@ public class QuestService {
         this.reviews = reviews;
         this.topicCatalog = topicCatalog;
         this.gamification = gamification;
-        this.rewards = rewards;
         this.timezones = timezones;
         this.badges = badges;
-        this.params = new Params(practiceRequired, practiceXp, practicePoints, weaknessRequired, weaknessXp,
+        this.params = new Params(practiceRequired, practiceXp, weaknessRequired, weaknessXp,
                 plusRequired, plusXp, streakXp);
     }
 
@@ -93,7 +88,7 @@ public class QuestService {
         List<NewQuest> made = new ArrayList<>();
         for (Spec spec : QuestRules.dailySet(params, target.isPresent())) {
             made.add(new NewQuest(spec.type().name(), spec.type() == Type.WEAKNESS ? target.orElseThrow() : null,
-                    spec.required(), spec.xp(), spec.points()));
+                    spec.required(), spec.xp(), 0));
         }
         quests.insertIfAbsent(userId, today, made);
         return quests.find(userId, today);
@@ -134,9 +129,6 @@ public class QuestService {
 
     private void pay(UUID userId, Quest quest) {
         gamification.recordQuestReward(userId, quest.id().toString(), quest.xpReward());
-        if (quest.pointsReward() > 0) {
-            rewards.enqueue(userId, REWARD_REASON, quest.id().toString(), quest.pointsReward());
-        }
         badges.onQuestCompleted(userId);
     }
 

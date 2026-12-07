@@ -198,6 +198,29 @@ class JdbcSubmissionHistoryIntegrationTest {
     }
 
     @Test
+    void aLessonRecordingTheExaminerHasGradedReadsGradedWithTheExaminersBand() {
+        UUID learner = UUID.randomUUID();
+        // NEEDS_EXAMINER is not an active status, so a learner may hold more than one.
+        UUID waiting = insertSpeaking(learner, 1, true, "NEEDS_EXAMINER");
+        UUID graded = insertSpeaking(learner, 0, true, "NEEDS_EXAMINER");
+        jdbc.update("UPDATE speaking_submissions SET grading_mode = 'EXAMINER', status = 'AWAITING_EXAMINER' WHERE id IN (?, ?)",
+                waiting, graded);
+        // The answer stays AWAITING_EXAMINER; the examiner's grade lives in the outcome Learning applied.
+        jdbc.update("""
+                INSERT INTO speaking_examiner_outcomes (submission_id, user_id, review_submission_id, overall_band, signals)
+                VALUES (?, ?, ?, 5.0, CAST('{}' AS jsonb))
+                """, graded, learner, UUID.randomUUID());
+
+        var entries = new java.util.HashMap<UUID, Entry>();
+        repository.findCourse(learner, 20, 0).forEach(entry -> entries.put(entry.id(), entry));
+
+        assertEquals("GRADED", entries.get(graded).status());
+        assertEquals(new BigDecimal("5.0"), entries.get(graded).band());
+        assertEquals("AWAITING_EXAMINER", entries.get(waiting).status());
+        assertNull(entries.get(waiting).band());
+    }
+
+    @Test
     void knowledgePracticeHoldsTheLearnersSubmittedFreeSetsNewestFirst() {
         UUID learner = UUID.randomUUID();
         UUID point = UUID.randomUUID();

@@ -1,6 +1,5 @@
 package com.ieltspath.learning.application.gamification.service;
 
-import com.ieltspath.learning.domain.gamification.repository.RewardGrantRepository;
 import com.ieltspath.learning.domain.gamification.repository.StreakRepository;
 import com.ieltspath.learning.domain.gamification.service.StreakRules;
 import com.ieltspath.learning.domain.gamification.vo.StreakState;
@@ -17,11 +16,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -35,10 +30,9 @@ class StreakRecorderTest {
     private final UUID user = UUID.randomUUID();
     private final StreakRepository streaks = mock(StreakRepository.class);
     private final GamificationRecorder gamification = mock(GamificationRecorder.class);
-    private final RewardGrantRepository rewards = mock(RewardGrantRepository.class);
     private final LearnerTimezones timezones = mock(LearnerTimezones.class);
     private final BadgeService badges = mock(BadgeService.class);
-    private final StreakRecorder recorder = new StreakRecorder(streaks, gamification, rewards, timezones, badges);
+    private final StreakRecorder recorder = new StreakRecorder(streaks, gamification, timezones, badges);
 
     StreakRecorderTest() {
         when(timezones.zoneOf(user)).thenReturn(HANOI);
@@ -64,7 +58,7 @@ class StreakRecorderTest {
     @Test
     void aReplayedSubmissionWithNoNewAnswerChangesNothing() {
         recorder.onAnswers(new QuestionEventsAppended(user));
-        verifyNoInteractions(streaks, gamification, rewards, badges);
+        verifyNoInteractions(streaks, gamification, badges);
     }
 
     @Test
@@ -72,7 +66,7 @@ class StreakRecorderTest {
         var graded = new QuestionAttemptEvent(user, UUID.randomUUID(), List.of(), true, null, null, null, null,
                 QuestionEventSource.ASSESSMENT, UUID.randomUUID(), UUID.randomUUID(), true, null);
         recorder.onAnswers(new QuestionEventsAppended(user, List.of(graded)));
-        verifyNoInteractions(streaks, gamification, rewards, badges);
+        verifyNoInteractions(streaks, gamification, badges);
     }
 
     @Test
@@ -91,7 +85,7 @@ class StreakRecorderTest {
     }
 
     @Test
-    void theSeventhDayPaysItsMilestoneOnceWithXpAndPoints() {
+    void theSeventhDayPaysItsMilestoneXpOnce() {
         LocalDate seventh = LocalDate.parse("2026-10-15");
         StreakState sixDays = streak(6, seventh.minusDays(1));
         StreakState sevenDays = StreakRules.recordAnswer(sixDays, seventh).state();
@@ -103,11 +97,10 @@ class StreakRecorderTest {
 
         String reference = sixDays.streakStart() + ":7";
         verify(gamification, times(1)).recordStreakMilestone(user, reference, 100);
-        verify(rewards, times(1)).enqueue(user, "STREAK_MILESTONE", reference, 10);
     }
 
     @Test
-    void theThirtiethDayPaysXpButNoPoints() {
+    void theThirtiethDayPaysMoreXpThanAWeek() {
         LocalDate thirtieth = LocalDate.parse("2026-10-30");
         StreakState days29 = streak(29, thirtieth.minusDays(1));
         when(streaks.find(user)).thenReturn(Optional.of(days29));
@@ -115,7 +108,6 @@ class StreakRecorderTest {
         recorder.onAnswers(new QuestionEventsAppended(user, List.of(answeredAt(Instant.parse("2026-10-30T02:00:00Z")))));
 
         verify(gamification).recordStreakMilestone(user, days29.streakStart() + ":30", 500);
-        verify(rewards, never()).enqueue(any(), anyString(), anyString(), anyInt());
     }
 
     @Test
