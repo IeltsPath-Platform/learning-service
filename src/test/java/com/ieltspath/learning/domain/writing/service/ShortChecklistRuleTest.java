@@ -47,10 +47,26 @@ class ShortChecklistRuleTest {
     }
 
     @Test
-    void aQuotationInsideWhatTheLearnerWasGivenIsNotAssessedWhateverTheCaseOrSpacing() {
+    void aPassQuotingWhatTheLearnerWasGivenIsNotAssessedWhateverTheCaseOrSpacing() {
         assertEquals("NOT_ASSESSED", sanitized("PASS", "DESCRIBE THE chart.").judgment());
-        assertEquals("NOT_ASSESSED", sanitized("FAIL", "tea 40").judgment());
         assertEquals("NOT_ASSESSED", sanitized("PASS", "Facts: Tea 40").judgment(), "white space is collapsed");
+        assertEquals("NOT_ASSESSED", sanitized("PASS", "describe the chart").judgment(), "punctuation may differ at the end");
+    }
+
+    @Test
+    void aFailIsNeverDowngradedForQuotingTheTask() {
+        assertEquals("FAIL", sanitized("FAIL", "tea 40").judgment());
+        assertEquals("FAIL", sanitized("FAIL", "Describe the chart.").judgment());
+    }
+
+    @Test
+    void theGivenTextIsMatchedOnWholeWordsNotOnLetters() {
+        List<String> given = List.of("she goes to school every day");
+
+        assertEquals("PASS", rule.sanitize(List.of(raw("PASS", "he go to school")), given).getFirst().judgment());
+        assertEquals("PASS", rule.sanitize(List.of(raw("PASS", "goes to scho")), given).getFirst().judgment());
+        assertEquals("NOT_ASSESSED", rule.sanitize(List.of(raw("PASS", "goes to school every")), given).getFirst()
+                .judgment());
     }
 
     @Test

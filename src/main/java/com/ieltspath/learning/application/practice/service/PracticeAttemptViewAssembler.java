@@ -11,6 +11,7 @@ import com.ieltspath.learning.domain.speaking.repository.SpeakingSubmissionRepos
 import com.ieltspath.learning.domain.speaking.vo.SpeakingSubmissionStatus;
 import com.ieltspath.learning.domain.writing.aggregate.WritingSubmission;
 import com.ieltspath.learning.domain.writing.repository.WritingSubmissionRepository;
+import com.ieltspath.learning.domain.writing.vo.EssayPrompt;
 import com.ieltspath.learning.domain.writing.vo.WritingSubmissionStatus;
 import org.springframework.stereotype.Component;
 
@@ -104,6 +105,9 @@ public class PracticeAttemptViewAssembler {
                 spec.get("passBand") instanceof Number band ? new BigDecimal(band.toString()) : null, latest,
                 item.guide(), item.images().stream()
                         .map(image -> new LessonResult.Image(image.mediaUrl(), image.altText())).toList(),
-                item.explanation());
+                item.explanation(), spec.get("format") instanceof String format ? format : null,
+                spec.get("maxWords") instanceof Number words ? words.intValue() : null,
+                EssayPrompt.checklistOf(spec.get("checklist")).stream()
+                        .map(entry -> new LessonResult.ChecklistCriterion(entry.code(), entry.criterion())).toList());
     }
 }

@@ -168,7 +168,7 @@ class EssayGraderShortTest {
     }
 
     @Test
-    void aQuotationCopiedFromTheTaskTheChecklistOrTheChartFactsIsNotAssessed() {
+    void aPassQuotingTheTaskTheChecklistOrTheChartFactsIsNotAssessedButAFailStays() {
         String copied = "Describe the main trend in the chart. Tea 40, coffee 30. States the main trend. Sales rose sharply.";
         llm.reply(reply("A rewrite.", "",
                 judgment("OV_TREND", "PASS", "main trend in the chart"),
@@ -177,8 +177,9 @@ class EssayGraderShortTest {
 
         WritingGrade grade = grader.grade(shortPrompt(), copied).grade();
 
-        assertTrue(grade.checklist().stream().allMatch(entry -> entry.judgment() == WritingGrade.Judgment.NOT_ASSESSED),
-                grade.checklist().toString());
+        assertEquals(WritingGrade.Judgment.NOT_ASSESSED, item(grade, "OV_TREND").judgment());
+        assertEquals(WritingGrade.Judgment.NOT_ASSESSED, item(grade, "OV_COMPARE").judgment());
+        assertEquals(WritingGrade.Judgment.FAIL, item(grade, "DATA_FIG").judgment(), "a FAIL is never downgraded");
     }
 
     @Test

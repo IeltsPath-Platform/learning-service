@@ -229,6 +229,9 @@ class SubmitLessonShortWritingTest {
 
         assertThrows(DataIntegrityViolationException.class, () -> jdbc.update(
                 "UPDATE lesson_writing_submissions SET prompt_snapshot = jsonb_set(prompt_snapshot, '{task}', '\"TASK_2\"')"));
+        assertThrows(DataIntegrityViolationException.class, () -> jdbc.update(
+                "UPDATE lesson_writing_submissions SET prompt_snapshot = prompt_snapshot - 'task'"),
+                "a graded row whose snapshot names no task is still held to the band rule");
         assertEquals("SHORT", jdbc.queryForObject("SELECT prompt_snapshot->>'task' FROM lesson_writing_submissions",
                 String.class));
     }

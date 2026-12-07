@@ -282,7 +282,11 @@ public class SubmitPracticeAttemptUseCase {
                 var essayOutcome = writingEvidence.derive(kps, essay.prompt().passBand(), grade.correct(), essay.grade());
                 // A set that does not count, or a prompt another essay already counts for, still shows its feedback but
                 // writes no evidence and raises no criterion review.
-                if (counted && countsForPrompt(userId, item, essay)) {
+                // A short answer none of whose points was assessed writes nothing, so it must not take the prompt either:
+                // a later essay on it would otherwise never count.
+                boolean writesEvidence = !essay.prompt().shortPrompt()
+                        || !essayOutcome.correctByKnowledgePoint().isEmpty();
+                if (counted && writesEvidence && countsForPrompt(userId, item, essay)) {
                     // An examiner who already graded this essay wrote its criterion evidence and reviews; only the
                     // question's own points are left for the set to record.
                     boolean examined = answerSources.hasExaminerResult(essay.id());

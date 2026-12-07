@@ -9,12 +9,14 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.regex.Pattern;
 
 /**
  * The rules that belong to short writing alone. A short answer is easy to game, so before the general judgment rules
  * run (the quotation is exact text of the answer; a correction contradicts a PASS) the model's answers are held to two
- * more: a PASS must quote at least {@link #MIN_PASS_WORDS} words, and no quotation may be text the learner was given in
- * the prompt, the checklist or the chart facts. The items are then grouped by knowledge point, which is the level at
+ * more, both about a PASS (a FAIL is never downgraded): it must quote at least {@link #MIN_PASS_WORDS} words, and its
+ * quotation may not be text the learner was given in the prompt, the checklist or the chart facts (matched as whole
+ * words, ignoring case and spacing). The items are then grouped by knowledge point, which is the level at
  * which mastery evidence is kept.
  */
 public final class ShortChecklistRule {
@@ -46,10 +48,13 @@ public final class ShortChecklistRule {
         if (!judgment.equals("PASS") && !judgment.equals("FAIL")) return false;
         String excerpt = raw.excerpt() == null ? "" : raw.excerpt().trim();
         if (excerpt.isEmpty()) return false;
-        if (judgment.equals("PASS") && WritingScore.countWords(excerpt) < MIN_PASS_WORDS) return true;
-        String normalized = normalized(excerpt);
+        // Both rules protect a PASS, which is what a learner gains by copying; a FAIL only costs, so it is never downgraded.
+        if (!judgment.equals("PASS")) return false;
+        if (WritingScore.countWords(excerpt) < MIN_PASS_WORDS) return true;
+        Pattern asWholeWords = Pattern.compile("(?<![\\p{L}\\p{N}])" + Pattern.quote(normalized(excerpt))
+                + "(?![\\p{L}\\p{N}])");
         for (String text : given) {
-            if (text.contains(normalized)) return true;
+            if (asWholeWords.matcher(text).find()) return true;
         }
         return false;
     }

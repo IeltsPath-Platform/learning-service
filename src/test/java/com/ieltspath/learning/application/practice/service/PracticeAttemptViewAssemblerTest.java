@@ -58,6 +58,46 @@ class PracticeAttemptViewAssemblerTest {
         assertThat(openEssay(SAMPLE).toString()).doesNotContain("private chart figures");
     }
 
+    private PracticeAttemptView.Essay essayWithSpec(Map<String, Object> spec) {
+        Item essay = new Item(UUID.randomUUID(), 1, "Describe the chart.", null, spec, null, null, BigDecimal.ONE,
+                List.of());
+        PackageVersion version = new PackageVersion(UUID.randomUUID(), UUID.randomUUID(), "PRACTICE_SET",
+                UUID.randomUUID(), Map.of(),
+                List.of(new Section(UUID.randomUUID(), "Writing", "WRITING", null, 1, null, List.of(essay))));
+        PracticeAttempt attempt = PracticeAttempt.restore(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
+                LearningSkill.WRITING, version.packageId(), version.packageVersionId(), Instant.now(), Instant.now(),
+                UUID.randomUUID(), null);
+        when(essays.latestForPractice(any(), any())).thenReturn(Map.of());
+        return assembler.assemble(attempt, version).sections().getFirst().essays().getFirst();
+    }
+
+    @Test
+    void aShortWritingItemShowsItsFormatWordRangeAndChecklistCriteriaButNoKnowledgePoints() {
+        UUID point = UUID.randomUUID();
+        PracticeAttemptView.Essay essay = essayWithSpec(Map.of("type", "ESSAY", "task", "SHORT", "format", "REWRITE",
+                "minWords", 20, "maxWords", 80, "chartFacts", "private chart figures",
+                "checklist", List.of(Map.of("code", "OV", "criterion", "States the trend", "knowledgePointCode", "W_OV",
+                        "knowledgePointId", point.toString()))));
+
+        assertThat(essay.task()).isEqualTo("SHORT");
+        assertThat(essay.format()).isEqualTo("REWRITE");
+        assertThat(essay.minWords()).isEqualTo(20);
+        assertThat(essay.maxWords()).isEqualTo(80);
+        assertThat(essay.passBand()).isNull();
+        assertThat(essay.checklist()).containsExactly(new com.ieltspath.learning.application.curriculum.result
+                .LessonResult.ChecklistCriterion("OV", "States the trend"));
+        assertThat(essay.toString()).doesNotContain(point.toString()).doesNotContain("private chart figures");
+    }
+
+    @Test
+    void anOrdinaryEssayHasNoFormatWordCeilingOrChecklist() {
+        PracticeAttemptView.Essay essay = openEssay(SAMPLE);
+
+        assertThat(essay.format()).isNull();
+        assertThat(essay.maxWords()).isNull();
+        assertThat(essay.checklist()).isEmpty();
+    }
+
     @Test
     void anEssayWithoutAnExplanationHasNoSample() {
         assertThat(openEssay(null).sampleAnswer()).isNull();

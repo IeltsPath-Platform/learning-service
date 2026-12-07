@@ -246,6 +246,38 @@ class SubmitPracticeAttemptUseCaseTest {
                         .collect(java.util.stream.Collectors.toSet()).equals(Set.of(gra, lr))));
     }
 
+    /** The essay of the set is a short answer on a question measuring {@code questionPoint}, judged as given. */
+    private void shortAnswerJudged(WritingGrade.Judgment judgment) {
+        essayQuestionMeasuringItsOwnPoint();
+        when(essay.prompt()).thenReturn(new EssayPrompt(essayId, "Prompt", "SHORT", 10, null, null, null, List.of(),
+                List.of(questionPoint), question, "PARAGRAPH", 60,
+                List.of(new EssayPrompt.ChecklistItem("A", questionPoint, "Does A"))));
+        when(essay.grade()).thenReturn(new WritingGrade(List.of(), List.of(), "Summary", null)
+                .withTaskKnowledgePointJudgments(List.of(new WritingGrade.KnowledgeJudgment(questionPoint, "P", "Point",
+                        judgment, null, null)), List.of(), "chk1")
+                .withChecklist(List.of(new WritingGrade.ChecklistJudgment("A", questionPoint, judgment, null, null, null)),
+                        "Rewrite."));
+    }
+
+    @Test void aShortAnswerNoneOfWhosePointsWasAssessedWritesNoEvidenceAndDoesNotTakeThePrompt() {
+        shortAnswerJudged(WritingGrade.Judgment.NOT_ASSESSED);
+
+        useCase.execute(userId, attemptId, new SubmitExerciseCommand(UUID.randomUUID(), List.of()));
+
+        assertTrue(counted.find(userId, question).isEmpty(), "a later essay on the prompt must still be able to count");
+        verify(mastery).recordEvidence(eq(userId), argThat(List::isEmpty), anySet());
+    }
+
+    @Test void aShortAnswerWithAnAssessedPointWritesItsEvidenceAndTakesThePrompt() {
+        shortAnswerJudged(WritingGrade.Judgment.PASS);
+
+        useCase.execute(userId, attemptId, new SubmitExerciseCommand(UUID.randomUUID(), List.of()));
+
+        assertEquals(essayId, counted.find(userId, question).orElseThrow().submissionRef());
+        verify(mastery).recordEvidence(eq(userId), argThat(rows -> rows.size() == 1
+                && questionPoint.equals(rows.getFirst().knowledgePointId()) && rows.getFirst().correct()), anySet());
+    }
+
     @Test void wrongChoiceItemsOnAWritingPointWriteNoEvidenceAndRaiseNoOrdinaryReviewWhileAReadingPointDoes() {
         Item writingOne = choiceItem(UUID.randomUUID(), 0, drilledKp), writingTwo = choiceItem(UUID.randomUUID(), 1, drilledKp);
         Item readingOne = choiceItem(UUID.randomUUID(), 2, readingKp), readingTwo = choiceItem(UUID.randomUUID(), 3, readingKp);
