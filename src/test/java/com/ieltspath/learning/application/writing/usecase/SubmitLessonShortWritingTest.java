@@ -164,12 +164,12 @@ class SubmitLessonShortWritingTest {
     }
 
     @Test
-    void anAnswerWhoseEveryAssessedItemPassesHasPassed() {
+    void anAnswerWithARequiredItemThatWasNotAssessedHasNotPassed() {
         llmReplies(reply("PASS", "PASS", "NOT_ASSESSED"));
 
         WritingSubmissionResult result = sendAnswer(ANSWER);
 
-        assertTrue(result.passed());
+        assertFalse(result.passed());
         assertEquals(Map.of(OVERVIEW_KP, true), evidence(), "the point that was not assessed gets no evidence");
     }
 
@@ -195,6 +195,22 @@ class SubmitLessonShortWritingTest {
         verify(access, times(3)).debit(eq(USER), eq(3), any(), anyString(), any());
         assertTrue(getWritingSubmissionUseCase.execute(USER, first.submissionId()).countsForMastery(),
                 "the first answer still holds the prompt");
+    }
+
+    @Test
+    void anAnswerWaitingForItsDebitStopsASecondOneUntilItIsPaid() {
+        llmReplies(reply("PASS", "PASS", "PASS"));
+        when(access.debit(any(), anyInt(), any(), anyString(), any()))
+                .thenThrow(new com.ieltspath.learning.application.shared.exception.AccessUnavailableException(null));
+        WritingSubmissionResult waiting = graded(send(UUID.randomUUID(), ANSWER));
+        assertEquals("PAYMENT_PENDING", waiting.status());
+
+        assertEquals("ESSAY_PAYMENT_PENDING", codeOf(() -> send(UUID.randomUUID(), ANSWER + " Coffee fell.")));
+        assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM lesson_writing_submissions", Integer.class));
+
+        reset(access);
+        when(access.debit(any(), anyInt(), any(), anyString(), any())).thenAnswer(invocation -> UUID.randomUUID());
+        assertEquals("GRADED", getWritingSubmissionUseCase.execute(USER, waiting.submissionId()).status());
     }
 
     @Test

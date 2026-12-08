@@ -109,7 +109,7 @@ class WritingSubmissionTest {
     }
 
     @Test
-    void aShortAnswerPassesWhenEveryAssessedItemPassesAndAtLeastOneWasAssessed() {
+    void aShortAnswerPassesOnlyWhenEveryRequiredItemPasses() {
         WritingSubmission allPass = shortGrading();
         allPass.recordGrade(checklist(WritingGrade.Judgment.PASS, WritingGrade.Judgment.PASS));
         assertThat(allPass.passed()).isTrue();
@@ -117,7 +117,7 @@ class WritingSubmissionTest {
 
         WritingSubmission oneAssessed = shortGrading();
         oneAssessed.recordGrade(checklist(WritingGrade.Judgment.PASS, WritingGrade.Judgment.NOT_ASSESSED));
-        assertThat(oneAssessed.passed()).isTrue();
+        assertThat(oneAssessed.passed()).isFalse();
     }
 
     @Test

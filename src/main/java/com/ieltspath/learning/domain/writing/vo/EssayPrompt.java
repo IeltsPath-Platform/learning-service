@@ -64,7 +64,8 @@ public record EssayPrompt(UUID questionVersionId, String stem, String task, Inte
             if (!(entry instanceof Map<?, ?> item)) continue;
             if (!(item.get("code") instanceof String code) || code.isBlank() || !seen.add(code)) continue;
             if (!(item.get("criterion") instanceof String criterion) || criterion.isBlank()) continue;
-            items.add(new ChecklistItem(code, uuid(item.get("knowledgePointId")), criterion));
+            items.add(new ChecklistItem(code, uuid(item.get("knowledgePointId")), criterion,
+                    !Boolean.FALSE.equals(item.get("required"))));
         }
         return List.copyOf(items);
     }
@@ -82,7 +83,16 @@ public record EssayPrompt(UUID questionVersionId, String stem, String task, Inte
 
     /**
      * One thing a short answer must do. {@code knowledgePointId} is the point the item is evidence for; null when the
-     * item's point could not be resolved.
+     * item's point could not be resolved. A {@code required} item decides whether the answer passes and what its point
+     * gets; an optional one is only commented on. An item stored without the flag is required.
      */
-    public record ChecklistItem(String code, UUID knowledgePointId, String criterion) {}
+    public record ChecklistItem(String code, UUID knowledgePointId, String criterion, Boolean required) {
+        public ChecklistItem {
+            required = required == null || required;
+        }
+
+        public ChecklistItem(String code, UUID knowledgePointId, String criterion) {
+            this(code, knowledgePointId, criterion, null);
+        }
+    }
 }

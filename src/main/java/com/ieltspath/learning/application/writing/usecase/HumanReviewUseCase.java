@@ -1,5 +1,7 @@
 package com.ieltspath.learning.application.writing.usecase;
 
+import java.util.stream.Collectors;
+import java.util.Set;
 import com.ieltspath.learning.application.shared.port.GradingContent;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -88,6 +90,12 @@ public class HumanReviewUseCase {
             if (item.code() != null && item.criterion() != null) wording.putIfAbsent(item.code(), item.criterion());
         }
         return wording;
+    }
+
+    /** The codes of the checklist items that do not decide whether the answer passes. */
+    public Set<String> optionalChecklistCodes(UUID userId, UUID submissionId) {
+        return owned(userId, submissionId).prompt().checklist().stream().filter(item -> !item.required())
+                .map(EssayPrompt.ChecklistItem::code).collect(Collectors.toSet());
     }
 
     /**

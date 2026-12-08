@@ -91,13 +91,34 @@ class ShortChecklistRuleTest {
     }
 
     @Test
-    void aPointPassesWhenEveryAssessedItemPassesAndFailsOnAnyFail() {
-        var points = rule.byKnowledgePoint(List.of(item(POINT_A, Judgment.PASS), item(POINT_A, Judgment.NOT_ASSESSED),
+    void aPointPassesWhenEveryRequiredItemPassesAndFailsOnAnyFail() {
+        var points = rule.byKnowledgePoint(List.of(item(POINT_A, Judgment.PASS), item(POINT_A, Judgment.PASS),
                 item(POINT_B, Judgment.PASS), item(POINT_B, Judgment.FAIL)), Map.of());
 
         assertEquals(List.of(POINT_A, POINT_B), points.stream().map(WritingGrade.KnowledgeJudgment::knowledgePointId).toList());
         assertEquals(Judgment.PASS, points.get(0).judgment());
         assertEquals(Judgment.FAIL, points.get(1).judgment());
+    }
+
+    @Test
+    void aRequiredItemThatWasNotAssessedLeavesThePointNotAssessed() {
+        var points = rule.byKnowledgePoint(List.of(item(POINT_A, Judgment.PASS), item(POINT_A, Judgment.NOT_ASSESSED)),
+                Map.of());
+
+        assertEquals(Judgment.NOT_ASSESSED, points.getFirst().judgment());
+    }
+
+    @Test
+    void optionalItemsDoNotDecideThePoint() {
+        var points = rule.byKnowledgePoint(List.of(item(POINT_A, Judgment.PASS), optional(POINT_A, Judgment.FAIL),
+                optional(POINT_A, Judgment.NOT_ASSESSED)), Map.of());
+
+        assertEquals(Judgment.PASS, points.getFirst().judgment());
+    }
+
+    private static ChecklistJudgment optional(UUID point, Judgment judgment) {
+        ChecklistJudgment item = item(point, judgment);
+        return new ChecklistJudgment(item.code(), point, judgment, item.excerpt(), item.reason(), null, false);
     }
 
     @Test

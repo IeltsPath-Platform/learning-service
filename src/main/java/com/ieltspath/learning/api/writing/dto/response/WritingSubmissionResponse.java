@@ -25,10 +25,11 @@ public record WritingSubmissionResponse(UUID submissionId, String status, String
     /**
      * One checklist item of a short writing answer: whether it was done ({@code judgment} PASS, FAIL or NOT_ASSESSED),
      * the learner's own words that show it, why, and how to fix a failed one. A short answer has no band and no criteria.
+     * An item that is not {@code required} does not decide whether the answer passes.
      */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record ChecklistItem(String code, UUID knowledgePointId, String judgment, String excerpt, String reason,
-                                String fix) {}
+                                String fix, boolean required) {}
 
     /** Only for an essay sent again: the version it follows and how its error kinds compare with that version. */
     public record Revision(UUID previousSubmissionId, List<String> fixedCodes, List<String> repeatedCodes,
@@ -132,7 +133,7 @@ public record WritingSubmissionResponse(UUID submissionId, String status, String
     private static List<ChecklistItem> checklist(WritingGrade grade) {
         if (grade == null || grade.checklist().isEmpty()) return null;
         return grade.checklist().stream().map(item -> new ChecklistItem(item.code(), item.knowledgePointId(),
-                item.judgment().name(), item.excerpt(), item.reason(), item.fix())).toList();
+                item.judgment().name(), item.excerpt(), item.reason(), item.fix(), item.required())).toList();
     }
 
     /** The judgments of the question's own knowledge points; absent for grades made before they were asked for. */

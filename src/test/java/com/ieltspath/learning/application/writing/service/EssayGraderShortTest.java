@@ -108,6 +108,25 @@ class EssayGraderShortTest {
         assertEquals("Sales rose sharply.", grade.rewrite());
         assertEquals("Khá tốt.", grade.summary());
         assertEquals("chk1", grade.judgmentVersion());
+        assertFalse(grade.checklistPassed(), "a required item that was not assessed has not passed");
+    }
+
+    @Test
+    void anOptionalItemThatWasNotAssessedDoesNotStopTheAnswerPassing() {
+        llm.reply(allPass());
+        EssayPrompt base = shortPrompt();
+        List<EssayPrompt.ChecklistItem> checklist = base.checklist().stream()
+                .map(entry -> entry.code().equals("DATA_FIG")
+                        ? new EssayPrompt.ChecklistItem(entry.code(), entry.knowledgePointId(), entry.criterion(), false)
+                        : entry)
+                .toList();
+        EssayPrompt prompt = new EssayPrompt(base.questionVersionId(), base.stem(), base.task(), base.minWords(),
+                base.passBand(), base.chartFacts(), base.sampleAnswer(), base.images(), base.knowledgePointIds(),
+                base.questionId(), base.format(), base.maxWords(), checklist);
+
+        WritingGrade grade = grader.grade(prompt, ESSAY).grade();
+
+        assertFalse(item(grade, "DATA_FIG").required());
         assertTrue(grade.checklistPassed());
     }
 
@@ -151,6 +170,22 @@ class EssayGraderShortTest {
                 judgment("DATA_FIG", "NOT_ASSESSED", "")));
 
         assertFalse(grader.grade(shortPrompt(), ESSAY).grade().checklistPassed());
+    }
+
+    @Test
+    void anItemMissingAltogetherFailsWithoutAQuotation() {
+        llm.reply(reply("A rewrite.", "",
+                judgment("OV_TREND", "PASS", "sales rose sharply"),
+                judgment("OV_COMPARE", "FAIL", ""),
+                judgment("DATA_FIG", "NOT_ASSESSED", "")));
+
+        WritingGrade grade = grader.grade(shortPrompt(), ESSAY).grade();
+
+        assertEquals(WritingGrade.Judgment.FAIL, item(grade, "OV_COMPARE").judgment());
+        assertNull(item(grade, "OV_COMPARE").excerpt());
+        assertEquals("Vì có dẫn chứng.", item(grade, "OV_COMPARE").reason());
+        assertEquals("Hãy sửa lại.", item(grade, "OV_COMPARE").fix());
+        assertEquals(WritingGrade.Judgment.FAIL, grade.taskKnowledgePointJudgments().get(0).judgment());
     }
 
     @Test

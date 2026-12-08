@@ -157,13 +157,17 @@ public class EssayKnowledgeJudge {
             EssayPrompt.ChecklistItem item = prompt.checklist().get(i);
             WritingGrade.KnowledgeJudgment result = judged.get(i);
             ShortChecklistRule.Raw raw = rawByCode.get(item.code());
+            WritingGrade.Judgment judgment = result.judgment();
+            String reason = result.reason();
+            if (judgment == WritingGrade.Judgment.NOT_ASSESSED && ShortChecklistRule.failedAsMissing(raw)) {
+                judgment = WritingGrade.Judgment.FAIL;
+                reason = raw.reason().substring(0, Math.min(raw.reason().length(), KnowledgeJudgmentRule.MAX_TEXT_CHARS));
+            }
             // The way to fix it is the model's own words: it is kept only for an item that failed.
-            String fix = result.judgment() == WritingGrade.Judgment.FAIL && raw != null
-                    ? ShortChecklistRule.fix(raw.fix()) : null;
-            items.add(new WritingGrade.ChecklistJudgment(item.code(), item.knowledgePointId(), result.judgment(),
-                    result.excerpt(), result.reason(), fix));
+            String fix = judgment == WritingGrade.Judgment.FAIL && raw != null ? ShortChecklistRule.fix(raw.fix()) : null;
+            items.add(new WritingGrade.ChecklistJudgment(item.code(), item.knowledgePointId(), judgment,
+                    result.excerpt(), reason, fix, item.required()));
         }
-
         Map<UUID, ShortChecklistRule.Label> labels = new java.util.HashMap<>();
         Map<UUID, Boolean> practice = new java.util.HashMap<>();
         points.forEach(point -> {

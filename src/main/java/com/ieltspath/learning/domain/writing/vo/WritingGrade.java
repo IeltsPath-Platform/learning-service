@@ -121,27 +121,35 @@ public record WritingGrade(List<Criterion> criteria, List<Correction> correction
     }
 
     /**
-     * A short writing prompt passes when at least one checklist item was assessed and every assessed item passed.
+     * A short writing prompt passes when every required checklist item passed; an item that was not assessed has not
+     * passed, and optional items change nothing.
      * Not named {@code isX}/{@code getX}: Jackson would store it as a property of the grade.
      */
     public boolean checklistPassed() {
-        boolean assessed = false;
+        boolean anyRequired = false;
         for (ChecklistJudgment item : checklist) {
-            if (item.judgment() == Judgment.NOT_ASSESSED) continue;
+            if (!item.required()) continue;
             if (item.judgment() != Judgment.PASS) return false;
-            assessed = true;
+            anyRequired = true;
         }
-        return assessed;
+        return anyRequired;
     }
 
     /**
      * One checklist item of a short writing prompt. {@code knowledgePointId} is null when Content did not resolve the
-     * item's point. {@code excerpt} is an exact part of the essay, null when the item was not assessed.
+     * item's point. {@code excerpt} is an exact part of the essay, null when the item was not assessed. {@code required}
+     * is copied from the prompt; a grade stored without it has every item required.
      */
     public record ChecklistJudgment(String code, UUID knowledgePointId, Judgment judgment, String excerpt,
-                                    String reason, String fix) {
+                                    String reason, String fix, Boolean required) {
         public ChecklistJudgment {
             if (code == null || judgment == null) throw new IllegalArgumentException("code and judgment are required");
+            required = required == null || required;
+        }
+
+        public ChecklistJudgment(String code, UUID knowledgePointId, Judgment judgment, String excerpt,
+                                 String reason, String fix) {
+            this(code, knowledgePointId, judgment, excerpt, reason, fix, null);
         }
     }
 

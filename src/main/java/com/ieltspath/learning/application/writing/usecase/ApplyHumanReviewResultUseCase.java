@@ -200,7 +200,7 @@ public class ApplyHumanReviewResultUseCase {
 
         BigDecimal overall = shortAnswer ? null : HumanReviewEvidenceRule.overallBand(marks);
         BigDecimal passBand = essay.prompt().passBand();
-        boolean passed = shortAnswer ? result.checklist().stream().allMatch(HumanReviewResult.ChecklistMark::passed)
+        boolean passed = shortAnswer ? requiredItemsPassed(essay.prompt(), result.checklist())
                 : passBand != null && overall != null && overall.compareTo(passBand) >= 0;
 
         Map<UUID, Integer> availability = Map.of();
@@ -216,7 +216,8 @@ public class ApplyHumanReviewResultUseCase {
 
     /**
      * What the examiner's checklist says about each knowledge point of the prompt, by the same rule as the AI's short grade:
-     * every item of the point PASS is correct, any FAIL is wrong. An item without a point is judged but moves no mastery.
+     * every required item of the point PASS is correct, any required FAIL is wrong. An item without a point is judged but
+     * moves no mastery.
      *
      * @throws IllegalArgumentException when the reported codes are not exactly the items of the essay's stored prompt, so a
      *                                  review of another prompt version can never write evidence
@@ -231,7 +232,7 @@ public class ApplyHumanReviewResultUseCase {
         List<WritingGrade.ChecklistJudgment> items = prompt.checklist().stream()
                 .map(item -> new WritingGrade.ChecklistJudgment(item.code(), item.knowledgePointId(),
                         byCode.get(item.code()).passed() ? WritingGrade.Judgment.PASS : WritingGrade.Judgment.FAIL,
-                        null, null, null))
+                        null, null, null, item.required()))
                 .toList();
         Map<UUID, Boolean> points = new LinkedHashMap<>();
         for (WritingGrade.KnowledgeJudgment judgment : checklistRule.byKnowledgePoint(items, Map.of())) {
@@ -240,6 +241,14 @@ public class ApplyHumanReviewResultUseCase {
             }
         }
         return points;
+    }
+
+    /** An examiner's FAIL on an optional item does not fail the answer. */
+    private static boolean requiredItemsPassed(EssayPrompt prompt, List<HumanReviewResult.ChecklistMark> marks) {
+        Set<String> optional = prompt.checklist().stream().filter(item -> !item.required())
+                .map(EssayPrompt.ChecklistItem::code).collect(Collectors.toSet());
+        return marks.stream().filter(mark -> !optional.contains(mark.code()))
+                .allMatch(HumanReviewResult.ChecklistMark::passed);
     }
 
     /** The writes, under the learner's lock. Makes no Content call: everything it needs was read in {@link #readContent}. */

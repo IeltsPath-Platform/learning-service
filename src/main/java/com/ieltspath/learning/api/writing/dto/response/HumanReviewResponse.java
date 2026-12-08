@@ -1,5 +1,6 @@
 package com.ieltspath.learning.api.writing.dto.response;
 
+import java.util.Set;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.ieltspath.learning.application.writing.port.HumanReviewClient;
@@ -22,14 +23,16 @@ public record HumanReviewResponse(UUID reviewSubmissionId, String status, BigDec
                                   @JsonInclude(JsonInclude.Include.NON_NULL) List<ChecklistResult> checklist) {
     /**
      * @param criterion what the item asked of the answer; null when the stored prompt has no item with this code
+     * @param required  false for an item that does not decide whether the answer passes
      */
-    public record ChecklistResult(String code, String judgment, String criterion) {}
+    public record ChecklistResult(String code, String judgment, String criterion, boolean required) {}
 
     /** {@code criteria} maps a checklist item code to its wording; a code it does not hold gets a null {@code criterion}. */
     public static HumanReviewResponse of(HumanReviewClient.Review review, List<JsonNode> studyPoints,
-                                         Map<String, String> criteria) {
+                                         Map<String, String> criteria, Set<String> optionalCodes) {
         List<ChecklistResult> checklist = review.checklist() == null ? null : review.checklist().stream()
-                .map(mark -> new ChecklistResult(mark.code(), mark.judgment(), criteria.get(mark.code()))).toList();
+                .map(mark -> new ChecklistResult(mark.code(), mark.judgment(), criteria.get(mark.code()),
+                        !optionalCodes.contains(mark.code()))).toList();
         return new HumanReviewResponse(review.reviewSubmissionId(), review.status(), review.band(), review.criteria(),
                 review.errorCodes(), review.feedback(), review.annotations(), review.examinerId(), studyPoints, checklist);
     }

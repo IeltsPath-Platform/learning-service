@@ -25,7 +25,7 @@ public final class WritingFailureQuote {
     public Optional<Quote> find(WritingGrade grade, Collection<UUID> points) {
         if (grade == null || points == null || points.isEmpty()) return Optional.empty();
         for (WritingGrade.ChecklistJudgment item : grade.checklist()) {
-            if (item.judgment() == WritingGrade.Judgment.FAIL && item.knowledgePointId() != null
+            if (item.required() && item.judgment() == WritingGrade.Judgment.FAIL && item.knowledgePointId() != null
                     && points.contains(item.knowledgePointId()) && quotes(item.excerpt())) {
                 return Optional.of(new Quote(item.excerpt(), blankToNull(item.reason()), blankToNull(item.fix())));
             }

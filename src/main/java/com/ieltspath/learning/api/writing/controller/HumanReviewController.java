@@ -40,7 +40,7 @@ public class HumanReviewController {
     public HumanReviewResponse review(@PathVariable("id") UUID id) {
         UUID userId = currentUser.requireUserId();
         return HumanReviewResponse.of(reviews.review(userId, id), reviews.studyPoints(userId, id),
-                reviews.checklistCriteria(userId, id));
+                reviews.checklistCriteria(userId, id), reviews.optionalChecklistCodes(userId, id));
     }
 
     /** The examiner the learner chose from the list User Service offers. */

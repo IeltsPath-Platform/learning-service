@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Test;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -27,16 +28,16 @@ class HumanReviewResponseTest {
     void eachMarkCarriesTheWordingOfItsItemAndNullWhenThePromptHasNoSuchCode() {
         var response = HumanReviewResponse.of(review(List.of(new HumanReviewClient.ChecklistMark("OV_TREND", "PASS"),
                         new HumanReviewClient.ChecklistMark("GONE", "FAIL"))), List.of(),
-                Map.of("OV_TREND", "States the overall trend"));
+                Map.of("OV_TREND", "States the overall trend"), Set.of("GONE"));
 
-        assertEquals(List.of(new HumanReviewResponse.ChecklistResult("OV_TREND", "PASS", "States the overall trend"),
-                new HumanReviewResponse.ChecklistResult("GONE", "FAIL", null)), response.checklist());
+        assertEquals(List.of(new HumanReviewResponse.ChecklistResult("OV_TREND", "PASS", "States the overall trend", true),
+                new HumanReviewResponse.ChecklistResult("GONE", "FAIL", null, false)), response.checklist());
     }
 
     @Test
     void theChecklistIsSerialisedWithCodeJudgmentAndCriterion() throws Exception {
         var response = HumanReviewResponse.of(review(List.of(new HumanReviewClient.ChecklistMark("OV_TREND", "PASS"))),
-                List.of(), Map.of("OV_TREND", "States the overall trend"));
+                List.of(), Map.of("OV_TREND", "States the overall trend"), Set.of());
 
         JsonNode item = json.valueToTree(response).get("checklist").get(0);
 
@@ -47,7 +48,8 @@ class HumanReviewResponseTest {
 
     @Test
     void aReviewWithoutAChecklistLeavesTheFieldOut() {
-        var response = HumanReviewResponse.of(review(null), List.of(), Map.of("OV_TREND", "States the overall trend"));
+        var response = HumanReviewResponse.of(review(null), List.of(), Map.of("OV_TREND", "States the overall trend"),
+                Set.of());
 
         assertNull(response.checklist());
         JsonNode tree = json.valueToTree(response);

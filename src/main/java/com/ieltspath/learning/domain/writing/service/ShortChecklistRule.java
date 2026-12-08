@@ -60,9 +60,9 @@ public final class ShortChecklistRule {
     }
 
     /**
-     * One judgment per knowledge point of the checklist, in the order the points first appear. All assessed items
-     * PASS gives PASS; any FAIL gives FAIL; no assessed item gives NOT_ASSESSED, which is no evidence. Items without a
-     * knowledge point belong to no point.
+     * One judgment per knowledge point of the checklist, in the order the points first appear, decided by the point's
+     * required items alone. Any of them FAIL gives FAIL; all of them PASS gives PASS; anything else gives NOT_ASSESSED,
+     * which is no evidence. Items without a knowledge point belong to no point.
      */
     public List<WritingGrade.KnowledgeJudgment> byKnowledgePoint(List<WritingGrade.ChecklistJudgment> items,
                                                                   Map<UUID, Label> labels) {
@@ -74,11 +74,13 @@ public final class ShortChecklistRule {
         }
         List<WritingGrade.KnowledgeJudgment> judgments = new ArrayList<>();
         for (Map.Entry<UUID, List<WritingGrade.ChecklistJudgment>> point : grouped.entrySet()) {
-            WritingGrade.ChecklistJudgment failed = point.getValue().stream()
+            List<WritingGrade.ChecklistJudgment> required = point.getValue().stream()
+                    .filter(WritingGrade.ChecklistJudgment::required).toList();
+            WritingGrade.ChecklistJudgment failed = required.stream()
                     .filter(item -> item.judgment() == WritingGrade.Judgment.FAIL).findFirst().orElse(null);
-            WritingGrade.ChecklistJudgment passed = point.getValue().stream()
-                    .filter(item -> item.judgment() == WritingGrade.Judgment.PASS).findFirst().orElse(null);
-            WritingGrade.ChecklistJudgment shown = failed != null ? failed : passed;
+            boolean allPassed = !required.isEmpty()
+                    && required.stream().allMatch(item -> item.judgment() == WritingGrade.Judgment.PASS);
+            WritingGrade.ChecklistJudgment shown = failed != null ? failed : allPassed ? required.getFirst() : null;
             Label label = labels.get(point.getKey());
             judgments.add(new WritingGrade.KnowledgeJudgment(point.getKey(), label == null ? null : label.code(),
                     label == null ? null : label.name(),
@@ -86,6 +88,16 @@ public final class ShortChecklistRule {
                     shown == null ? null : shown.excerpt(), shown == null ? null : shown.reason()));
         }
         return List.copyOf(judgments);
+    }
+
+    /**
+     * Whether the model failed an item for something the answer left out altogether. There is nothing to quote then, so
+     * the FAIL stands on its reason. A quotation that was given but is not in the answer does not count.
+     */
+    public static boolean failedAsMissing(Raw raw) {
+        return raw != null && raw.judgment() != null && raw.judgment().trim().equalsIgnoreCase("FAIL")
+                && (raw.excerpt() == null || raw.excerpt().isBlank())
+                && raw.reason() != null && !raw.reason().isBlank();
     }
 
     /** The model's way to fix a failed item, trimmed and capped; null when it gave none. */
