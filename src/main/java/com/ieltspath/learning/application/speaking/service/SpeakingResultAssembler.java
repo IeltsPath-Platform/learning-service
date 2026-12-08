@@ -83,7 +83,7 @@ public class SpeakingResultAssembler {
 
     private List<Limit> limits(ValidatedGrade grade, SpeakingGradingInput input) {
         List<Limit> limits = new ArrayList<>();
-        if (!grade.flags().englishOnly()) {
+        if (!grade.flags().englishOnly() || anyNotEnglish(input)) {
             limits.add(new Limit("NOT_ENGLISH", BigDecimal.valueOf(settings.notEnglishBandCap()),
                     "Bài nói có đoạn không phải tiếng Anh nên band bị giới hạn."));
         }
@@ -96,6 +96,15 @@ public class SpeakingResultAssembler {
                     "Bài nói quá ngắn để đánh giá đầy đủ nên band bị giới hạn."));
         }
         return limits;
+    }
+
+    /**
+     * Any single answer, in any part, was identified as another language or recognised with too little confidence to be
+     * English. The model cannot see this: the recogniser is set to English, so what it wrote for speech in another language
+     * already reads as English. One such answer is enough, however many English answers surround it.
+     */
+    private static boolean anyNotEnglish(SpeakingGradingInput input) {
+        return input.answers().stream().anyMatch(answer -> answer.analysis().probablyNotEnglish());
     }
 
     private static BigDecimal capped(BigDecimal band, BigDecimal cap) {

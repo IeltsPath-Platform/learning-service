@@ -5,6 +5,9 @@ import com.ieltspath.learning.application.speaking.exception.SpeechUnavailableEx
 import com.ieltspath.learning.application.speaking.port.SpeechAnalysisClient;
 import com.ieltspath.learning.application.speaking.service.WavFormat;
 import com.ieltspath.learning.domain.speaking.vo.SpeechAnalysis;
+import com.microsoft.cognitiveservices.speech.AutoDetectSourceLanguageConfig;
+import com.microsoft.cognitiveservices.speech.AutoDetectSourceLanguageResult;
+import com.microsoft.cognitiveservices.speech.CancellationDetails;
 import com.microsoft.cognitiveservices.speech.CancellationErrorCode;
 import com.microsoft.cognitiveservices.speech.CancellationReason;
 import com.microsoft.cognitiveservices.speech.OutputFormat;
@@ -24,6 +27,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -50,6 +54,14 @@ public class AzureSpeechClient implements SpeechAnalysisClient {
     /** Causes that will not change on a second try: the key is refused or the request itself is wrong. */
     private static final Set<CancellationErrorCode> PERMANENT = Set.of(CancellationErrorCode.AuthenticationFailure,
             CancellationErrorCode.BadRequest, CancellationErrorCode.Forbidden);
+
+    /**
+     * The languages a recording is identified between: the one being taught and the one learners slip into. Only these two
+     * are offered, so a recording is never "identified" as a language the service has no reason to expect.
+     */
+    private static final List<String> IDENTIFIED_LANGUAGES = List.of("en-US", "vi-VN");
+    /** Identification looks at the start of the recording only, so only the first seconds are sent for it. */
+    private static final int IDENTIFICATION_BYTES = WavFormat.SAMPLE_RATE * 2 * 10;
 
     private final AzureSpeechSettings settings;
     private final AzureSpeechResultParser parser;
@@ -83,7 +95,8 @@ public class AzureSpeechClient implements SpeechAnalysisClient {
         String language = locale == null || locale.isBlank() ? settings.locale() : locale;
         acquireSlot();
         try {
-            return parser.parse("[" + String.join(",", recognize(pcm, language)) + "]");
+            String spoken = identifyLanguage(pcm);
+            return parser.parse("[" + String.join(",", recognize(pcm, language)) + "]").withLanguage(spoken);
         } finally {
             slots.release();
         }
@@ -97,6 +110,43 @@ public class AzureSpeechClient implements SpeechAnalysisClient {
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
             throw new SpeechUnavailableException("SPEECH_INTERRUPTED", true);
+        }
+    }
+
+    /**
+     * The language the start of the recording is in, or null when the service could not tell (silence, no match, any
+     * failure). It never fails the analysis: not knowing the language only means nothing is said about it. Without this the
+     * recognition below, which is fixed to one language, turns speech in another language into English-looking words and
+     * scores them as if they were English.
+     */
+    private String identifyLanguage(byte[] pcm) {
+        byte[] start = Arrays.copyOf(pcm, Math.min(pcm.length, IDENTIFICATION_BYTES));
+        try (SpeechConfig config = SpeechConfig.fromSubscription(settings.key(), settings.region());
+             AutoDetectSourceLanguageConfig candidates = AutoDetectSourceLanguageConfig.fromLanguages(IDENTIFIED_LANGUAGES);
+             PushAudioInputStream stream = AudioInputStream.createPushStream(
+                     AudioStreamFormat.getWaveFormatPCM(WavFormat.SAMPLE_RATE, (short) 16, (short) 1));
+             AudioConfig audio = AudioConfig.fromStreamInput(stream);
+             SpeechRecognizer recognizer = new SpeechRecognizer(config, candidates, audio)) {
+            stream.write(start);
+            stream.close();
+            var result = recognizer.recognizeOnceAsync().get(settings.timeoutSeconds(), TimeUnit.SECONDS);
+            if (result.getReason() != ResultReason.RecognizedSpeech) {
+                // Why it gave no answer: a refusal names its code (such as too many requests), no match means no speech was heard.
+                String why = result.getReason() == ResultReason.Canceled
+                        ? "Canceled/" + CancellationDetails.fromResult(result).getErrorCode() : result.getReason().name();
+                log.info("Speech language not identified: {}", why);
+                return null;
+            }
+            String identified = AutoDetectSourceLanguageResult.fromResult(result).getLanguage();
+            log.info("Speech language identified: {}", identified == null || identified.isBlank() ? "unknown" : identified);
+            return identified;
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new SpeechUnavailableException("SPEECH_INTERRUPTED", true);
+        } catch (ExecutionException | TimeoutException | RuntimeException | LinkageError failure) {
+            // Only the type is logged: the message of an SDK error can carry detail of the request.
+            log.warn("Speech language identification skipped: {}", failure.getClass().getSimpleName());
+            return null;
         }
     }
 
