@@ -17,6 +17,7 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
 
+import java.time.Duration;
 import java.util.UUID;
 import java.util.function.Supplier;
 
@@ -24,7 +25,10 @@ import java.util.function.Supplier;
 @Component
 public class RestAccessClient implements AccessClient {
     static final String REFERENCE_TYPE = "LESSON_WRITING";
+    /** A debit gets longer than a read: giving up early reports a failure for points Access then takes anyway. */
+    static final Duration DEBIT_READ_TIMEOUT = Duration.ofSeconds(12);
     private final RestClient restClient;
+    private final RestClient debitClient;
     private final ResilientCall resilientCall;
     private final java.util.function.Supplier<java.util.Optional<String>> workerToken;
 
@@ -32,8 +36,9 @@ public class RestAccessClient implements AccessClient {
     public RestAccessClient(RestClient.Builder builder,
                             @Value("${learning.access.base-url:http://localhost:8084}") String accessBaseUrl,
                             ResilientCall resilientCall, LearningWorkerTokenProvider workerTokens) {
-        var requestFactory = DownstreamRequestFactory.create();
-        restClient = builder.requestFactory(requestFactory).baseUrl(accessBaseUrl).build();
+        restClient = builder.clone().requestFactory(DownstreamRequestFactory.create()).baseUrl(accessBaseUrl).build();
+        debitClient = builder.clone().requestFactory(DownstreamRequestFactory.create(DEBIT_READ_TIMEOUT))
+                .baseUrl(accessBaseUrl).build();
         this.resilientCall = resilientCall;
         this.workerToken = () -> java.util.Optional.of(workerTokens.token());
     }
@@ -53,6 +58,7 @@ public class RestAccessClient implements AccessClient {
     private RestAccessClient(RestClient restClient, ResilientCall resilientCall,
                              java.util.function.Supplier<java.util.Optional<String>> workerToken) {
         this.restClient = restClient;
+        this.debitClient = restClient;
         this.resilientCall = resilientCall;
         this.workerToken = workerToken;
     }
@@ -89,7 +95,7 @@ public class RestAccessClient implements AccessClient {
     @Override
     public UUID debit(UUID userId, int amount, String referenceType, UUID referenceId, String idempotencyKey,
                       String description) {
-        Ledger ledger = call(() -> restClient.post().uri("/internal/access/points/debit")
+        Ledger ledger = call(() -> debitClient.post().uri("/internal/access/points/debit")
                 .headers(this::forwardRequestHeaders)
                 .body(new Debit(userId, amount, referenceType, referenceId, idempotencyKey, description))
                 .retrieve().body(Ledger.class), CallKind.IDEMPOTENT_WRITE);

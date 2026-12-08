@@ -59,6 +59,13 @@ public class JdbcWritingSubmissionRepository implements WritingSubmissionReposit
     }
 
     @Override
+    public Optional<WritingSubmission> findPaymentPending(UUID userId, UUID blockId) {
+        return jdbc.query("SELECT " + COLUMNS + " FROM lesson_writing_submissions "
+                + "WHERE user_id = ? AND block_id = ? AND status = 'PAYMENT_PENDING' ORDER BY submitted_at DESC, id LIMIT 1",
+                this::submission, userId, blockId).stream().findFirst();
+    }
+
+    @Override
     public List<WritingSubmission> findGradingForPractice(UUID userId, UUID practiceAttemptId, UUID questionVersionId) {
         return jdbc.query("SELECT " + COLUMNS + " FROM lesson_writing_submissions WHERE user_id = ? "
                         + "AND practice_attempt_id = ? AND question_version_id = ? AND status = 'GRADING'",

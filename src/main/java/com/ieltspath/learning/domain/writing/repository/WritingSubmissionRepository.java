@@ -23,6 +23,9 @@ public interface WritingSubmissionRepository {
     /** The learner's GRADING submissions for the block. */
     List<WritingSubmission> findGrading(UUID userId, UUID blockId);
 
+    /** The learner's essay on this lesson block that is graded and still waits for its points to be debited. */
+    Optional<WritingSubmission> findPaymentPending(UUID userId, UUID blockId);
+
     /** The learner's GRADING submissions for one essay question of a practice attempt. */
     List<WritingSubmission> findGradingForPractice(UUID userId, UUID practiceAttemptId, UUID questionVersionId);
 

@@ -215,6 +215,12 @@ public class SubmitLessonEssayUseCase {
         if (gradingInProgress) throw EssaySubmissionFlow.gradingInProgress();
         Optional<WritingSubmission> existing = essays.findByRequestId(requestId);
         if (existing.isEmpty()) {
+            // A graded essay still waiting for its debit may already have been charged: a second one would be paid again.
+            essays.findPaymentPending(userId, block.blockId()).ifPresent(unpaid -> {
+                throw new LearningRequestException(409, "ESSAY_PAYMENT_PENDING",
+                        "Bài trước của đề này đã chấm xong và đang chờ trừ điểm. Hãy xem kết quả bài đó trước.",
+                        unpaid.id());
+            });
             WritingSubmission submission = WritingSubmission.start(UUID.randomUUID(), userId, lesson.lessonId(),
                     block.blockId(), requestId, essayText, words, prompt, flow.pointCost(premium), now);
             if (revising != null) {
