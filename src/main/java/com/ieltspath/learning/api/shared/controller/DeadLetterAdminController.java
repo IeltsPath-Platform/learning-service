@@ -41,6 +41,14 @@ public class DeadLetterAdminController {
         return replayer.counts();
     }
 
+    /** Metadata of the first messages, never their bodies, so an operator can tell why they are parked. */
+    @GetMapping("/{deadLetterQueue}/messages")
+    public List<com.ieltspath.events.messaging.DeadLetterMessage> messages(
+            @PathVariable("deadLetterQueue") String deadLetterQueue,
+            @RequestParam(name = "limit", defaultValue = "20") int limit) {
+        return replayer.peek(deadLetterQueue, limit);
+    }
+
     @PostMapping("/{deadLetterQueue}/replay")
     public ReplayResult replay(@PathVariable("deadLetterQueue") String deadLetterQueue,
                                @RequestParam(name = "max", defaultValue = "50") int max,
