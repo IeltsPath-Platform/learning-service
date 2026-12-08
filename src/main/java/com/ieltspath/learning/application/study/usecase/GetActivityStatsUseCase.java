@@ -9,7 +9,6 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 
@@ -42,8 +41,8 @@ public class GetActivityStatsUseCase {
         if (ChronoUnit.DAYS.between(from, to) + 1 > MAX_DAYS) {
             throw new LearningRequestException(400, "RANGE_TOO_LONG", "Khoảng thời gian thống kê tối đa 180 ngày.");
         }
-        Instant start = from.atStartOfDay(ZoneOffset.UTC).toInstant();
-        Instant end = to.atStartOfDay(ZoneOffset.UTC).toInstant();
+        Instant start = from.atStartOfDay(ActivityRepository.ZONE).toInstant();
+        Instant end = to.atStartOfDay(ActivityRepository.ZONE).toInstant();
         Instant now = clock.instant();
         List<Day> daily = activity.daily(start, end).stream()
                 .map(day -> new Day(day.day(), day.dau(), day.wau(), day.mau())).toList();

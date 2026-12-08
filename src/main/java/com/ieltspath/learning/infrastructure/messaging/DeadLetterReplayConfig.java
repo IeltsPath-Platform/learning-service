@@ -24,8 +24,10 @@ public class DeadLetterReplayConfig {
                 DeadLetterRoute.toQueue(RewardGrantMessagingConfig.SETTLED_DLQ, RewardGrantMessagingConfig.SETTLED_QUEUE),
                 DeadLetterRoute.toQueue(AssessmentMessagingConfig.DEAD_LETTER_QUEUE, AssessmentMessagingConfig.QUEUE),
                 DeadLetterRoute.toQueue(HumanReviewCompletedTopology.DLQ, HumanReviewCompletedMessagingConfig.QUEUE),
-                DeadLetterRoute.toQueue(GradingExpiryLearningTopology.DLQ, GradingExpiryMessagingConfig.QUEUE)));
-    }
+                DeadLetterRoute.toQueue(GradingExpiryLearningTopology.DLQ, GradingExpiryMessagingConfig.QUEUE),
+                DeadLetterRoute.toQueue(EssayGradingRequestedMessagingConfig.DLQ, EssayGradingRequestedMessagingConfig.QUEUE),
+                DeadLetterRoute.toQueue(PlacementSpeakingRequestedMessagingConfig.DLQ, PlacementSpeakingRequestedMessagingConfig.QUEUE),
+                DeadLetterRoute.toQueue(UserDeletionMessagingConfig.DEAD_LETTER_QUEUE, UserDeletionMessagingConfig.QUEUE)));    }
 
     @Bean
     MeterBinder learningDeadLetterMetrics(DeadLetterReplayer replayer) {
