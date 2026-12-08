@@ -7,11 +7,10 @@ import org.springframework.stereotype.Repository;
 
 import java.sql.Timestamp;
 import java.time.Instant;
-import java.time.ZoneOffset;
 import java.util.List;
 
 /**
- * Activity counts in UTC. Every interval is written in hours and every week starts at UTC midnight on Monday, so the
+ * Activity counts by Vietnam days. Every interval is written in hours and the week boundary names its zone, so the
  * database's own time zone never changes which day or week a learner falls in.
  */
 @Repository
@@ -36,13 +35,13 @@ public class JdbcActivityRepository implements ActivityRepository {
                 FROM generate_series(CAST(? AS timestamptz), CAST(? AS timestamptz), interval '24 hours') AS d(day)
                 ORDER BY d.day
                 """, (rows, index) -> new ActivityCounts.Daily(
-                rows.getTimestamp("day").toInstant().atZone(ZoneOffset.UTC).toLocalDate(),
+                rows.getTimestamp("day").toInstant().atZone(ZONE).toLocalDate(),
                 rows.getLong("dau"), rows.getLong("wau"), rows.getLong("mau")),
                 Timestamp.from(fromDay), Timestamp.from(toDay));
     }
 
     /**
-     * Each learner's first-answer week (Monday, UTC), and for weeks 1, 2, 4 and 8 whether they answered in that week.
+     * Each learner's first-answer week (Monday, Vietnam time), and for weeks 1, 2, 4 and 8 whether they answered in that week.
      * Week N is the 168 hours from N weeks after the cohort week starts.
      */
     @Override
@@ -50,7 +49,7 @@ public class JdbcActivityRepository implements ActivityRepository {
         return jdbc.query("""
                 WITH firsts AS (
                     SELECT user_id,
-                           date_trunc('week', min(occurred_at) AT TIME ZONE 'UTC') AT TIME ZONE 'UTC' AS cohort
+                           date_trunc('week', min(occurred_at) AT TIME ZONE 'Asia/Ho_Chi_Minh') AT TIME ZONE 'Asia/Ho_Chi_Minh' AS cohort
                     FROM question_attempt_events GROUP BY user_id
                 )
                 SELECT f.cohort AS week_start, count(*) AS size,
