@@ -14,6 +14,17 @@ class HumanReviewClientJsonTest {
     private final ObjectMapper json = new ObjectMapper();
 
     @Test
+    void systemSentSurvivesAssessmentAndLearnerResponseMapping() throws Exception {
+        var review = json.readValue("""
+                {"reviewSubmissionId":"00000000-0000-0000-0000-000000000000","status":"PENDING","systemSent":true}
+                """, HumanReviewClient.Review.class);
+        assertTrue(json.valueToTree(review).path("systemSent").asBoolean());
+        var response = com.ieltspath.learning.api.writing.dto.response.HumanReviewResponse.of(review,
+                java.util.List.of(), java.util.Map.of(), java.util.Set.of());
+        assertTrue(json.valueToTree(response).path("systemSent").asBoolean());
+    }
+
+    @Test
     void readsTheMarkedErrorsAssessmentReturnsAndKeepsAnAbsentCodeAbsent() throws Exception {
         String assessment = """
                 {"reviewSubmissionId":"19d211e9-c99b-4dd7-bf2d-612fc728d5a4","status":"DONE","band":6.5,

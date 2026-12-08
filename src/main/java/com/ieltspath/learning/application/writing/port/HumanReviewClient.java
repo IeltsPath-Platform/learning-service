@@ -110,7 +110,13 @@ public interface HumanReviewClient {
     @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
     record Review(UUID reviewSubmissionId, String status, BigDecimal band, List<Criterion> criteria,
                   List<String> errorCodes, String feedback, List<Annotation> annotations, UUID examinerId,
-                  com.fasterxml.jackson.databind.JsonNode speakingDetail, List<ChecklistMark> checklist) {
+                  com.fasterxml.jackson.databind.JsonNode speakingDetail, List<ChecklistMark> checklist, boolean systemSent) {
+        public Review(UUID reviewSubmissionId, String status, BigDecimal band, List<Criterion> criteria,
+                      List<String> errorCodes, String feedback, List<Annotation> annotations, UUID examinerId,
+                      com.fasterxml.jackson.databind.JsonNode speakingDetail, List<ChecklistMark> checklist) {
+            this(reviewSubmissionId, status, band, criteria, errorCodes, feedback, annotations, examinerId,
+                    speakingDetail, checklist, false);
+        }
         public Review(UUID reviewSubmissionId, String status, BigDecimal band, List<Criterion> criteria,
                       List<String> errorCodes, String feedback, List<Annotation> annotations, UUID examinerId,
                       com.fasterxml.jackson.databind.JsonNode speakingDetail) {

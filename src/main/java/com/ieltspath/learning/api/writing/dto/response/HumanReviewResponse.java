@@ -20,7 +20,8 @@ public record HumanReviewResponse(UUID reviewSubmissionId, String status, BigDec
                                   List<HumanReviewClient.Criterion> criteria, List<String> errorCodes, String feedback,
                                   List<HumanReviewClient.Annotation> annotations, UUID examinerId,
                                   List<JsonNode> studyPoints,
-                                  @JsonInclude(JsonInclude.Include.NON_NULL) List<ChecklistResult> checklist) {
+                                  @JsonInclude(JsonInclude.Include.NON_NULL) List<ChecklistResult> checklist,
+                                  boolean systemSent) {
     /**
      * @param criterion what the item asked of the answer; null when the stored prompt has no item with this code
      * @param required  false for an item that does not decide whether the answer passes
@@ -34,6 +35,7 @@ public record HumanReviewResponse(UUID reviewSubmissionId, String status, BigDec
                 .map(mark -> new ChecklistResult(mark.code(), mark.judgment(), criteria.get(mark.code()),
                         !optionalCodes.contains(mark.code()))).toList();
         return new HumanReviewResponse(review.reviewSubmissionId(), review.status(), review.band(), review.criteria(),
-                review.errorCodes(), review.feedback(), review.annotations(), review.examinerId(), studyPoints, checklist);
+                review.errorCodes(), review.feedback(), review.annotations(), review.examinerId(), studyPoints, checklist,
+                review.systemSent());
     }
 }
