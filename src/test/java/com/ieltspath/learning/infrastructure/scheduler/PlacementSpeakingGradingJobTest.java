@@ -21,6 +21,31 @@ import static org.mockito.Mockito.*;
 
 class PlacementSpeakingGradingJobTest {
     @Test
+    void silentRecordingsFinishWithoutCallingTheLlmOrRetrying() throws Exception {
+        var jobs=mock(PlacementSpeakingJobStore.class);
+        var storage=mock(ObjectStorage.class);
+        var speech=mock(SpeechAnalysisClient.class);
+        var content=mock(LearningContentClient.class);
+        var grader=mock(SpeakingGrader.class);
+        var settings=mock(SpeakingPracticeSettings.class);
+        when(speech.available()).thenReturn(true);
+        when(grader.available()).thenReturn(true);
+        when(speech.analyze(any(),isNull())).thenReturn(new com.ieltspath.learning.domain.speaking.vo.SpeechAnalysis(List.of()));
+        UUID eventId=UUID.randomUUID();
+        var request=new SpeakingGradingRequestedV1(eventId,SpeakingGradingRequestedV1.EVENT_TYPE,Instant.now(),
+                SpeakingGradingRequestedV1.SOURCE,new SpeakingGradingRequestedV1.Data(UUID.randomUUID(),UUID.randomUUID(),
+                List.of(new SpeakingGradingRequestedV1.Item(UUID.randomUUID(),1,1,"Question","recording.wav"))));
+        ObjectMapper json=new ObjectMapper().registerModule(new JavaTimeModule());
+        when(jobs.claimDue(eq(5),eq(3),any(),any())).thenReturn(List.of(new PlacementSpeakingJobStore.Job(eventId,
+                request.data().attemptId(),request.data().userId(),json.writeValueAsString(request),1,"correlation",null)));
+        new PlacementSpeakingGradingJob(jobs,storage,speech,content,grader,settings,json,3,5,30).poll();
+        verify(jobs).complete(eq(eventId),eq("FAILED"),eq("NO_SPEECH"),isNull(),argThat(event -> event.payload().contains("NO_SPEECH")));
+        verify(grader,never()).prepare(any(),any());
+        verify(grader,never()).grade(any(),any());
+        verify(jobs,never()).retry(any(),any(),any());
+    }
+
+    @Test
     void gradingFailureAfterFinalAttemptPublishesFailedCompletion() throws Exception {
         var jobs=mock(PlacementSpeakingJobStore.class);
         var storage=mock(ObjectStorage.class);

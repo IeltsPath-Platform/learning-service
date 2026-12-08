@@ -83,6 +83,10 @@ public class PlacementSpeakingGradingJob {
                 analyses.add(analysis);
                 answers.add(new SpeakingGradingInput.Answer(item.partNo(),item.questionNo(),item.question(),analysis));
             }
+            if (!analyses.isEmpty() && analyses.stream().allMatch(SpeechAnalysis::isEmpty)) {
+                publish(job,"FAILED","NO_SPEECH",null,null,null);
+                return;
+            }
             var input=new SpeakingGradingInput(SpeakingScope.PART,answers,TranscriptQuality.of(analyses),
                     SpeakingAnalysisSummary.of(analyses,PronunciationBandMapper.INTERIM,10),
                     com.ieltspath.learning.application.speaking.service.SpeakingHistorySummarizer.LearnerContext.empty(),
