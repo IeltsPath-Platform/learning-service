@@ -73,6 +73,59 @@ class SpeakingResultAssemblerTest {
     }
 
     @Test
+    void speechIdentifiedAsAnotherLanguageIsCappedEvenWhenTheModelSawEnglishWords() {
+        // The model says englishOnly: the recogniser was set to English, so the transcript of Vietnamese speech reads as English.
+        SpeechAnalysis vietnamese = SpeakingTestData.analysis(LONG_TEXT, 80, 0.95).withLanguage("vi-VN");
+        Assembled assembled = assembleAnswers(vietnamese, vietnamese, vietnamese);
+
+        assertThat(limitReasons(assembled)).containsExactly("NOT_ENGLISH");
+        assertThat(criterion(assembled, "LR").get("band")).isEqualTo(new BigDecimal("2.0"));
+        assertThat(criterion(assembled, "PR").get("band")).isEqualTo(new BigDecimal("2.0"));
+        assertThat(signals(assembled).get("usableAsEvidence")).isEqualTo(false);
+    }
+
+    @Test
+    void oneAnswerNotInEnglishCapsTheSubmissionHoweverManyAreEnglish() {
+        SpeechAnalysis english = SpeakingTestData.analysis(LONG_TEXT, 80, 0.95).withLanguage("en-US");
+        SpeechAnalysis slipped = SpeakingTestData.analysis(LONG_TEXT, 80, 0.95).withLanguage("vi-VN");
+
+        assertThat(limitReasons(assembleAnswers(english, english, english, english, slipped))).containsExactly("NOT_ENGLISH");
+        assertThat(limitReasons(assembleAnswers(slipped, english, english, english))).containsExactly("NOT_ENGLISH");
+        assertThat(limitReasons(assembleAnswers(english, english, english, english))).isEmpty();
+    }
+
+    @Test
+    void aWholeLongAnswerInAnotherLanguageCapsTheSubmissionWhateverTheOtherPartsAre() {
+        SpeechAnalysis english = SpeakingTestData.analysis(LONG_TEXT, 80, 0.95).withLanguage("en-US");
+        SpeechAnalysis slipped = SpeakingTestData.analysis(LONG_TEXT, 80, 0.95).withLanguage("vi-VN");
+
+        Assembled assembled = assembleParts(new int[]{1, 1, 1, 1, 2, 3, 3, 3}, english, english, english, english, slipped,
+                english, english, english);
+
+        assertThat(limitReasons(assembled)).containsExactly("NOT_ENGLISH");
+        assertThat(signals(assembled).get("usableAsEvidence")).isEqualTo(false);
+    }
+
+    @Test
+    void answersTheServiceCouldNotIdentifyButHeardWithVeryLittleConfidenceAreCappedToo() {
+        // What the learner's Vietnamese answers looked like: one identified, three not, all at about 0.6 confidence.
+        SpeechAnalysis identified = SpeakingTestData.analysis(LONG_TEXT, 80, 0.58).withLanguage("vi-VN");
+        SpeechAnalysis unidentified = SpeakingTestData.analysis(LONG_TEXT, 80, 0.63);
+
+        assertThat(limitReasons(assembleAnswers(unidentified, identified, unidentified, unidentified)))
+                .containsExactly("NOT_ENGLISH");
+    }
+
+    @Test
+    void anAnswerWhoseLanguageWasNotIdentifiedIsNotAccused() {
+        SpeechAnalysis unknown = SpeakingTestData.analysis(LONG_TEXT, 80, 0.95);
+
+        assertThat(unknown.language()).isNull();
+        assertThat(unknown.notEnglish()).isFalse();
+        assertThat(limitReasons(assembleAnswers(unknown, unknown, unknown))).isEmpty();
+    }
+
+    @Test
     void signalsKeepKpObservationsUnappliedAndMapCriteriaToTheirKnowledgePoints() {
         SpeechAnalysis analysis = SpeakingTestData.analysis(LONG_TEXT, 80, 0.95);
         SpeakingGradingInput input = SpeakingTestData.input(SpeakingScope.PART, List.of(
@@ -106,6 +159,29 @@ class SpeakingResultAssemblerTest {
         SpeakingGradingInput input = SpeakingTestData.input(scope, parts, analysis);
         return assembler.assemble(SpeakingTestData.rubric(), input,
                 validator.validate(SpeakingTestData.goodAnswer(fc, lr, gra), input, java.util.Set.of()));
+    }
+
+    /** One answer per given analysis, all in part 1, graded by a model that found nothing wrong with the language. */
+    private Assembled assembleAnswers(SpeechAnalysis... analyses) {
+        int[] parts = new int[analyses.length];
+        java.util.Arrays.fill(parts, 1);
+        return assembleParts(parts, analyses);
+    }
+
+    /** One answer per given analysis, in the given part, graded by a model that found nothing wrong with the language. */
+    private Assembled assembleParts(int[] parts, SpeechAnalysis... analyses) {
+        List<SpeakingGradingInput.Answer> answers = new java.util.ArrayList<>();
+        for (int index = 0; index < analyses.length; index++) {
+            answers.add(new SpeakingGradingInput.Answer(parts[index], index + 1, "Tell me about a teacher.", analyses[index]));
+        }
+        SpeakingGradingInput input = SpeakingTestData.input(SpeakingScope.PART, answers, analyses[0],
+                SpeakingHistorySummarizer.LearnerContext.empty());
+        return assembler.assemble(SpeakingTestData.rubric(), input,
+                validator.validate(SpeakingTestData.goodAnswer("6.0", "6.0", "6.0"), input, java.util.Set.of()));
+    }
+
+    private static List<Object> limitReasons(Assembled assembled) {
+        return ((List<Map<String, Object>>) display(assembled).get("bandLimits")).stream().map(item -> item.get("reason")).toList();
     }
 
     private static Map<String, Object> display(Assembled assembled) {
