@@ -105,11 +105,12 @@ public class GetWritingReviewUseCase {
         // The reminder is shown at the theory stage and before the first prompt; only then is the failed sentence needed.
         boolean remindable = review.stage() == ReviewStage.THEORY || review.isFresh();
         Optional<ReviewResult.FailedSentence> failed = remindable ? sets.failedSentence(userId, review) : Optional.empty();
-        boolean reminderHasContent = !focus.theory().isEmpty() || failed.isPresent();
+        ReviewResult.FailedEssay failedEssay = remindable ? sets.failedEssay(userId, review).orElse(null) : null;
+        boolean reminderHasContent = !focus.theory().isEmpty() || failed.isPresent() || failedEssay != null;
 
         if (review.stage() == ReviewStage.THEORY) {
             if (reminderHasContent) {
-                return ReadResult.done(result(review, focus, null, new ReviewResult.WritingReview(null, failed.orElse(null))));
+                return ReadResult.done(result(review, focus, null, new ReviewResult.WritingReview(null, failed.orElse(null), failedEssay)));
             }
             // Nothing to remind the learner of: go on to the prompt, which is searched for once the stage has changed.
             review.completeTheory();
@@ -134,7 +135,7 @@ public class GetWritingReviewUseCase {
         if (review.isFresh() && reminderHasContent) {
             review.startWithReminder();
             reviews.save(review);
-            return ReadResult.done(result(review, focus, null, new ReviewResult.WritingReview(null, failed.orElse(null))));
+            return ReadResult.done(result(review, focus, null, new ReviewResult.WritingReview(null, failed.orElse(null), failedEssay)));
         }
         if (reviews.assignedPackageIds(userId).contains(next.set().packageId())) return ReadResult.retryResult();
         ReviewSet assigned = review.assignSet(UUID.randomUUID(), next.set().packageId(), next.set().packageVersionId());

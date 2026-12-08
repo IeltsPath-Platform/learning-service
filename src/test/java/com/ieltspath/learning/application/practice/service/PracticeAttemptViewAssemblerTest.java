@@ -6,6 +6,8 @@ import com.ieltspath.learning.application.speaking.service.SpeakingSettingsFixtu
 import com.ieltspath.learning.application.shared.port.LearningContentClient.PackageVersion;
 import com.ieltspath.learning.application.shared.port.LearningContentClient.Section;
 import com.ieltspath.learning.domain.practice.aggregate.PracticeAttempt;
+import com.ieltspath.learning.domain.writing.aggregate.WritingSubmission;
+import com.ieltspath.learning.domain.writing.vo.WritingSubmissionStatus;
 import com.ieltspath.learning.domain.shared.vo.LearningSkill;
 import com.ieltspath.learning.domain.writing.repository.WritingSubmissionRepository;
 import org.junit.jupiter.api.Test;
@@ -51,6 +53,29 @@ class PracticeAttemptViewAssemblerTest {
 
         assertThat(essay.sampleAnswer()).isEqualTo(SAMPLE);
         assertThat(essay.latestSubmission()).isNull();
+    }
+
+    @Test
+    void aWritingReviewRevealsItsSampleOnlyAfterGrading() {
+        Item item = new Item(UUID.randomUUID(), 1, "Write a sentence.", null,
+                Map.of("type", "ESSAY", "task", "SHORT"), SAMPLE, null, BigDecimal.ONE, List.of());
+        PackageVersion version = new PackageVersion(UUID.randomUUID(), UUID.randomUUID(), "PRACTICE_SET",
+                UUID.randomUUID(), Map.of(),
+                List.of(new Section(UUID.randomUUID(), "Writing", "WRITING", null, 1, null, List.of(item))));
+        PracticeAttempt attempt = PracticeAttempt.startFree(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
+                java.util.Set.of(LearningSkill.WRITING), version.packageId(), version.packageVersionId(), Instant.now());
+
+        when(essays.latestForPractice(any(), any())).thenReturn(Map.of());
+        assertThat(assembler.assemble(attempt, version).sections().getFirst().essays().getFirst().sampleAnswer()).isNull();
+
+        WritingSubmission submission = mock(WritingSubmission.class);
+        when(submission.id()).thenReturn(UUID.randomUUID());
+        when(submission.status()).thenReturn(WritingSubmissionStatus.PAYMENT_PENDING);
+        when(essays.latestForPractice(any(), any())).thenReturn(Map.of(item.questionVersionId(), submission));
+        assertThat(assembler.assemble(attempt, version).sections().getFirst().essays().getFirst().sampleAnswer()).isNull();
+
+        when(submission.status()).thenReturn(WritingSubmissionStatus.GRADED);
+        assertThat(assembler.assemble(attempt, version).sections().getFirst().essays().getFirst().sampleAnswer()).isEqualTo(SAMPLE);
     }
 
     @Test

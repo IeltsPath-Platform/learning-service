@@ -1,5 +1,6 @@
 package com.ieltspath.learning.application.review.service;
 
+import com.ieltspath.learning.application.curriculum.result.LessonResult;
 import com.ieltspath.learning.application.practice.result.PracticeAttemptView;
 import com.ieltspath.learning.application.practice.service.ItemGrading;
 import com.ieltspath.learning.application.practice.service.PracticeAttemptViewAssembler;
@@ -128,13 +129,25 @@ public class WritingReviewSets {
      * examiner, no essay recorded).
      */
     public Optional<ReviewResult.FailedSentence> failedSentence(UUID userId, ReviewItem review) {
-        Optional<WritingSubmission> essay = essays.latestFailedForReview(userId, review.id());
-        if (essay.isEmpty()) {
-            essay = reviews.sourceSubmissionOf(userId, review.id()).flatMap(id -> essays.findOwned(id, userId));
-        }
+        Optional<WritingSubmission> essay = failedSubmission(userId, review);
         if (essay.isEmpty() || essay.get().grade() == null) return Optional.empty();
         List<UUID> points = new ArrayList<>(List.of(review.knowledgePointId()));
         return quotes.find(essay.get().grade(), points)
                 .map(quote -> new ReviewResult.FailedSentence(quote.excerpt(), quote.reason(), quote.fix()));
+    }
+
+    /** The same essay as a whole, when it was a short answer judged by a checklist; empty for any other grade. */
+    public Optional<ReviewResult.FailedEssay> failedEssay(UUID userId, ReviewItem review) {
+        return failedSubmission(userId, review)
+                .filter(essay -> essay.grade() != null && !essay.grade().checklist().isEmpty())
+                .map(essay -> new ReviewResult.FailedEssay(essay.id(), essay.prompt().stem(),
+                        essay.prompt().checklist().stream()
+                                .map(item -> new LessonResult.ChecklistCriterion(item.code(), item.criterion())).toList()));
+    }
+
+    private Optional<WritingSubmission> failedSubmission(UUID userId, ReviewItem review) {
+        Optional<WritingSubmission> essay = essays.latestFailedForReview(userId, review.id());
+        if (essay.isPresent()) return essay;
+        return reviews.sourceSubmissionOf(userId, review.id()).flatMap(id -> essays.findOwned(id, userId));
     }
 }

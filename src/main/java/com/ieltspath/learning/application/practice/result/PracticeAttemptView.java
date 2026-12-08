@@ -38,7 +38,7 @@ public record PracticeAttemptView(UUID attemptId, UUID packageId, UUID packageVe
                            BigDecimal passBand, LessonResult.LatestSubmission latestSubmission) {}
 
     /**
-     * {@code sampleAnswer} is the model answer the learner may open while writing; null when Content has none.
+     * {@code sampleAnswer} is available while writing in lesson practice, and after grading in a Writing review.
      * {@code answerSpec} and {@code chartFacts} are never part of the view. {@code format}, {@code maxWords} and
      * {@code checklist} are set only for a short writing prompt and are left out of the JSON otherwise; the checklist
      * shows what the answer must do and never the knowledge points behind it.

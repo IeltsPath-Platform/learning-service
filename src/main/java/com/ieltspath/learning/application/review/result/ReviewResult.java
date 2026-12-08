@@ -78,10 +78,19 @@ public record ReviewResult(UUID reviewId, String reviewStatus, UUID lessonId, Li
      * The Writing part of a review. {@code attempt} is the open attempt on the short writing prompt at the practice stage
      * (the review's {@code set} then names the review set to answer) and null at the reminder; {@code failedSentence} is
      * the sentence of the learner's graded essay that failed the point, null when the grade quoted none (a band, for
-     * example).
+     * example). {@code failedEssay} is that essay, given at the reminder when it was a short answer judged by a checklist,
+     * so the learner sees the whole of it again.
      */
     public record WritingReview(@JsonInclude(JsonInclude.Include.NON_NULL) PracticeAttemptView attempt,
-                                @JsonInclude(JsonInclude.Include.NON_NULL) FailedSentence failedSentence) {}
+                                @JsonInclude(JsonInclude.Include.NON_NULL) FailedSentence failedSentence,
+                                @JsonInclude(JsonInclude.Include.NON_NULL) FailedEssay failedEssay) {
+        public WritingReview(PracticeAttemptView attempt, FailedSentence failedSentence) {
+            this(attempt, failedSentence, null);
+        }
+    }
+
+    /** The learner's failed short answer: its submission, the prompt it answered and what the prompt checked. */
+    public record FailedEssay(UUID submissionId, String prompt, List<LessonResult.ChecklistCriterion> checklist) {}
 
     /** The learner's own words that failed the point, why, and how to fix them; {@code reason} and {@code fix} may be null. */
     public record FailedSentence(String excerpt,
