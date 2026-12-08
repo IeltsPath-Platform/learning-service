@@ -50,6 +50,19 @@ class AssessmentCompletedParserTest {
         return parser.parse(body.getBytes(StandardCharsets.UTF_8));
     }
 
+    @Test
+    void partialTopicAndMilestoneResultsMayHaveNoGradedItems() throws Exception {
+        for (String type : new String[]{"TOPIC_GATE", "OFFICIAL_PRACTICE"}) {
+            String body = mutate(event(""), root -> {
+                ObjectNode data = (ObjectNode) root.get("data");
+                data.put("assessment_type", type).put("partial", true).putArray("item_results");
+            });
+            assertTrue(parse(body).partial());
+            assertTrue(parse(body).items().isEmpty());
+        }
+        assertFalse(parse(event("")).partial());
+    }
+
     private String mutate(String body, Consumer<ObjectNode> change) throws Exception {
         ObjectNode root = (ObjectNode) json.readTree(body);
         change.accept(root);

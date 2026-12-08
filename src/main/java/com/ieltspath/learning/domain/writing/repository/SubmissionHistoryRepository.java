@@ -39,10 +39,20 @@ public interface SubmissionHistoryRepository {
     record Entry(String kind, UUID id, Instant submittedAt, String skill, String task, String stem, BigDecimal band,
                  Double percent, Integer correctCount, Integer totalCount, Boolean passed, String status, UUID lessonId,
                  UUID topicId, UUID courseId, UUID attemptId, UUID packageVersionId, Integer revisionNo,
-                 UUID knowledgePointId, String knowledgePointCode, String knowledgePointName, List<Integer> partNos) {
+                 UUID knowledgePointId, String knowledgePointCode, String knowledgePointName, List<Integer> partNos,
+                 boolean awaitingExaminer) {
 
         public Entry {
             partNos = partNos == null ? null : List.copyOf(partNos);
+        }
+
+        public Entry(String kind, UUID id, Instant submittedAt, String skill, String task, String stem, BigDecimal band,
+                     Double percent, Integer correctCount, Integer totalCount, Boolean passed, String status, UUID lessonId,
+                     UUID topicId, UUID courseId, UUID attemptId, UUID packageVersionId, Integer revisionNo,
+                     UUID knowledgePointId, String knowledgePointCode, String knowledgePointName, List<Integer> partNos) {
+            this(kind, id, submittedAt, skill, task, stem, band, percent, correctCount, totalCount, passed, status, lessonId,
+                    topicId, courseId, attemptId, packageVersionId, revisionNo, knowledgePointId, knowledgePointCode,
+                    knowledgePointName, partNos, false);
         }
 
         /** A submission that is not about one knowledge point. */
@@ -66,7 +76,7 @@ public interface SubmissionHistoryRepository {
         public Entry withKnowledgePointName(String code, String name) {
             return new Entry(kind, id, submittedAt, skill, task, stem, band, percent, correctCount, totalCount, passed, status,
                     lessonId, topicId, courseId, attemptId, packageVersionId, revisionNo, knowledgePointId, code, name,
-                    partNos);
+                    partNos, awaitingExaminer);
         }
     }
 

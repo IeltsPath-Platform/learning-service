@@ -59,4 +59,25 @@ public class JdbcCourseScoreData implements CourseScoreData {
                 .addValue("limit", limit), (row, index) -> new ErrorCount(row.getString("error_code"),
                 row.getInt("occurrences")));
     }
+
+    @Override
+    public boolean awaitingExaminer(UUID userId, UUID courseId) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+                SELECT EXISTS (
+                    SELECT 1 FROM topic_test_assignments a
+                    JOIN topic_progress t ON t.user_id=a.user_id AND t.topic_id=a.topic_id
+                    WHERE a.user_id=:user AND t.course_id=:course AND a.awaiting_examiner AND a.counted_first_test
+                    UNION ALL
+                    SELECT 1 FROM practice_test_assignments
+                    WHERE user_id=:user AND course_id=:course AND awaiting_examiner)
+                """, new MapSqlParameterSource("user", userId).addValue("course", courseId), Boolean.class));
+    }
+
+    @Override
+    public java.util.Set<UUID> wrongKnowledgePoints(UUID userId, UUID attemptId) {
+        return new java.util.HashSet<>(jdbc.queryForList("""
+                SELECT DISTINCT unnest(knowledge_point_ids) FROM question_attempt_events
+                WHERE user_id=:user AND attempt_id=:attempt AND source='assessment' AND correct=FALSE
+                """, new MapSqlParameterSource("user", userId).addValue("attempt", attemptId), UUID.class));
+    }
 }

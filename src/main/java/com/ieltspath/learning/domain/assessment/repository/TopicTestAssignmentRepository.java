@@ -19,4 +19,10 @@ public interface TopicTestAssignmentRepository {
 
     /** Inserts a new assignment or records its consumption; a consumed assignment is not changed again. */
     void save(TopicTestAssignment assignment);
+
+    /** Locks the assignment whose first result already consumed it. */
+    Optional<TopicTestAssignment> findConsumedBy(UUID userId, UUID attemptId);
+
+    /** Updates only the pending result, preserving the assignment and consumption timestamps. */
+    void updateResult(TopicTestAssignment assignment);
 }

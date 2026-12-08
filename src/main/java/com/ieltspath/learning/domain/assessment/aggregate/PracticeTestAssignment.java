@@ -5,13 +5,14 @@ import java.time.Instant;
 import java.util.Objects;
 import java.util.UUID;
 
-/** The first completed result of an assigned package is immutable, including after a regrade or retake. */
+/** The first consumed attempt counts; its score may be completed while it awaits an examiner. */
 public final class PracticeTestAssignment {
     private final UUID id, userId, courseId, packageId, packageVersionId;
     private final Instant assignedAt;
     private UUID consumedAttemptId;
     private Instant consumedAt;
     private BigDecimal percent;
+    private boolean awaitingExaminer;
 
     private PracticeTestAssignment(UUID id, UUID userId, UUID courseId, UUID packageId, UUID packageVersionId,
                                    Instant assignedAt, UUID attemptId, Instant consumedAt, BigDecimal percent) {
@@ -35,6 +36,30 @@ public final class PracticeTestAssignment {
         return true;
     }
     public boolean isConsumed() { return consumedAttemptId!=null; }
+    public static PracticeTestAssignment restore(UUID id, UUID userId, UUID courseId, UUID packageId, UUID versionId,
+                                                 Instant assignedAt, UUID attemptId, Instant consumedAt, BigDecimal percent,
+                                                 boolean awaitingExaminer) {
+        var assignment = restore(id, userId, courseId, packageId, versionId, assignedAt, attemptId, consumedAt, percent);
+        assignment.awaitingExaminer = awaitingExaminer;
+        return assignment;
+    }
+    public boolean consume(UUID attemptId, Instant completedAt, BigDecimal percent, boolean partial) {
+        if (!consume(attemptId, completedAt, percent)) return false;
+        awaitingExaminer = partial;
+        return true;
+    }
+    public void updatePendingResult(UUID attemptId, BigDecimal percent, boolean partial) {
+        if (!awaitingExaminer || !Objects.equals(consumedAttemptId, attemptId)) {
+            throw new IllegalStateException("Bài thi này không còn chờ giáo viên chấm.");
+        }
+        Objects.requireNonNull(percent, "percent");
+        if (percent.signum() < 0 || percent.compareTo(BigDecimal.valueOf(100)) > 0) {
+            throw new IllegalArgumentException("Điểm phần trăm phải từ 0 đến 100.");
+        }
+        this.percent = percent;
+        awaitingExaminer = partial;
+    }
+    public boolean awaitingExaminer() { return awaitingExaminer; }
     public UUID id() { return id; }
     public UUID userId() { return userId; }
     public UUID courseId() { return courseId; }

@@ -80,6 +80,8 @@ public class CourseOutcomeService {
      * passed; below it the learner gets remediation, and may retest when its reviews are done.
      */
     public void afterCourseTest(UUID userId, UUID courseId, UUID attemptId, Set<UUID> wrongKnowledgePoints) {
+        if (data.awaitingExaminer(userId, courseId)
+                || outcomes.find(userId, courseId).filter(value -> value.status() == CourseOutcome.Status.PASSED).isPresent()) return;
         CourseScoreConfig config = configs.effective(courseId);
         var evaluation = scores.evaluate(userId, courseId, config, milestones.countForEvent(courseId));
         double total = evaluation.score().total();
@@ -100,6 +102,22 @@ public class CourseOutcomeService {
                 attemptId, errors, reviewIds, clock.instant(), !reviewIds.isEmpty()));
         flags.insert(new RemediationFlag(UUID.randomUUID(), userId, courseId, null, RemediationFlag.Kind.POST_COURSE,
                 attemptId, reviewIds, clock.instant(), true));
+    }
+
+    /** Finishes a deferred decision, or upgrades remediation, after the last missing score arrived in this transaction. */
+    public void reconsider(UUID userId, UUID courseId) {
+        if (data.awaitingExaminer(userId, courseId)) return;
+        var existing = outcomes.find(userId, courseId);
+        if (existing.filter(value -> value.status() == CourseOutcome.Status.PASSED).isPresent()) return;
+        var latest = data.latestFinal(userId, courseId);
+        if (latest.isEmpty()) return;
+        if (existing.isPresent()) {
+            CourseScoreConfig config = configs.effective(courseId);
+            var evaluation = scores.evaluate(userId, courseId, config, milestones.countForEvent(courseId));
+            if (!scores.passes(config, evaluation.score().total())) return;
+        }
+        UUID attemptId = latest.get().attemptId();
+        afterCourseTest(userId, courseId, attemptId, data.wrongKnowledgePoints(userId, attemptId));
     }
 
     /** The learner's pending blocking reviews of the given knowledge points, oldest first. */

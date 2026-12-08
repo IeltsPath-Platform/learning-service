@@ -69,7 +69,8 @@ public class ListPracticeTestsUseCase {
             boolean available=m.afterTopicSequence()>0 && m.afterTopicSequence()<=topics.size()
                     && topics.get(m.afterTopicSequence()-1).done();
             return new PracticeTestMilestoneResult(m.packageId(),m.packageVersionId(),m.code(),m.title(),
-                    m.afterTopicSequence(),done?"DONE":available?"AVAILABLE":"LOCKED",a==null?null:a.percent());
+                    m.afterTopicSequence(),done?"DONE":available?"AVAILABLE":"LOCKED",
+                    a==null || a.awaitingExaminer()?null:a.percent(), a!=null && a.awaitingExaminer());
         }).toList());
     }
 }

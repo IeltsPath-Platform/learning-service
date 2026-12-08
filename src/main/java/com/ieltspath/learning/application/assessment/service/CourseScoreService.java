@@ -64,6 +64,10 @@ public class CourseScoreService {
         return calculator.passes(config, total);
     }
 
+    public boolean awaitingExaminer(UUID userId, UUID courseId) {
+        return data.awaitingExaminer(userId, courseId);
+    }
+
     /** The components in the form the course outcome stores them. */
     public static Map<String, Double> asMap(Evaluation evaluation) {
         Map<String, Double> map = new LinkedHashMap<>();

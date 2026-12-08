@@ -87,4 +87,11 @@ public class JdbcLearnerCurriculumRepository implements LearnerCurriculumReposit
             array.free();
         }
     }
+
+    @Override
+    public void updateFirstTestPercent(UUID userId, UUID topicId, double percent) {
+        int changed = jdbc.update("UPDATE topic_progress SET first_test_percent=?, updated_at=clock_timestamp() "
+                + "WHERE user_id=? AND topic_id=? AND tested_at IS NOT NULL", percent, userId, topicId);
+        if (changed != 1) throw new IllegalStateException("Không thể cập nhật điểm lần thi đầu của chủ đề.");
+    }
 }

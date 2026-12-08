@@ -82,5 +82,11 @@ public final class LearnerCurriculum {
 
     public Map<UUID, TopicStatus> statuses() { return STATUSES.derive(topics()); }
 
+    public void updateFirstTestPercent(UUID topicId, double percent) {
+        TopicProgress topic = topics.get(topicId);
+        if (topic == null) throw new IllegalStateException("Không tìm thấy chủ đề để cập nhật điểm.");
+        topic.updateFirstTestPercent(percent);
+    }
+
     public TopicStatus status(UUID topicId) { return statuses().getOrDefault(topicId, TopicStatus.LOCKED); }
 }

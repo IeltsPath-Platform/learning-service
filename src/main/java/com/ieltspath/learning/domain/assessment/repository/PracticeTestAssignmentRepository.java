@@ -11,4 +11,6 @@ public interface PracticeTestAssignmentRepository {
     /** Whether this attempt is the one that counted for a course milestone, so a regrade of it is still course work. */
     boolean isConsumedBy(UUID userId, UUID attemptId);
     void save(PracticeTestAssignment assignment);
+    Optional<PracticeTestAssignment> findConsumedBy(UUID userId, UUID attemptId);
+    void updateResult(PracticeTestAssignment assignment);
 }

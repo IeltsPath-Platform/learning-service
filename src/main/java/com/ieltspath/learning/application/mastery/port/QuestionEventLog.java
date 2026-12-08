@@ -24,6 +24,9 @@ public interface QuestionEventLog {
     /** Removes the assessment events of one attempt, before a regraded result writes its own. */
     void removeAssessmentEvents(UUID userId, UUID attemptId);
 
+    /** Questions already present before a pending assessment receives its remaining grades. */
+    java.util.Set<UUID> assessmentQuestions(UUID userId, UUID attemptId);
+
     /**
      * The answers one Practice attempt was submitted with (events of the submit request), one per question, each with the
      * knowledge points the question tests and whether it was answered right ({@code null} when it was not judged).

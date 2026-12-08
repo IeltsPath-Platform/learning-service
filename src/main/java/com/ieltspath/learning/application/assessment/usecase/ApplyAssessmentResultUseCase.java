@@ -128,6 +128,15 @@ public class ApplyAssessmentResultUseCase {
             return;
         }
         Set<UUID> regradedKps = Set.of();
+        var delayedTopic = applied.isPresent() && "TOPIC_GATE".equals(result.assessmentType())
+                ? assignments.findConsumedBy(userId, result.attemptId()).filter(TopicTestAssignment::awaitingExaminer)
+                : Optional.<TopicTestAssignment>empty();
+        var delayedPractice = applied.isPresent() && "OFFICIAL_PRACTICE".equals(result.assessmentType())
+                ? practiceAssignments.findConsumedBy(userId, result.attemptId()).filter(PracticeTestAssignment::awaitingExaminer)
+                : Optional.<PracticeTestAssignment>empty();
+        boolean completingPending = delayedTopic.isPresent() || delayedPractice.isPresent();
+        Set<UUID> previousQuestions = completingPending
+                ? questionEvents.assessmentQuestions(userId, result.attemptId()) : Set.of();
         if (applied.isPresent()) {
             regradedKps = evidence.removeAssessmentEvidence(userId, result.attemptId());
             questionEvents.removeAssessmentEvents(userId, result.attemptId());
@@ -162,6 +171,8 @@ public class ApplyAssessmentResultUseCase {
         List<KnowledgeEvidence> judged = new ArrayList<>();
         Set<UUID> considered = new LinkedHashSet<>();
         Set<UUID> wrong = new HashSet<>();
+        Set<UUID> newlyConsidered = new LinkedHashSet<>();
+        Set<UUID> newlyWrong = new HashSet<>();
         Set<UUID> essayQuestions = essays.essayQuestionVersions(userId, result.attemptId());
         // Multiple-choice and fill-in items on a Writing point are practice only: no evidence and no review. The catalog
         // is read once for the whole result.
@@ -189,9 +200,11 @@ public class ApplyAssessmentResultUseCase {
             for (KnowledgePointJudgment judgment : item.knowledgePoints()) {
                 if (essay || !objectiveScope.dropsEvidenceOf(judgment.knowledgePointId())) {
                     considered.add(judgment.knowledgePointId());
+                    if (!previousQuestions.contains(item.questionVersionId())) newlyConsidered.add(judgment.knowledgePointId());
                 }
             }
             wrong.addAll(itemWrong);
+            if (!previousQuestions.contains(item.questionVersionId())) newlyWrong.addAll(itemWrong);
             judged.addAll(itemEvidence);
         }
         evidence.append(userId, judged);
@@ -206,13 +219,19 @@ public class ApplyAssessmentResultUseCase {
         if (practiceTest) {
             // A milestone practice test counts for the course once; it never creates a blocking review.
             milestone.ifPresent(assignment -> consumeMilestone(result, assignment));
+            delayedPractice.ifPresent(assignment -> {
+                assignment.updatePendingResult(result.attemptId(), percentOf(result), result.partial());
+                practiceAssignments.updateResult(assignment);
+                if (!result.partial()) outcomes.reconsider(userId, assignment.courseId());
+            });
             return;
         }
         // The gates record the test; what it means for the course needs the reviews of the wrong points, so it runs last.
         Runnable followUp = () -> { };
-        if ("TOPIC_GATE".equals(result.assessmentType())) followUp = applyTopicGate(result, wrong);
+        if ("TOPIC_GATE".equals(result.assessmentType())) followUp = applyTopicGate(result, wrong, delayedTopic);
         if ("COURSE_GATE".equals(result.assessmentType())) followUp = applyCourseGate(result, wrong);
-        if (REVIEWED_TYPES.contains(result.assessmentType())) reviews.execute(userId, considered, wrong);
+        if (REVIEWED_TYPES.contains(result.assessmentType())) reviews.execute(userId,
+                completingPending ? newlyConsidered : considered, completingPending ? newlyWrong : wrong);
         followUp.run();
     }
 
@@ -233,11 +252,16 @@ public class ApplyAssessmentResultUseCase {
     }
 
     private void consumeMilestone(AssessmentResult result, PracticeTestAssignment assignment) {
+        if (assignment.consume(result.attemptId(), result.completedAt(), percentOf(result), result.partial())) {
+            practiceAssignments.save(assignment);
+        }
+    }
+
+    private static BigDecimal percentOf(AssessmentResult result) {
         BigDecimal score = result.items().stream().map(ItemResult::score).reduce(BigDecimal.ZERO, BigDecimal::add);
         BigDecimal max = result.items().stream().map(ItemResult::maxScore).reduce(BigDecimal.ZERO, BigDecimal::add);
-        BigDecimal percent = max.signum() == 0 ? BigDecimal.ZERO
+        return max.signum() == 0 ? BigDecimal.ZERO
                 : score.multiply(BigDecimal.valueOf(100)).divide(max, 4, RoundingMode.HALF_UP);
-        if (assignment.consume(result.attemptId(), result.completedAt(), percent)) practiceAssignments.save(assignment);
     }
 
     private void applyPlacement(AssessmentResult result) {
@@ -266,7 +290,8 @@ public class ApplyAssessmentResultUseCase {
      * and is its mid-course score, whatever the percent; 70% or more also passes the topic. Returns the follow-up that
      * needs the reviews of this result.
      */
-    private Runnable applyTopicGate(AssessmentResult result, Set<UUID> wrong) {
+    private Runnable applyTopicGate(AssessmentResult result, Set<UUID> wrong, Optional<TopicTestAssignment> delayed) {
+        if (delayed.isPresent()) return applyDelayedTopic(result, wrong, delayed.get());
         if (result.packageVersionId() == null) {
             log.info("Topic gate result without package version: eventId={}", result.eventId());
             return () -> { };
@@ -276,19 +301,34 @@ public class ApplyAssessmentResultUseCase {
             log.info("Topic gate result without an open assignment: eventId={}", result.eventId());
             return () -> { };
         }
-        BigDecimal score = result.items().stream().map(ItemResult::score).reduce(BigDecimal.ZERO, BigDecimal::add);
-        BigDecimal max = result.items().stream().map(ItemResult::maxScore).reduce(BigDecimal.ZERO, BigDecimal::add);
-        BigDecimal percent = max.signum() == 0 ? BigDecimal.ZERO
-                : score.multiply(BigDecimal.valueOf(100)).divide(max, 4, RoundingMode.HALF_UP);
+        BigDecimal percent = percentOf(result);
         TopicTestAssignment assignment = open.get();
-        boolean passed = assignment.consume(result.attemptId(), percent);
-        assignments.save(assignment);
         LearnerCurriculum curriculum = curricula.find(result.userId());
         boolean firstTest = curriculum.recordFirstTest(assignment.topicId(), clock.instant(), percent.doubleValue());
+        boolean passed = assignment.consume(result.attemptId(), percent, result.partial(), firstTest);
+        assignments.save(assignment);
         boolean newlyPassed = passed && curriculum.pass(assignment.topicId(), clock.instant());
         if (firstTest || newlyPassed) curricula.save(curriculum);
         return () -> outcomes.afterTopicTest(result.userId(), assignment.topicId(), result.attemptId(),
-                percent.doubleValue(), firstTest, wrong);
+                percent.doubleValue(), firstTest && !result.partial(), wrong);
+    }
+
+    private Runnable applyDelayedTopic(AssessmentResult result, Set<UUID> wrong, TopicTestAssignment assignment) {
+        BigDecimal percent = percentOf(result);
+        boolean passed = assignment.updatePendingResult(result.attemptId(), percent, result.partial());
+        assignments.updateResult(assignment);
+        LearnerCurriculum curriculum = curricula.find(result.userId());
+        if (assignment.countedFirstTest()) {
+            curriculum.updateFirstTestPercent(assignment.topicId(), percent.doubleValue());
+            curricula.updateFirstTestPercent(result.userId(), assignment.topicId(), percent.doubleValue());
+        }
+        if (passed && curriculum.pass(assignment.topicId(), clock.instant())) curricula.save(curriculum);
+        UUID courseId = curriculum.topic(assignment.topicId()).map(topic -> topic.courseId()).orElse(null);
+        return () -> {
+            outcomes.afterTopicTest(result.userId(), assignment.topicId(), result.attemptId(), percent.doubleValue(),
+                    assignment.countedFirstTest() && !result.partial(), wrong);
+            if (!result.partial() && courseId != null) outcomes.reconsider(result.userId(), courseId);
+        };
     }
 
     /**

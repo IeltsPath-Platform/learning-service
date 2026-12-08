@@ -18,6 +18,8 @@ public final class TopicTestAssignment {
     private final UUID packageVersionId;
     private UUID consumedAttemptId;
     private BigDecimal percent;
+    private boolean awaitingExaminer;
+    private boolean countedFirstTest;
 
     private TopicTestAssignment(UUID id, UUID userId, UUID topicId, UUID packageId, UUID packageVersionId,
                                 UUID consumedAttemptId, BigDecimal percent) {
@@ -40,6 +42,15 @@ public final class TopicTestAssignment {
         return new TopicTestAssignment(id, userId, topicId, packageId, packageVersionId, consumedAttemptId, percent);
     }
 
+    public static TopicTestAssignment restore(UUID id, UUID userId, UUID topicId, UUID packageId,
+                                              UUID packageVersionId, UUID consumedAttemptId, BigDecimal percent,
+                                              boolean awaitingExaminer, boolean countedFirstTest) {
+        var assignment = restore(id, userId, topicId, packageId, packageVersionId, consumedAttemptId, percent);
+        assignment.awaitingExaminer = awaitingExaminer;
+        assignment.countedFirstTest = countedFirstTest;
+        return assignment;
+    }
+
     /** Consumes the assignment with the attempt's score; returns whether the score passes the topic. */
     public boolean consume(UUID attemptId, BigDecimal percent) {
         if (isConsumed()) throw new IllegalStateException("Assignment is already consumed");
@@ -49,6 +60,26 @@ public final class TopicTestAssignment {
     }
 
     public boolean isConsumed() { return consumedAttemptId != null; }
+
+    public boolean consume(UUID attemptId, BigDecimal percent, boolean partial, boolean firstTest) {
+        boolean passed = consume(attemptId, percent);
+        awaitingExaminer = partial;
+        countedFirstTest = firstTest;
+        return passed && !partial;
+    }
+
+    /** Only an unfinished result of the same consumed attempt can supply its missing score. */
+    public boolean updatePendingResult(UUID attemptId, BigDecimal percent, boolean partial) {
+        if (!awaitingExaminer || !Objects.equals(consumedAttemptId, attemptId)) {
+            throw new IllegalStateException("Bài thi này không còn chờ giáo viên chấm.");
+        }
+        this.percent = Objects.requireNonNull(percent, "percent");
+        awaitingExaminer = partial;
+        return !partial && PassMark.passesPercent(percent);
+    }
+
+    public boolean awaitingExaminer() { return awaitingExaminer; }
+    public boolean countedFirstTest() { return countedFirstTest; }
 
     public UUID id() { return id; }
     public UUID userId() { return userId; }

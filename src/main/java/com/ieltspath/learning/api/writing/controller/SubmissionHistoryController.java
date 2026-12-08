@@ -48,7 +48,7 @@ public class SubmissionHistoryController {
                 entry.skill(), entry.task(), preview(entry.stem()), entry.band(), entry.percent(), entry.correctCount(),
                 entry.totalCount(), entry.passed(), entry.status(), entry.lessonId(), entry.topicId(), entry.courseId(),
                 entry.attemptId(), entry.packageVersionId(), entry.revisionNo(), entry.knowledgePointId(),
-                entry.knowledgePointCode(), entry.knowledgePointName(), entry.partNos())).toList();
+                entry.knowledgePointCode(), entry.knowledgePointName(), entry.partNos(), entry.awaitingExaminer())).toList();
         return new Response(items, result.page(), result.size(), result.hasNext());
     }
 
@@ -79,7 +79,8 @@ public class SubmissionHistoryController {
     public record Item(String kind, UUID id, Instant submittedAt, String skill, String task, String promptPreview, BigDecimal band,
                        Double percent, Integer correctCount, Integer totalCount, Boolean passed, String status, UUID lessonId,
                        UUID topicId, UUID courseId, UUID attemptId, UUID packageVersionId, Integer revisionNo,
-                       UUID knowledgePointId, String knowledgePointCode, String knowledgePointName, List<Integer> partNos) {}
+                       UUID knowledgePointId, String knowledgePointCode, String knowledgePointName, List<Integer> partNos,
+                       boolean awaitingExaminer) {}
 
     public record Response(List<Item> items, int page, int size, boolean hasNext) {}
 

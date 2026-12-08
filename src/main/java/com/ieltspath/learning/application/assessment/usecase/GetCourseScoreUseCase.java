@@ -72,6 +72,6 @@ public class GetCourseScoreUseCase {
                 decided ? outcome.get().total() : score.total(), config.passThreshold().doubleValue(),
                 config.midRemediationBelow().doubleValue(),
                 outcome.map(CourseOutcome::topErrorCodes).orElse(List.of()), remediation,
-                outcome.map(CourseOutcome::decidedAt).orElse(null));
+                outcome.map(CourseOutcome::decidedAt).orElse(null), scores.awaitingExaminer(userId, courseId));
     }
 }

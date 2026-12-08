@@ -35,4 +35,8 @@ public class QuestionEvents {
     public void removeAssessmentEvents(UUID userId, UUID attemptId) {
         log.removeAssessmentEvents(userId, attemptId);
     }
+
+    public java.util.Set<UUID> assessmentQuestions(UUID userId, UUID attemptId) {
+        return log.assessmentQuestions(userId, attemptId);
+    }
 }

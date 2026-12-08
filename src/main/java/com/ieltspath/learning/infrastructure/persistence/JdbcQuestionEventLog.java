@@ -67,6 +67,12 @@ public class JdbcQuestionEventLog implements QuestionEventLog {
     }
 
     @Override
+    public Set<UUID> assessmentQuestions(UUID userId, UUID attemptId) {
+        return new HashSet<>(jdbc.queryForList("SELECT question_version_id FROM question_attempt_events "
+                + "WHERE user_id=? AND attempt_id=? AND source='assessment'", UUID.class, userId, attemptId));
+    }
+
+    @Override
     public List<PracticeAnswer> practiceAnswersOf(UUID userId, UUID submitRequestId) {
         return jdbc.query("""
                 SELECT question_version_id, knowledge_point_ids, correct FROM question_attempt_events

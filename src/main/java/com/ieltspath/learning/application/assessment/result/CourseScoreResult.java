@@ -13,7 +13,13 @@ import java.util.UUID;
  */
 public record CourseScoreResult(UUID courseId, String status, Components components, Weights weights, double total,
                                 double passThreshold, double midRemediationBelow, List<String> topErrorCodes,
-                                List<Flag> remediation, Instant decidedAt) {
+                                List<Flag> remediation, Instant decidedAt, boolean awaitingExaminer) {
+    public CourseScoreResult(UUID courseId, String status, Components components, Weights weights, double total,
+                              double passThreshold, double midRemediationBelow, List<String> topErrorCodes,
+                              List<Flag> remediation, Instant decidedAt) {
+        this(courseId, status, components, weights, total, passThreshold, midRemediationBelow, topErrorCodes,
+                remediation, decidedAt, false);
+    }
     public record Components(Double practice, Double practiceTest, Double process, Double mid, Double finalTest) {}
 
     public record Weights(double process, double mid, double finalTest, double practiceShare, double practiceTestShare) {}

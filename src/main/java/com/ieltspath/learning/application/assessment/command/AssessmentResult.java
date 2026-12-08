@@ -7,7 +7,7 @@ import java.util.UUID;
 
 /**
  * A completed result version from {@code AssessmentCompleted.v2}, already checked against the contract. {@code partial}
- * is true when a skill of a mock exam could not be graded, so the result has no overall band.
+ * also marks topic and milestone results still waiting for examiner grades; their item list can be empty.
  */
 public record AssessmentResult(UUID eventId, UUID userId, UUID packageVersionId, UUID attemptId, UUID resultId,
                                int resultVersion, String assessmentType, Instant completedAt,

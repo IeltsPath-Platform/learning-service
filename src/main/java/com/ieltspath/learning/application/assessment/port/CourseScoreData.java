@@ -18,6 +18,10 @@ public interface CourseScoreData {
     /** The most frequent error codes of the wrong answers in one assessment attempt, most frequent first. */
     List<ErrorCount> topErrors(UUID userId, UUID attemptId, int limit);
 
+    boolean awaitingExaminer(UUID userId, UUID courseId);
+
+    java.util.Set<UUID> wrongKnowledgePoints(UUID userId, UUID attemptId);
+
     record FinalTest(UUID attemptId, double percent) {}
 
     record ErrorCount(String code, int count) {}

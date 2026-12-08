@@ -110,6 +110,13 @@ public final class TopicProgress {
         return true;
     }
 
+    public void updateFirstTestPercent(double percent) {
+        if (testedAt == null || !Double.isFinite(percent) || percent < 0 || percent > 100) {
+            throw new IllegalStateException("Chưa thể cập nhật điểm lần thi đầu của chủ đề.");
+        }
+        firstTestPercent = percent;
+    }
+
     /** True when this call passed the topic; passing is one way, except for {@link #revokePass()}. */
     public boolean pass(Instant now) {
         if (passedAt != null) return false;
