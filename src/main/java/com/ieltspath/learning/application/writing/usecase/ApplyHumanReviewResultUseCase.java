@@ -15,6 +15,7 @@ import com.ieltspath.learning.application.shared.port.LearningContentClient;
 import com.ieltspath.learning.application.shared.port.TopicCatalog;
 import com.ieltspath.learning.application.writing.command.HumanReviewResult;
 import com.ieltspath.learning.application.writing.service.WritingCriterionReviews;
+import com.ieltspath.learning.application.writing.service.WritingMasteryCounting;
 import com.ieltspath.learning.domain.mastery.repository.KnowledgeEvidenceRepository;
 import com.ieltspath.learning.domain.mastery.service.HumanReviewEvidenceRule.ErrorMark;
 import com.ieltspath.learning.domain.mastery.service.HumanReviewEvidenceRule.Mark;
@@ -31,7 +32,11 @@ import com.ieltspath.learning.domain.writing.aggregate.WritingSubmission;
 import com.ieltspath.learning.domain.writing.repository.HumanReviewOutcomeRepository;
 import com.ieltspath.learning.domain.writing.repository.HumanReviewRequestRepository;
 import com.ieltspath.learning.domain.writing.repository.WritingSubmissionRepository;
+import com.ieltspath.learning.domain.writing.service.ShortChecklistRule;
+import com.ieltspath.learning.domain.writing.vo.CountedPrompt;
+import com.ieltspath.learning.domain.writing.vo.EssayPrompt;
 import com.ieltspath.learning.domain.writing.vo.FailedWritingCriterion;
+import com.ieltspath.learning.domain.writing.vo.WritingGrade;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -44,6 +49,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -51,8 +57,15 @@ import java.util.stream.Collectors;
 /**
  * Applies an examiner's finished standalone Writing review the way the AI grade is applied: criterion bands become evidence for
  * their knowledge points, and each approved error code becomes a wrong answer on its trap point. The examiner's grade replaces
- * the AI's criterion evidence for the same essay, so the essay is not counted twice. Then the weakest points get optional
+ * the AI's criterion evidence for the same essay, so the essay is not counted twice. Only the essay that counts for its prompt
+ * is evidence (see {@link WritingMasteryCounting}): the examiner's result on any other essay of the same prompt is kept as
+ * study points and the outcome only. Then the weakest points get optional
  * reviews (never blocking), and the study points are kept for the learner to read. Applying is idempotent per essay.
+ *
+ * <p>A short writing answer has no rubric and no band: the examiner judged each item of the prompt's checklist. The review
+ * must name exactly the items of the essay's stored prompt, otherwise it is refused and nothing is written. The items are
+ * grouped by knowledge point as the AI's short grade is, each point becomes evidence on the same counting rule, and the
+ * examiner's result replaces the AI's evidence for every point of the question. Rubric content is never read for it.
  *
  * <p>Two steps. First every read from Content and the catalog happens with no lock and no transaction, so a slow Content holds
  * nothing and a Content outage just makes the message retry. Then one short transaction under the learner's lock writes
@@ -79,9 +92,11 @@ public class ApplyHumanReviewResultUseCase {
     private final WritingCriterionReviews criterionReviews;
     private final ReviewItemRepository reviews;
     private final HumanReviewOutcomeRepository outcomes;
+    private final WritingMasteryCounting counting;
     private final ObjectMapper json;
     private final TransactionTemplate transaction;
     private final HumanReviewEvidenceRule rule = new HumanReviewEvidenceRule();
+    private final ShortChecklistRule checklistRule = new ShortChecklistRule();
     private final int limit;
     private com.ieltspath.learning.domain.shared.repository.DeletedUserRepository deletedUsers;
 
@@ -97,6 +112,7 @@ public class ApplyHumanReviewResultUseCase {
                                          KnowledgeEvidenceRepository evidence, MasteryProfileUpdater profiles,
                                          ErrorTrapReviews errorTrapReviews, WritingCriterionReviews criterionReviews,
                                          ReviewItemRepository reviews, HumanReviewOutcomeRepository outcomes,
+                                         WritingMasteryCounting counting,
                                          ObjectMapper json, PlatformTransactionManager transactionManager,
                                          @Value("${learning.human-review.review-limit:2}") int limit) {
         if (limit < 0) throw new IllegalArgumentException("human-review.review-limit must not be negative");
@@ -114,6 +130,7 @@ public class ApplyHumanReviewResultUseCase {
         this.criterionReviews = criterionReviews;
         this.reviews = reviews;
         this.outcomes = outcomes;
+        this.counting = counting;
         this.json = json;
         this.transaction = new TransactionTemplate(transactionManager);
         this.limit = limit;
@@ -137,7 +154,7 @@ public class ApplyHumanReviewResultUseCase {
     private record Reads(WritingSubmission essay, Outcome outcome, Set<UUID> known, List<FailedWritingCriterion> failed,
                          ErrorTraps trapCatalog, Map<UUID, LearningContentClient.KnowledgePoint> details,
                          BigDecimal overallBand, boolean passed, Map<UUID, Integer> availability,
-                         List<ErrorTrapReviews.PlannedTrap> trapPlan) { }
+                         List<ErrorTrapReviews.PlannedTrap> trapPlan, List<UUID> failedPoints) { }
 
     private Reads readContent(HumanReviewResult result) {
         UUID learnerId = result.learnerId();
@@ -145,10 +162,19 @@ public class ApplyHumanReviewResultUseCase {
         WritingSubmission essay = essays.findOwned(essayId, learnerId)
                 .orElseThrow(() -> new IllegalArgumentException("the source submission is not the learner's essay"));
 
-        LearningContentClient.Rubric rubric = content.getActiveRubric(essay.prompt().task());
+        // A short answer is judged against a checklist and has no rubric, so it never asks Content for one. The review must
+        // match the essay: a checklist for a short prompt only, and every short review carries one.
+        boolean shortAnswer = essay.prompt().shortPrompt();
+        if (shortAnswer != (result.checklist() != null)) {
+            throw new IllegalArgumentException(shortAnswer
+                    ? "a short writing review must carry its checklist" : "only a short writing review carries a checklist");
+        }
         Map<String, UUID> pointByRubric = new LinkedHashMap<>();
-        for (LearningContentClient.RubricCriterion criterion : rubric.criteria()) {
-            if (criterion.knowledgePointId() != null) pointByRubric.putIfAbsent(criterion.code(), criterion.knowledgePointId());
+        if (!shortAnswer) {
+            LearningContentClient.Rubric rubric = content.getActiveRubric(essay.prompt().task());
+            for (LearningContentClient.RubricCriterion criterion : rubric.criteria()) {
+                if (criterion.knowledgePointId() != null) pointByRubric.putIfAbsent(criterion.code(), criterion.knowledgePointId());
+            }
         }
         Set<String> approved = content.activeErrorTypes().stream().map(LearningContentClient.ErrorType::code)
                 .collect(Collectors.toSet());
@@ -157,6 +183,11 @@ public class ApplyHumanReviewResultUseCase {
         List<ErrorMark> errors = result.errorCodes().stream().map(e -> new ErrorMark(e.code(), e.count())).toList();
         Outcome outcome = rule.derive(essay.prompt().task(), essay.prompt().passBand(), marks, pointByRubric, errors,
                 trapCatalog.trapKpByCode(), approved);
+        Map<UUID, Boolean> judgedByChecklist = shortAnswer ? checklistPoints(essay.prompt(), result.checklist()) : Map.of();
+        if (shortAnswer) {
+            // No criterion bands: the points the checklist judged are the evidence, and the marked errors keep their traps.
+            outcome = new Outcome(judgedByChecklist, Set.of(), List.of(), outcome.traps());
+        }
 
         // Criterion points must be in the learner's catalog. Trap points come from the local error-trap catalog, which is the
         // authority for them (as for the AI's error evidence), and they are left out of the catalog check.
@@ -164,20 +195,60 @@ public class ApplyHumanReviewResultUseCase {
         Set<UUID> known = criterionPoints.isEmpty() ? Set.of() : access.knownKnowledgePoints(learnerId, criterionPoints);
         List<FailedWritingCriterion> failed = outcome.failedCriteria().stream()
                 .filter(f -> known.contains(f.knowledgePointId())).map(f -> f.fromSubmission(essayId)).toList();
+        List<UUID> failedPoints = judgedByChecklist.entrySet().stream()
+                .filter(point -> !point.getValue() && known.contains(point.getKey())).map(Map.Entry::getKey).toList();
 
-        BigDecimal overall = HumanReviewEvidenceRule.overallBand(marks);
+        BigDecimal overall = shortAnswer ? null : HumanReviewEvidenceRule.overallBand(marks);
         BigDecimal passBand = essay.prompt().passBand();
-        boolean passed = passBand != null && overall != null && overall.compareTo(passBand) >= 0;
+        boolean passed = shortAnswer ? requiredItemsPassed(essay.prompt(), result.checklist())
+                : passBand != null && overall != null && overall.compareTo(passBand) >= 0;
 
         Map<UUID, Integer> availability = Map.of();
         List<ErrorTrapReviews.PlannedTrap> trapPlan = List.of();
         if (!essay.isFree()) {
-            availability = criterionReviews.availabilityOf(learnerId, failed);
+            availability = criterionReviews.writingAvailabilityOf(learnerId, failed);
             trapPlan = errorTrapReviews.plan(learnerId, essay.lessonId(), outcome.traps().stream()
                     .map(t -> new ErrorTrapReviews.MarkedErrorTrap(t.code(), t.trapKnowledgePointId(), t.count())).toList());
         }
         return new Reads(essay, outcome, known, failed, trapCatalog, knowledgePointDetails(), overall, passed,
-                availability, trapPlan);
+                availability, trapPlan, failedPoints);
+    }
+
+    /**
+     * What the examiner's checklist says about each knowledge point of the prompt, by the same rule as the AI's short grade:
+     * every required item of the point PASS is correct, any required FAIL is wrong. An item without a point is judged but
+     * moves no mastery.
+     *
+     * @throws IllegalArgumentException when the reported codes are not exactly the items of the essay's stored prompt, so a
+     *                                  review of another prompt version can never write evidence
+     */
+    private Map<UUID, Boolean> checklistPoints(EssayPrompt prompt, List<HumanReviewResult.ChecklistMark> marks) {
+        Map<String, HumanReviewResult.ChecklistMark> byCode = new HashMap<>();
+        marks.forEach(mark -> byCode.put(mark.code(), mark));
+        Set<String> expected = prompt.checklist().stream().map(EssayPrompt.ChecklistItem::code).collect(Collectors.toSet());
+        if (expected.isEmpty() || marks.size() != expected.size() || !byCode.keySet().equals(expected)) {
+            throw new IllegalArgumentException("the checklist does not match the items of the essay's prompt");
+        }
+        List<WritingGrade.ChecklistJudgment> items = prompt.checklist().stream()
+                .map(item -> new WritingGrade.ChecklistJudgment(item.code(), item.knowledgePointId(),
+                        byCode.get(item.code()).passed() ? WritingGrade.Judgment.PASS : WritingGrade.Judgment.FAIL,
+                        null, null, null, item.required()))
+                .toList();
+        Map<UUID, Boolean> points = new LinkedHashMap<>();
+        for (WritingGrade.KnowledgeJudgment judgment : checklistRule.byKnowledgePoint(items, Map.of())) {
+            if (judgment.judgment() != WritingGrade.Judgment.NOT_ASSESSED) {
+                points.put(judgment.knowledgePointId(), judgment.judgment() == WritingGrade.Judgment.PASS);
+            }
+        }
+        return points;
+    }
+
+    /** An examiner's FAIL on an optional item does not fail the answer. */
+    private static boolean requiredItemsPassed(EssayPrompt prompt, List<HumanReviewResult.ChecklistMark> marks) {
+        Set<String> optional = prompt.checklist().stream().filter(item -> !item.required())
+                .map(EssayPrompt.ChecklistItem::code).collect(Collectors.toSet());
+        return marks.stream().filter(mark -> !optional.contains(mark.code()))
+                .allMatch(HumanReviewResult.ChecklistMark::passed);
     }
 
     /** The writes, under the learner's lock. Makes no Content call: everything it needs was read in {@link #readContent}. */
@@ -204,22 +275,49 @@ public class ApplyHumanReviewResultUseCase {
             return;
         }
 
+        // A prompt counts toward mastery once. The examiner's result counts when it grades the essay that already holds the
+        // prompt (it then replaces that essay's AI evidence) or when nothing holds the prompt yet (this essay takes it);
+        // when another essay holds it, the result is feedback only.
+        UUID questionId = essay.prompt().questionId();
+        Optional<CountedPrompt> holder = counting.countedOf(learnerId, questionId);
+        boolean replacesAi = holder.filter(held -> held.submissionRef().equals(essayId)).isPresent();
+        CountedPrompt.Source source = essay.practiceAttemptId() == null
+                ? CountedPrompt.Source.LESSON : CountedPrompt.Source.PRACTICE;
+        if (!replacesAi && (holder.isPresent() || !counting.claim(learnerId, questionId, source, essayId))) {
+            outcomes.insertIfAbsent(reviewSubmissionId, learnerId, essayId,
+                    studyPoints(learnerId, marked, reads, failed).toString(), reads.overallBand(), reads.passed());
+            return;
+        }
+
         Map<UUID, Boolean> judged = new LinkedHashMap<>();
         outcome.correctByKnowledgePoint().forEach((kp, correct) -> {
             if (known.contains(kp)) judged.put(kp, correct);
         });
 
-        // The examiner's criterion result replaces the AI's for this essay, so one essay is not counted twice.
-        List<UUID> aiReferences = aiReferences(essay, learnerId, judged.keySet());
-        Set<UUID> lost = aiReferences.isEmpty() ? Set.of() : evidence.removeWritingEvidence(learnerId, aiReferences);
+        // The examiner's criterion result replaces the AI's for this essay, so one essay is not counted twice. A short
+        // answer has no criteria: the AI's evidence for every point of the question is what the checklist replaces.
+        Set<UUID> lost = Set.of();
+        if (replacesAi) {
+            Set<UUID> replaced = new LinkedHashSet<>(judged.keySet());
+            if (essay.prompt().shortPrompt()) {
+                replaced.addAll(outcome.correctByKnowledgePoint().keySet());
+                if (essay.prompt().knowledgePointIds() != null) replaced.addAll(essay.prompt().knowledgePointIds());
+            }
+            List<UUID> aiReferences = aiReferences(essay, learnerId, replaced);
+            lost = aiReferences.isEmpty() ? Set.of() : evidence.removeWritingEvidence(learnerId, aiReferences);
+        }
 
+        UUID questionVersionId = essay.prompt().questionVersionId();
         List<KnowledgeEvidence> appended = new ArrayList<>();
         judged.forEach((kp, correct) -> appended.add(KnowledgeEvidence.of(kp, correct, EvidenceSource.HUMAN_REVIEW,
-                LessonEvidenceReference.forHumanReview(reviewSubmissionId, kp))));
+                LessonEvidenceReference.forHumanReview(reviewSubmissionId, kp)).forQuestion(questionVersionId)));
         for (TrapOutcome trap : marked) {
             appended.add(KnowledgeEvidence.of(trap.trapKnowledgePointId(), false, EvidenceSource.ERROR_TRAP,
-                    LessonEvidenceReference.forHumanReview(reviewSubmissionId, trap.trapKnowledgePointId())));
+                    LessonEvidenceReference.forHumanReview(reviewSubmissionId, trap.trapKnowledgePointId()))
+                    .forQuestion(questionVersionId));
         }
+        // A short answer that wrote no evidence must not keep the prompt, or a later essay on it would never count.
+        if (essay.prompt().shortPrompt() && !replacesAi && appended.isEmpty()) counting.release(learnerId, essayId);
         evidence.append(learnerId, appended);
         Set<UUID> affected = new LinkedHashSet<>(lost);
         appended.forEach(item -> affected.add(item.knowledgePointId()));
@@ -288,6 +386,12 @@ public class ApplyHumanReviewResultUseCase {
             ObjectNode point = json.createObjectNode().put("kind", "CRITERION").put("criterionCode", code)
                     .put("band", criterion.band());
             describe(point, criterion.knowledgePointId(), details, reviewByPoint);
+            points.add(point);
+        }
+        // A short answer's weak points: each point with a checklist item the examiner failed.
+        for (UUID knowledgePointId : reads.failedPoints()) {
+            ObjectNode point = json.createObjectNode().put("kind", "KNOWLEDGE_POINT");
+            describe(point, knowledgePointId, details, reviewByPoint);
             points.add(point);
         }
         return points;

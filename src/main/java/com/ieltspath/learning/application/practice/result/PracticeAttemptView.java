@@ -1,5 +1,7 @@
 package com.ieltspath.learning.application.practice.result;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
+
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.UUID;
@@ -36,12 +38,28 @@ public record PracticeAttemptView(UUID attemptId, UUID packageId, UUID packageVe
                            BigDecimal passBand, LessonResult.LatestSubmission latestSubmission) {}
 
     /**
-     * {@code sampleAnswer} is the model answer the learner may open while writing; null when Content has none.
-     * {@code answerSpec} and {@code chartFacts} are never part of the view.
+     * {@code sampleAnswer} is available while writing in lesson practice, and after grading in a Writing review.
+     * {@code answerSpec} and {@code chartFacts} are never part of the view. {@code format}, {@code maxWords} and
+     * {@code checklist} are set only for a short writing prompt and are left out of the JSON otherwise; the checklist
+     * shows what the answer must do and never the knowledge points behind it.
      */
     public record Essay(UUID questionVersionId, int sortOrder, String stem, String task, Integer minWords,
                         BigDecimal passBand, LessonResult.LatestSubmission latestSubmission,
-                        String guide, List<LessonResult.Image> images, String sampleAnswer) {
+                        String guide, List<LessonResult.Image> images, String sampleAnswer,
+                        @JsonInclude(JsonInclude.Include.NON_NULL) String format,
+                        @JsonInclude(JsonInclude.Include.NON_NULL) Integer maxWords,
+                        @JsonInclude(JsonInclude.Include.NON_EMPTY) List<LessonResult.ChecklistCriterion> checklist) {
+        public Essay {
+            checklist = checklist == null ? List.of() : List.copyOf(checklist);
+        }
+
+        public Essay(UUID questionVersionId, int sortOrder, String stem, String task, Integer minWords,
+                     BigDecimal passBand, LessonResult.LatestSubmission latestSubmission,
+                     String guide, List<LessonResult.Image> images, String sampleAnswer) {
+            this(questionVersionId, sortOrder, stem, task, minWords, passBand, latestSubmission, guide, images,
+                    sampleAnswer, null, null, List.of());
+        }
+
         public Essay(UUID questionVersionId, int sortOrder, String stem, String task, Integer minWords,
                      BigDecimal passBand, LessonResult.LatestSubmission latestSubmission) {
             this(questionVersionId, sortOrder, stem, task, minWords, passBand, latestSubmission, null, List.of(), null);

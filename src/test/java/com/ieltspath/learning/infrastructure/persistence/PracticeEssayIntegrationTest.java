@@ -7,7 +7,6 @@ import com.ieltspath.learning.application.practice.usecase.GetLessonPracticeSets
 import com.ieltspath.learning.application.practice.usecase.GetPracticeAttemptUseCase;
 import com.ieltspath.learning.application.practice.usecase.StartPracticeAttemptUseCase;
 import com.ieltspath.learning.application.practice.usecase.SubmitPracticeAttemptUseCase;
-import com.ieltspath.learning.application.review.command.SubmitReviewCommand;
 import com.ieltspath.learning.application.review.usecase.GetReviewBasketUseCase;
 import com.ieltspath.learning.application.review.usecase.GetReviewUseCase;
 import com.ieltspath.learning.application.review.usecase.StartBasketReviewUseCase;
@@ -95,6 +94,7 @@ class PracticeEssayIntegrationTest {
     private static final UUID WRITING_SET = UUID.randomUUID();
     private static final UUID WRITING_VERSION = UUID.randomUUID();
     private static final UUID ESSAY = UUID.randomUUID();
+    private static final UUID ESSAY_QUESTION = UUID.randomUUID();
     private static final List<UUID> READING_ITEMS = List.of(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID());
     private static final String TEXT = ("Children learn better outdoors because real examples make lessons memorable "
             + "and fresh air helps them focus. ").repeat(4);
@@ -121,7 +121,7 @@ class PracticeEssayIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        jdbc.execute("TRUNCATE human_review_requests, lesson_writing_submissions, llm_daily_usage, review_theory_checks, diagnostic_probes, diagnostic_sessions,review_sets, "
+        jdbc.execute("TRUNCATE writing_counted_prompts, human_review_requests, lesson_writing_submissions, llm_daily_usage, review_theory_checks, diagnostic_probes, diagnostic_sessions,review_sets, "
                 + "review_items, practice_attempts, lesson_practice_passes, lesson_exercise_submissions, kp_evidence, "
                 + "lesson_progress, topic_progress, knowledge_point_catalog, topic_test_assignments, "
                 + "assessment_result_versions CASCADE");
@@ -155,8 +155,9 @@ class PracticeEssayIntegrationTest {
         when(content.getPackageVersion(WRITING_VERSION)).thenReturn(new PackageVersion(WRITING_VERSION, WRITING_SET,
                 "PRACTICE_SET", null, Map.of(), List.of(new Section(UUID.randomUUID(), "Opinion essay", "WRITING", null,
                 1, null, List.of(new Item(ESSAY, 1, "Should children learn outdoors?", null,
-                Map.of("type", "ESSAY", "task", "TASK_2", "minWords", 250, "passBand", 6.0), "Model essay",
-                BigDecimal.ONE, List.of(new KnowledgePointMapping(KP_WRITING, BigDecimal.ONE))))))));
+                Map.of("type", "ESSAY", "task", "TASK_2", "minWords", 250, "passBand", 6.0), "Model essay", null,
+                BigDecimal.ONE, List.of(new KnowledgePointMapping(KP_WRITING, BigDecimal.ONE)), null, List.of(),
+                ESSAY_QUESTION))))));
         when(content.practiceSetAvailability(anyList(), anyList(), eq(3))).thenReturn(Map.of(KP_READING, 1));
         when(llm.configured()).thenReturn(true);
         when(access.balance()).thenReturn(30L);
@@ -349,7 +350,8 @@ class PracticeEssayIntegrationTest {
                 .countedAsEvidence());
         assertEquals(2, reviewRepository.findPending(USER).size());
 
-        // Another counted package may record more evidence, but cannot duplicate either pending point.
+        // Another counted package may record more evidence, but cannot duplicate either pending point, and an essay on a
+        // prompt that already counted adds none of its own.
         UUID anotherPackage = UUID.randomUUID(), anotherVersion = UUID.randomUUID();
         when(content.lessonPracticeSets(LESSON)).thenReturn(List.of(
                 new LessonPracticeSet(READING_SET, READING_VERSION, "TR-R", "Reading", 3, List.of(KP_READING), null, Set.of(LearningSkill.READING)),
@@ -362,29 +364,17 @@ class PracticeEssayIntegrationTest {
         sendEssay(USER, anotherAttempt, ESSAY, UUID.randomUUID(), TEXT);
         assertTrue(submitPractice.execute(USER, anotherAttempt, new SubmitExerciseCommand(UUID.randomUUID(), List.of())).countedAsEvidence());
         assertEquals(2, jdbc.queryForObject("SELECT count(*) FROM review_items WHERE user_id=? AND trigger_kind='WRITING_CRITERION'", Integer.class, USER));
+        assertEquals(5, jdbc.queryForObject("SELECT count(*) FROM kp_evidence WHERE user_id=? AND source='practice_set' "
+                + "AND question_version_id=?", Integer.class, USER, ESSAY), "the second package wrote no essay evidence");
 
         var lrReview = pending.stream().filter(review -> review.knowledgePointId().equals(LR_KP)).findFirst().orElseThrow();
-        UUID reviewPackage = UUID.randomUUID(), reviewVersion = UUID.randomUUID();
-        List<UUID> reviewQuestions = List.of(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID());
-        when(content.searchPracticeSets(eq(LR_KP), anyList(), eq(3), eq(1), eq(LESSON)))
-                .thenReturn(List.of(new PracticeSet(reviewPackage, reviewVersion, "PS-WCR-LR-A", 3, 3)));
-        when(content.getPackageVersion(reviewVersion)).thenReturn(new PackageVersion(reviewVersion, reviewPackage,
-                "PRACTICE_SET", null, Map.of(), List.of(new Section(UUID.randomUUID(), "Vocabulary practice", "WRITING", null,
-                0, null, reviewQuestions.stream().map(questionId -> new Item(questionId, 0, "Pick", List.of(new Option("A", "Correct", 0)),
-                        Map.of("type", "CHOICE", "correct", "A"), "Explanation", BigDecimal.ONE,
-                        List.of(new KnowledgePointMapping(LR_KP, BigDecimal.ONE)))).toList()))));
+        // A Writing point is reviewed by writing one new short prompt, never by a multiple-choice set. Content has no unseen
+        // short prompt for the point, so the optional review is skipped and writes no evidence.
         var opened = startBasketReview.execute(USER, LR_KP);
         assertEquals(lrReview.reviewId(), opened.reviewId());
-        assertEquals(reviewPackage, opened.set().packageId());
-        assertEquals(opened.set().reviewSetId(), getReview.execute(USER, lrReview.reviewId()).set().reviewSetId());
-        verify(content, atLeastOnce()).searchPracticeSets(eq(LR_KP), anyList(), eq(3), eq(1), eq(LESSON));
-
-        var result = submitReview.execute(USER, lrReview.reviewId(), new SubmitReviewCommand(opened.set().reviewSetId(),
-                UUID.randomUUID(), reviewQuestions.stream().map(id -> new SubmitExerciseCommand.Answer(id, "A")).toList()));
-        assertEquals("DONE", result.reviewStatus());
-        assertEquals(3, jdbc.queryForObject("SELECT count(*) FROM kp_evidence WHERE user_id=? AND kp_id=? "
-                + "AND source='review_set' AND correct=TRUE", Integer.class, USER, LR_KP));
-        assertTrue(jdbc.queryForObject("SELECT mastery FROM kp_mastery_profiles WHERE user_id=? AND knowledge_point_id=?", Double.class, USER, LR_KP) > 0);
+        assertNull(opened.set(), "no multiple-choice set is offered for a Writing point");
+        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM kp_evidence WHERE user_id=? AND kp_id=? "
+                + "AND source='review_set'", Integer.class, USER, LR_KP));
         assertEquals(before, practiceSets.execute(USER, LESSON).practiceStatus());
         assertTrue(reviewRepository.findPracticeByLessons(USER, List.of(LESSON)).isEmpty());
     }
@@ -411,8 +401,8 @@ class PracticeEssayIntegrationTest {
                 null, List.of(new Item(ESSAY, 1, "Describe the chart", null,
                 Map.of("type", "ESSAY", "task", "TASK_1", "minWords", 150, "passBand", 5.5, "chartFacts", "Values rose from ten to twenty."),
                 "Model", null, BigDecimal.ONE, List.of(new KnowledgePointMapping(KP_WRITING, BigDecimal.ONE)), null,
-                List.of(new WritingImage("https://example.test/chart.png", "Chart"))))))));
-        when(content.practiceSetAvailability(anyList(), anyList(), eq(3))).thenReturn(Map.of(LR_KP, 3, GRA_KP, 3));
+                List.of(new WritingImage("https://example.test/chart.png", "Chart")), ESSAY_QUESTION))))));
+        when(content.shortWritingAvailability(anyList(), anyList())).thenReturn(Map.of(LR_KP, 3, GRA_KP, 3));
         when(llm.completeJson(any(), any())).thenReturn("{\"criteria\":[" + bandJson("TA", "5.5") + ","
                 + bandJson("CC", "5.5") + "," + bandJson("LR", "5.0") + "," + bandJson("GRA", "4.5")
                 + "],\"corrections\":[],\"summary\":\"ok\",\"focus\":[]}");

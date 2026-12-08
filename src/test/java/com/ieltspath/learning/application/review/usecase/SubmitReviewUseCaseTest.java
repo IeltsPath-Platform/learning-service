@@ -5,6 +5,7 @@ import com.ieltspath.learning.application.gamification.service.GamificationRecor
 import com.ieltspath.learning.application.mastery.service.ErrorTrapEvidence;
 import com.ieltspath.learning.application.mastery.service.MasteryProfileUpdater;
 import com.ieltspath.learning.application.mastery.service.QuestionEvents;
+import com.ieltspath.learning.application.mastery.service.WritingObjectiveFilter;
 import com.ieltspath.learning.application.practice.service.PracticeProgress;
 import com.ieltspath.learning.application.review.command.SubmitReviewCommand;
 import com.ieltspath.learning.application.review.port.ReviewSubmissionLog;
@@ -20,12 +21,15 @@ import com.ieltspath.learning.application.shared.port.LearningContentClient.Sect
 import com.ieltspath.learning.application.shared.port.LearningContentClient;
 import com.ieltspath.learning.domain.gamification.vo.GamificationSummary;
 import com.ieltspath.learning.domain.mastery.repository.KnowledgeEvidenceRepository;
+import com.ieltspath.learning.domain.mastery.repository.KnowledgePointCatalogRepository;
+import com.ieltspath.learning.domain.mastery.vo.KnowledgePointCatalogEntry;
 import com.ieltspath.learning.domain.practice.repository.PracticeAttemptRepository;
 import com.ieltspath.learning.domain.review.aggregate.ReviewItem;
 import com.ieltspath.learning.domain.review.entity.ReviewSet;
 import com.ieltspath.learning.domain.review.repository.ReviewItemRepository;
 import com.ieltspath.learning.domain.review.vo.ReviewStage;
 import com.ieltspath.learning.domain.review.vo.ReviewStatus;
+import com.ieltspath.learning.domain.shared.vo.LearningSkill;
 import org.junit.jupiter.api.Test;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.SimpleTransactionStatus;
@@ -44,7 +48,10 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anySet;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -80,9 +87,11 @@ class SubmitReviewUseCaseTest {
     private final SubmitReviewCommand command = new SubmitReviewCommand(setId, requestId,
             List.of(new SubmitExerciseCommand.Answer(questionId, "A")));
     private final GamificationSummary summary = new GamificationSummary(10, false, 10, 1, false);
+    private final KnowledgePointCatalogRepository catalog = mock(KnowledgePointCatalogRepository.class);
     private final SubmitReviewUseCase useCase = new SubmitReviewUseCase(content, lock, evidence, reviews, attempts,
             submissions, practice, questionEvents, masteryProfiles, recorder, errorTrapEvidence,
-            ReviewSettings.defaults(), trapReviews, manager);
+            ReviewSettings.defaults(), trapReviews, manager, new WritingObjectiveFilter(catalog),
+            mock(SubmitWritingReviewUseCase.class));
 
     SubmitReviewUseCaseTest() {
         when(manager.getTransaction(any())).thenAnswer(call -> {
@@ -198,6 +207,41 @@ class SubmitReviewUseCaseTest {
         assertSame(unavailable, failed);
         verify(manager, never()).getTransaction(any());
         verifyNoInteractions(trapReviews, lock);
+    }
+
+    @Test
+    void aWritingPointAnsweredInAReviewSetWritesNoEvidenceButTheAnswerIsStillLogged() {
+        UUID writingKp = UUID.randomUUID();
+        when(content.getPackageVersion(versionId)).thenReturn(versionOn(writingKp));
+        when(catalog.findByIds(any())).thenReturn(List.of(
+                new KnowledgePointCatalogEntry(writingKp, UUID.randomUUID(), true, LearningSkill.WRITING)));
+
+        ReviewSubmissionResult result = useCase.execute(user, reviewId, command);
+
+        assertTrue(result.setPassed());
+        verify(evidence, never()).append(any(), argThat(rows -> !rows.isEmpty()));
+        verify(masteryProfiles, never()).recordEvidence(any(), argThat(rows -> !rows.isEmpty()), anySet());
+        verify(questionEvents, atLeastOnce()).record(argThat(logged -> logged.size() == 1));
+    }
+
+    @Test
+    void aReadingPointAnsweredInAReviewSetStillWritesEvidence() {
+        UUID readingKp = UUID.randomUUID();
+        when(content.getPackageVersion(versionId)).thenReturn(versionOn(readingKp));
+        when(catalog.findByIds(any())).thenReturn(List.of(
+                new KnowledgePointCatalogEntry(readingKp, UUID.randomUUID(), true, LearningSkill.READING)));
+
+        useCase.execute(user, reviewId, command);
+
+        verify(evidence, atLeastOnce()).append(eq(user), argThat(rows -> rows.size() == 1
+                && readingKp.equals(rows.getFirst().knowledgePointId())));
+    }
+
+    private PackageVersion versionOn(UUID knowledgePoint) {
+        Item item = new Item(questionId, 1, "Pick one", List.of(), Map.of("type", "CHOICE", "correct", "A"), null, null,
+                BigDecimal.ONE, List.of(new LearningContentClient.KnowledgePointMapping(knowledgePoint, BigDecimal.ONE)));
+        Section section = new Section(UUID.randomUUID(), "Section", null, null, 1, null, List.of(item));
+        return new PackageVersion(versionId, packageId, "PRACTICE", UUID.randomUUID(), Map.of(), List.of(section), null);
     }
 
     private ReviewItem review(UUID openSetId) {

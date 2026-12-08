@@ -63,7 +63,7 @@ class LearningServiceApplicationTests {
         var migrations = flyway.info().all();
         assertEquals(migrations[migrations.length - 1].getVersion(), flyway.info().current().getVersion());
         assertEquals(0, flyway.info().pending().length);
-        assertEquals(72, jdbc.queryForObject(
+        assertEquals(73, jdbc.queryForObject(
                 "SELECT count(*) FROM information_schema.tables WHERE table_schema = 'public' "
                         + "AND table_type = 'BASE TABLE' AND table_name <> 'flyway_schema_history'",
                 Integer.class));

@@ -133,7 +133,9 @@ class AiResultReportAcceptanceIntegrationTest {
     private ResolveAiResultReportUseCase resolver(boolean realLock) {
         var subjects = new AiResultSubjects(writing, speaking, essays, new JdbcPlacementSpeakingJobStore(jdbc), JSON);
         return new ResolveAiResultReportUseCase(realLock ? new JdbcLearnerLock(jdbc) : userId -> { }, reports, subjects,
-                new AiResultEvidenceDrop(evidence, attempts, speaking, essays),
+                new AiResultEvidenceDrop(evidence, attempts, speaking, essays,
+                        new com.ieltspath.learning.application.writing.service.WritingMasteryCounting(
+                                new JdbcWritingCountedPromptRepository(jdbc))),
                 new AiResultReviewEffects(reviews, attempts, events, traps), profiles, grants, staff, outbox, JSON);
     }
 

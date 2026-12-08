@@ -228,6 +228,74 @@ class JdbcReviewItemRepositoryIntegrationTest {
     }
 
     @Test
+    void aWritingReviewKnowsTheEssayThatRaisedItAndOnlyItsOwner() {
+        UUID user = UUID.randomUUID();
+        UUID essay = UUID.randomUUID();
+        UUID id = review(user, UUID.randomUUID(), "WRITING_CRITERION", false);
+        UUID withoutEssay = review(user, UUID.randomUUID(), "WRITING_CRITERION", false);
+        jdbc.update("UPDATE review_items SET source_submission_id = ? WHERE id = ?", essay, id);
+
+        assertEquals(Optional.of(essay), reviews.sourceSubmissionOf(user, id));
+        assertTrue(reviews.sourceSubmissionOf(user, withoutEssay).isEmpty());
+        assertTrue(reviews.sourceSubmissionOf(UUID.randomUUID(), id).isEmpty());
+    }
+
+    @Test
+    void theLessonOfAnOpenWritingReviewSetIsFoundOnlyWhileTheSetIsOpenAndTheReviewIsPending() {
+        UUID user = UUID.randomUUID();
+        UUID packageId = UUID.randomUUID();
+        UUID id = review(user, UUID.randomUUID(), "WRITING_CRITERION", true);
+        UUID lesson = jdbc.queryForObject("SELECT lesson_id FROM review_items WHERE id = ?", UUID.class, id);
+        UUID setId = UUID.randomUUID();
+        jdbc.update("INSERT INTO review_sets (id, review_item_id, user_id, package_id, package_version_id) "
+                + "VALUES (?, ?, ?, ?, ?)", setId, id, user, packageId, UUID.randomUUID());
+
+        assertEquals(Optional.of(lesson), reviews.lessonOfOpenWritingSet(user, packageId));
+        assertTrue(reviews.lessonOfOpenWritingSet(UUID.randomUUID(), packageId).isEmpty(), "another learner's package");
+        assertTrue(reviews.lessonOfOpenWritingSet(user, UUID.randomUUID()).isEmpty(), "another package");
+
+        jdbc.update("UPDATE review_sets SET submitted_at = now(), passed = FALSE, request_id = ?, correct_count = 0, "
+                + "total_count = 1 WHERE id = ?", UUID.randomUUID(), setId);
+        assertTrue(reviews.lessonOfOpenWritingSet(user, packageId).isEmpty(), "the set was answered");
+    }
+
+    @Test
+    void aReviewThatIsNotAWritingReviewHasNoOpenWritingSet() {
+        UUID user = UUID.randomUUID();
+        UUID packageId = UUID.randomUUID();
+        UUID id = review(user, UUID.randomUUID(), "PRACTICE", true);
+        jdbc.update("INSERT INTO review_sets (id, review_item_id, user_id, package_id, package_version_id) "
+                + "VALUES (?, ?, ?, ?, ?)", UUID.randomUUID(), id, user, packageId, UUID.randomUUID());
+
+        assertTrue(reviews.lessonOfOpenWritingSet(user, packageId).isEmpty());
+    }
+
+    @Test
+    void aWritingReviewDecidedByAnEssayIsSavedWithItsSetAndStage() {
+        UUID user = UUID.randomUUID();
+        UUID id = review(user, UUID.randomUUID(), "WRITING_CRITERION", true);
+        var item = reviews.findOwned(user, id).orElseThrow();
+        item.startWithReminder();
+        item.completeTheory();
+        var set = item.assignSet(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID());
+        reviews.save(item);
+
+        var reloaded = reviews.findOwned(user, id).orElseThrow();
+        assertTrue(reloaded.isWritingReview());
+        assertEquals(set.id(), reloaded.openSet().orElseThrow().id());
+        assertEquals(ReviewStage.PRACTICE, reloaded.stage());
+
+        reloaded.recordWritingResult(set.id(), UUID.randomUUID(), false);
+        reviews.save(reloaded);
+
+        var failed = reviews.findOwned(user, id).orElseThrow();
+        assertEquals(ReviewStatus.PENDING, failed.status());
+        assertEquals(ReviewStage.THEORY, failed.stage());
+        assertEquals(1, failed.failedSets());
+        assertTrue(failed.openSet().isEmpty());
+    }
+
+    @Test
     void saveWritesTheBlockingFlag() {
         UUID user = UUID.randomUUID();
         UUID kp = UUID.randomUUID();

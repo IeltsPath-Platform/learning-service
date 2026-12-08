@@ -4,12 +4,16 @@ import java.math.BigDecimal;
 import java.util.List;
 import java.util.UUID;
 
-/** A validated, normalized LLM grade. {@code overallBand} is computed by Learning Service from the criteria. */
+/**
+ * A validated, normalized LLM grade. {@code overallBand} is computed by Learning Service from the criteria; a short
+ * writing grade has no criteria and no band, only a {@code checklist} and a {@code rewrite} of the learner's text.
+ */
 public record WritingGrade(List<Criterion> criteria, List<Correction> corrections, String summary,
                            BigDecimal overallBand, List<StudyPoint> studyPoints, String judgmentVersion, String model,
                            List<AppliedBandLimit> bandLimits, List<Priority> priorities,
                            List<ErrorExample> errorExamples, Task1Checks task1Checks, Task2Checks task2Checks,
-                           List<KnowledgeJudgment> taskKnowledgePointJudgments) {
+                           List<KnowledgeJudgment> taskKnowledgePointJudgments, List<ChecklistJudgment> checklist,
+                           String rewrite) {
     public WritingGrade {
         taskKnowledgePointJudgments = taskKnowledgePointJudgments == null
                 ? List.of() : List.copyOf(taskKnowledgePointJudgments);
@@ -17,6 +21,17 @@ public record WritingGrade(List<Criterion> criteria, List<Correction> correction
         bandLimits = bandLimits == null ? List.of() : List.copyOf(bandLimits);
         priorities = priorities == null ? List.of() : List.copyOf(priorities);
         errorExamples = errorExamples == null ? List.of() : List.copyOf(errorExamples);
+        checklist = checklist == null ? List.of() : List.copyOf(checklist);
+    }
+
+    /** Grades stored before short writing existed read with no checklist and no rewrite. */
+    public WritingGrade(List<Criterion> criteria, List<Correction> corrections, String summary, BigDecimal overallBand,
+                        List<StudyPoint> studyPoints, String judgmentVersion, String model,
+                        List<AppliedBandLimit> bandLimits, List<Priority> priorities,
+                        List<ErrorExample> errorExamples, Task1Checks task1Checks, Task2Checks task2Checks,
+                        List<KnowledgeJudgment> taskKnowledgePointJudgments) {
+        this(criteria, corrections, summary, overallBand, studyPoints, judgmentVersion, model, bandLimits, priorities,
+                errorExamples, task1Checks, task2Checks, taskKnowledgePointJudgments, List.of(), null);
     }
 
     /** Grades stored before the question's knowledge points were judged read with no such judgments. */
@@ -66,32 +81,76 @@ public record WritingGrade(List<Criterion> criteria, List<Correction> correction
 
     public WritingGrade withModel(String model) {
         return new WritingGrade(criteria, corrections, summary, overallBand, studyPoints, judgmentVersion, model,
-                bandLimits, priorities, errorExamples, task1Checks, task2Checks, taskKnowledgePointJudgments);
+                bandLimits, priorities, errorExamples, task1Checks, task2Checks, taskKnowledgePointJudgments, checklist,
+                rewrite);
     }
 
     /** The same grade with the details only the second prompt template returns. */
     public WritingGrade withDetails(List<Priority> priorities, List<ErrorExample> errorExamples) {
         return new WritingGrade(criteria, corrections, summary, overallBand, studyPoints, judgmentVersion, model,
-                bandLimits, priorities, errorExamples, task1Checks, task2Checks, taskKnowledgePointJudgments);
+                bandLimits, priorities, errorExamples, task1Checks, task2Checks, taskKnowledgePointJudgments, checklist,
+                rewrite);
     }
 
     /** The same grade with other criteria, for example after their bands or next bands changed. */
     public WritingGrade withCriteria(List<Criterion> criteria) {
         return new WritingGrade(criteria, corrections, summary, overallBand, studyPoints, judgmentVersion, model,
-                bandLimits, priorities, errorExamples, task1Checks, task2Checks, taskKnowledgePointJudgments);
+                bandLimits, priorities, errorExamples, task1Checks, task2Checks, taskKnowledgePointJudgments, checklist,
+                rewrite);
     }
 
     /** The same grade with the whole-essay checks of its task; the other task's checks stay null. */
     public WritingGrade withChecks(Task1Checks task1Checks, Task2Checks task2Checks) {
         return new WritingGrade(criteria, corrections, summary, overallBand, studyPoints, judgmentVersion, model,
-                bandLimits, priorities, errorExamples, task1Checks, task2Checks, taskKnowledgePointJudgments);
+                bandLimits, priorities, errorExamples, task1Checks, task2Checks, taskKnowledgePointJudgments, checklist,
+                rewrite);
     }
 
     /** The same grade with the judgments of the question's own knowledge points. */
     public WritingGrade withTaskKnowledgePointJudgments(List<KnowledgeJudgment> judgments, List<StudyPoint> studyPoints,
                                                          String judgmentVersion) {
         return new WritingGrade(criteria, corrections, summary, overallBand, studyPoints, judgmentVersion, model,
-                bandLimits, priorities, errorExamples, task1Checks, task2Checks, judgments);
+                bandLimits, priorities, errorExamples, task1Checks, task2Checks, judgments, checklist, rewrite);
+    }
+
+    /** The same grade with the checklist judgments and the rewrite of a short writing prompt. */
+    public WritingGrade withChecklist(List<ChecklistJudgment> checklist, String rewrite) {
+        return new WritingGrade(criteria, corrections, summary, overallBand, studyPoints, judgmentVersion, model,
+                bandLimits, priorities, errorExamples, task1Checks, task2Checks, taskKnowledgePointJudgments, checklist,
+                rewrite);
+    }
+
+    /**
+     * A short writing prompt passes when every required checklist item passed; an item that was not assessed has not
+     * passed, and optional items change nothing.
+     * Not named {@code isX}/{@code getX}: Jackson would store it as a property of the grade.
+     */
+    public boolean checklistPassed() {
+        boolean anyRequired = false;
+        for (ChecklistJudgment item : checklist) {
+            if (!item.required()) continue;
+            if (item.judgment() != Judgment.PASS) return false;
+            anyRequired = true;
+        }
+        return anyRequired;
+    }
+
+    /**
+     * One checklist item of a short writing prompt. {@code knowledgePointId} is null when Content did not resolve the
+     * item's point. {@code excerpt} is an exact part of the essay, null when the item was not assessed. {@code required}
+     * is copied from the prompt; a grade stored without it has every item required.
+     */
+    public record ChecklistJudgment(String code, UUID knowledgePointId, Judgment judgment, String excerpt,
+                                    String reason, String fix, Boolean required) {
+        public ChecklistJudgment {
+            if (code == null || judgment == null) throw new IllegalArgumentException("code and judgment are required");
+            required = required == null || required;
+        }
+
+        public ChecklistJudgment(String code, UUID knowledgePointId, Judgment judgment, String excerpt,
+                                 String reason, String fix) {
+            this(code, knowledgePointId, judgment, excerpt, reason, fix, null);
+        }
     }
 
     /** One sentence of a Task 1 essay checked against the chart; {@code expected} is set only for WRONG. */

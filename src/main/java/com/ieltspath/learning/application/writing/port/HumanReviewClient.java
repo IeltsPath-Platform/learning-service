@@ -59,11 +59,29 @@ public interface HumanReviewClient {
      */
     record CreateReview(UUID requestId, UUID learnerId, UUID sourceSubmissionId, String source, String task,
                         String promptStem, List<PromptImage> images, String essay, String rubricCode, Integer rubricVersion,
-                        UUID examinerId) {
+                        UUID examinerId, List<ChecklistItem> checklist) {
         public CreateReview {
             images = images == null ? List.of() : List.copyOf(images);
+            checklist = checklist == null ? List.of() : List.copyOf(checklist);
+        }
+
+        /** A review graded on a rubric: no checklist. */
+        public CreateReview(UUID requestId, UUID learnerId, UUID sourceSubmissionId, String source, String task,
+                            String promptStem, List<PromptImage> images, String essay, String rubricCode,
+                            Integer rubricVersion, UUID examinerId) {
+            this(requestId, learnerId, sourceSubmissionId, source, task, promptStem, images, essay, rubricCode,
+                    rubricVersion, examinerId, List.of());
         }
     }
+
+    /**
+     * One thing a short writing answer must do, as the examiner reads it. A short writing review ({@code task} SHORT) has
+     * no rubric: {@code rubricCode} and {@code rubricVersion} are null and the examiner judges these items instead.
+     */
+    record ChecklistItem(String code, String criterion) {}
+
+    /** The examiner's judgment of one checklist item: {@code PASS} or {@code FAIL}. */
+    record ChecklistMark(String code, String judgment) {}
 
     /**
      * {@code promptStem} names the test and the parts; {@code recordings} are in the order the answers were given.
@@ -86,11 +104,20 @@ public interface HumanReviewClient {
      * {@code examinerId} is who the learner chose; the learner looks the examiner's profile up in User Service.
      * {@code speakingDetail} is what a Speaking examiner added to the bands (notes pinned to a moment of a recording, a comment
      * and a better way to say it for each question, a structured summary), passed on as Assessment sent it; null otherwise.
+     * {@code checklist} is the examiner's judgment of each item of a short writing review, which has no band and no
+     * criteria; null for every other review.
      */
     @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
     record Review(UUID reviewSubmissionId, String status, BigDecimal band, List<Criterion> criteria,
                   List<String> errorCodes, String feedback, List<Annotation> annotations, UUID examinerId,
-                  com.fasterxml.jackson.databind.JsonNode speakingDetail) {
+                  com.fasterxml.jackson.databind.JsonNode speakingDetail, List<ChecklistMark> checklist) {
+        public Review(UUID reviewSubmissionId, String status, BigDecimal band, List<Criterion> criteria,
+                      List<String> errorCodes, String feedback, List<Annotation> annotations, UUID examinerId,
+                      com.fasterxml.jackson.databind.JsonNode speakingDetail) {
+            this(reviewSubmissionId, status, band, criteria, errorCodes, feedback, annotations, examinerId,
+                    speakingDetail, null);
+        }
+
         public Review(UUID reviewSubmissionId, String status, BigDecimal band, List<Criterion> criteria,
                       List<String> errorCodes, String feedback, List<Annotation> annotations, UUID examinerId) {
             this(reviewSubmissionId, status, band, criteria, errorCodes, feedback, annotations, examinerId, null);

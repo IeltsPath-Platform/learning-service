@@ -6,10 +6,10 @@ import com.ieltspath.learning.application.practice.service.PracticeAccess;
 import com.ieltspath.learning.application.shared.exception.LearningRequestException;
 import com.ieltspath.learning.application.shared.port.LearnerLock;
 import com.ieltspath.learning.application.shared.port.LearningContentClient.Item;
-import com.ieltspath.learning.application.shared.port.LearningContentClient;
 import com.ieltspath.learning.application.writing.result.WritingSubmissionResult;
 import com.ieltspath.learning.application.writing.service.EssayPrompts;
 import com.ieltspath.learning.application.writing.service.EssaySubmissionFlow;
+import com.ieltspath.learning.application.writing.service.ExaminerEssaySubmission;
 import com.ieltspath.learning.application.writing.service.WritingSubmissionViewAssembler;
 import com.ieltspath.learning.domain.practice.aggregate.PracticeAttempt;
 import com.ieltspath.learning.domain.practice.repository.PracticeAttemptRepository;
@@ -19,20 +19,20 @@ import com.ieltspath.learning.domain.writing.repository.HumanReviewRequestReposi
 import com.ieltspath.learning.domain.writing.repository.WritingSubmissionRepository;
 import com.ieltspath.learning.domain.writing.vo.WritingSubmissionStatus;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Clock;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Supplier;
 
 /**
  * Sends an essay of a lesson's practice attempt to the examiner the learner chose, in place of the AI grade. The essay is
- * stored first as AWAITING_EXAMINER with its lesson, then the review is asked for: an active Premium subscription enables
- * unlimited requests and Assessment queues it for that examiner. Nothing is graded or charged in points here. The examiner's grade reaches
- * the learner's mastery when Assessment reports it (see {@link ApplyHumanReviewResultUseCase}), so the AI must not grade
- * the same question of the attempt as well: that would count one essay twice. A resend with the same {@code requestId}
- * continues the same essay, also to another examiner after a refusal.
+ * stored first as AWAITING_EXAMINER with its lesson, then the review is asked for ({@link ExaminerEssaySubmission}): an
+ * active Premium subscription enables unlimited requests and Assessment queues it for that examiner. Nothing is graded or
+ * charged in points here. The examiner's grade reaches the learner's mastery when Assessment reports it (see
+ * {@link ApplyHumanReviewResultUseCase}), so the AI must not grade the same question of the attempt as well: that would
+ * count one essay twice. A resend with the same {@code requestId} continues the same essay, also to another examiner after
+ * a refusal.
  */
 @Service
 public class SubmitPracticeEssayToExaminerUseCase {
@@ -43,17 +43,15 @@ public class SubmitPracticeEssayToExaminerUseCase {
     private final WritingSubmissionRepository essays;
     private final HumanReviewRequestRepository requests;
     private final EssaySubmissionFlow flow;
-    private final HumanReviewUseCase reviews;
+    private final ExaminerEssaySubmission examiners;
     private final WritingSubmissionViewAssembler view;
-    private final TransactionTemplate transaction;
     private final Clock clock = Clock.systemUTC();
 
     public SubmitPracticeEssayToExaminerUseCase(PracticeAttemptRepository attempts, PracticeContent content,
                                                 PracticeAccess access, LearnerLock lock,
                                                 WritingSubmissionRepository essays,
                                                 HumanReviewRequestRepository requests, EssaySubmissionFlow flow,
-                                                HumanReviewUseCase reviews, WritingSubmissionViewAssembler view,
-                                                PlatformTransactionManager transactionManager) {
+                                                ExaminerEssaySubmission examiners, WritingSubmissionViewAssembler view) {
         this.attempts = attempts;
         this.content = content;
         this.access = access;
@@ -61,9 +59,8 @@ public class SubmitPracticeEssayToExaminerUseCase {
         this.essays = essays;
         this.requests = requests;
         this.flow = flow;
-        this.reviews = reviews;
+        this.examiners = examiners;
         this.view = view;
-        this.transaction = new TransactionTemplate(transactionManager);
     }
 
     public WritingSubmissionResult execute(UUID userId, UUID attemptId, UUID questionVersionId, UUID requestId,
@@ -71,23 +68,23 @@ public class SubmitPracticeEssayToExaminerUseCase {
         if (examinerId == null) {
             throw new LearningRequestException(400, "EXAMINER_REQUIRED", "Vui lòng chọn giám khảo chấm bài.");
         }
-        int words = flow.validate(essayText);
-        Optional<WritingSubmission> existing = essays.findByRequestId(requestId);
-        WritingSubmission submission;
-        if (existing.isPresent()) {
-            submission = existing.get();
-            if (!sameEssay(submission, userId, attemptId, questionVersionId)) throw EssaySubmissionFlow.requestConflict();
-        } else {
-            PracticeAttempt attempt = open(userId, attemptId);
-            Item item = essayItem(attempt, questionVersionId);
-            var lesson = access.load(attempt.lessonId()); // Content answers before any transaction or lock
-            submission = transaction.execute(status -> store(userId, attemptId, item, requestId, essayText, words,
-                    lesson));
-            if (!sameEssay(submission, userId, attemptId, questionVersionId)) throw EssaySubmissionFlow.requestConflict();
-        }
-        // No transaction is open: the credit is spent in Access and the review is made in Assessment.
-        reviews.request(userId, submission.id(), examinerId);
+        flow.requireText(essayText);
+        WritingSubmission submission = examiners.send(userId, requestId, examinerId,
+                stored -> sameEssay(stored, userId, attemptId, questionVersionId),
+                () -> prepare(userId, attemptId, questionVersionId, requestId, essayText), null);
         return view.assemble(submission);
+    }
+
+    /** The checks and Content reads that come before anything is stored; the returned step stores the essay. */
+    private Supplier<WritingSubmission> prepare(UUID userId, UUID attemptId, UUID questionVersionId, UUID requestId,
+                                                String essayText) {
+        PracticeAttempt attempt = open(userId, attemptId);
+        Item item = essayItem(attempt, questionVersionId);
+        // The examiner's result is counted by question id, so a prompt without one is refused before anything is stored.
+        var prompt = EssayPrompts.countable(EssayPrompts.of(item));
+        int words = flow.validate(prompt, essayText);
+        var lesson = access.load(attempt.lessonId()); // Content answers before any transaction or lock
+        return () -> store(userId, attemptId, item, requestId, essayText, words, lesson);
     }
 
     private PracticeAttempt open(UUID userId, UUID attemptId) {

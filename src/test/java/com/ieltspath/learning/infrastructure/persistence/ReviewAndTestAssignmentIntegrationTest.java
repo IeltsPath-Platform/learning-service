@@ -99,7 +99,8 @@ class ReviewAndTestAssignmentIntegrationTest {
         LearningContentClientTestSupport.stubLessonAccessSummaries(content);
         jdbc.execute("""
                 TRUNCATE review_theory_checks, diagnostic_probes, diagnostic_sessions,review_sets, review_items, practice_attempts, lesson_practice_passes,
-                lesson_exercise_submissions, kp_evidence,
+                lesson_exercise_submissions, kp_evidence, human_review_outcomes, human_review_requests,
+                lesson_writing_submissions,
                 lesson_progress, topic_progress, knowledge_point_catalog, topic_test_assignments,
                 assessment_result_versions, kp_mastery_profiles RESTART IDENTITY
                 """);
@@ -131,7 +132,7 @@ class ReviewAndTestAssignmentIntegrationTest {
     // ---- lessons with essay and audio blocks ----
 
     @Test
-    void essayBlockNeitherBlocksCompletionNorAcceptsExerciseAnswersAndTranscriptWaitsForCompletion() {
+    void essayBlockKeepsTheLessonOpenUntilItIsDoneAndNeverAcceptsExerciseAnswersAndTranscriptWaitsForCompletion() {
         var before = getLessonUseCase.execute(USER, LESSON);
         var audio = before.blocks().get(1).asset();
         assertEquals("https://media.example.test/listening/demo/ls1.mp3", audio.mediaUrl());
@@ -152,7 +153,22 @@ class ReviewAndTestAssignmentIntegrationTest {
 
         var result = submitLessonExerciseUseCase.execute(USER, LESSON, EXERCISE_BLOCK, new SubmitExerciseCommand(UUID.randomUUID(),
                 List.of(new SubmitExerciseCommand.Answer(QUESTION, "A"))));
-        assertTrue(result.lessonCompleted());
+        assertTrue(result.blockPassed());
+        assertFalse(result.lessonCompleted(), "the essay block still has to be written");
+        assertNull(getLessonUseCase.execute(USER, LESSON).blocks().get(1).asset().transcript());
+
+        // The essay went to an examiner and the review was asked for, but the completion was missed: opening the lesson
+        // records the finished block, completes the lesson and so releases the transcript.
+        UUID essayId = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO lesson_writing_submissions (id, user_id, lesson_id, block_id, source, question_version_id,
+                    knowledge_point_ids, request_id, essay_text, word_count, prompt_snapshot, status, point_cost,
+                    grading_started_at, submitted_at)
+                VALUES (?, ?, ?, ?, 'LESSON_BLOCK', ?, ARRAY[]::uuid[], ?, 'An essay', 2,
+                    CAST('{"task":"TASK_1"}' AS jsonb), 'AWAITING_EXAMINER', 0, now(), now())
+                """, essayId, USER, LESSON, ESSAY_BLOCK, essay.essay().questionVersionId(), UUID.randomUUID());
+        jdbc.update("INSERT INTO human_review_requests (submission_id, user_id, review_submission_id) VALUES (?, ?, ?)",
+                essayId, USER, UUID.randomUUID());
         assertEquals("Caller: It is Thompson.", getLessonUseCase.execute(USER, LESSON).blocks().get(1).asset().transcript());
     }
 
@@ -363,9 +379,22 @@ class ReviewAndTestAssignmentIntegrationTest {
         return id;
     }
 
+    /** Passes the multiple-choice block and sends the essay block to an examiner; opening the lesson then completes it. */
     private void completeLesson() {
         submitLessonExerciseUseCase.execute(USER, LESSON, EXERCISE_BLOCK, new SubmitExerciseCommand(UUID.randomUUID(),
                 List.of(new SubmitExerciseCommand.Answer(QUESTION, "A"))));
+        UUID essayVersion = getLessonUseCase.execute(USER, LESSON).blocks().get(3).essay().questionVersionId();
+        UUID essayId = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO lesson_writing_submissions (id, user_id, lesson_id, block_id, source, question_version_id,
+                    knowledge_point_ids, request_id, essay_text, word_count, prompt_snapshot, status, point_cost,
+                    grading_started_at, submitted_at)
+                VALUES (?, ?, ?, ?, 'LESSON_BLOCK', ?, ARRAY[]::uuid[], ?, 'An essay', 2,
+                    CAST('{"task":"TASK_1"}' AS jsonb), 'AWAITING_EXAMINER', 0, now(), now())
+                """, essayId, USER, LESSON, ESSAY_BLOCK, essayVersion, UUID.randomUUID());
+        jdbc.update("INSERT INTO human_review_requests (submission_id, user_id, review_submission_id) VALUES (?, ?, ?)",
+                essayId, USER, UUID.randomUUID());
+        getLessonUseCase.execute(USER, LESSON);
     }
 
     private void consume(UUID assignmentId) {

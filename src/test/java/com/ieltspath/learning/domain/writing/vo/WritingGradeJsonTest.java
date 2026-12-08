@@ -121,6 +121,34 @@ class WritingGradeJsonTest {
     }
 
     @Test
+    void aShortGradeKeepsItsChecklistAndRewriteThroughStorage() throws Exception {
+        var item = new WritingGrade.ChecklistJudgment("OV_TREND", UUID.randomUUID(), WritingGrade.Judgment.FAIL,
+                "sales rose", "Thiếu xu hướng.", "Nêu xu hướng chính.");
+        var unassessed = new WritingGrade.ChecklistJudgment("DATA", null, WritingGrade.Judgment.NOT_ASSESSED, null, null,
+                null);
+        var grade = new WritingGrade(List.of(), List.of(), "Summary", null).withChecklist(List.of(item, unassessed),
+                "Sales rose sharply.");
+
+        var stored = json.writeValueAsString(grade);
+        var restored = json.readValue(stored, WritingGrade.class);
+
+        assertEquals(grade, restored);
+        assertEquals(List.of(item, unassessed), restored.checklist());
+        assertEquals("Sales rose sharply.", restored.rewrite());
+        assertTrue(json.readTree(stored).path("overallBand").isNull());
+        assertTrue(json.readTree(stored).path("checklistPassed").isMissingNode(), "the pass rule is not stored");
+    }
+
+    @Test
+    void aGradeStoredBeforeShortWritingReadsWithAnEmptyChecklistAndNoRewrite() throws Exception {
+        var grade = json.readValue("{\"criteria\":[],\"corrections\":[],\"summary\":\"x\",\"overallBand\":6.0}",
+                WritingGrade.class);
+
+        assertEquals(List.of(), grade.checklist());
+        assertNull(grade.rewrite());
+    }
+
+    @Test
     void aGradeOfTheOlderKindKeepsItsCriterionJudgmentsAndHasNoQuestionPointJudgments() throws Exception {
         var point = UUID.randomUUID();
         var stored = "{\"criteria\":[{\"code\":\"CC\",\"band\":6.0,\"strengths\":[],\"improvements\":[],"

@@ -68,8 +68,8 @@ class HumanReviewIntegrationTest {
 
     @BeforeEach
     void clean() {
-        jdbc.execute("TRUNCATE human_review_outcomes, human_review_requests, lesson_writing_submissions, kp_evidence, "
-                + "review_items, knowledge_point_catalog CASCADE");
+        jdbc.execute("TRUNCATE writing_counted_prompts, human_review_outcomes, human_review_requests, "
+                + "lesson_writing_submissions, kp_evidence, review_items, knowledge_point_catalog CASCADE");
         reset(client, content);
         when(content.getActiveRubric(any())).thenReturn(new LearningContentClient.Rubric("IELTS_WRITING", "TASK_2", 1,
                 "source", List.of(), List.of()));
@@ -93,7 +93,8 @@ class HumanReviewIntegrationTest {
                     CAST(? AS jsonb), ?, 3, now(), now(), CAST(? AS jsonb), ?, ?, ?)
                 """, id, owner, UUID.randomUUID(), practice ? null : UUID.randomUUID(), practice ? attempt : null,
                 practice ? "PRACTICE_ITEM" : "LESSON_BLOCK", UUID.randomUUID(), UUID.randomUUID(),
-                "{\"stem\":\"Should cities plant trees?\",\"task\":\"TASK_2\"}", status,
+                "{\"stem\":\"Should cities plant trees?\",\"task\":\"TASK_2\",\"questionId\":\"" + UUID.randomUUID() + "\"}",
+                status,
                 "GRADED".equals(status) ? "{\"criteria\":[],\"corrections\":[],\"summary\":\"ok\"}" : null,
                 "GRADED".equals(status) ? new BigDecimal("6.0") : null, "GRADED".equals(status) ? true : null,
                 "GRADED".equals(status) ? UUID.randomUUID() : null);
@@ -140,6 +141,10 @@ class HumanReviewIntegrationTest {
                 new LearningContentClient.RubricCriterion("CC", "Coherence", "", 2, List.of(), coherence)), List.of()));
         when(content.activeErrorTypes()).thenReturn(List.of(
                 new LearningContentClient.ErrorType("LINKER_MISUSE", "Linker", "COHERENCE", 1, "Use the right linker")));
+        // The AI graded this essay first, so it is the essay that counts for its prompt.
+        jdbc.update("INSERT INTO writing_counted_prompts (user_id, question_id, source, submission_ref) "
+                + "SELECT user_id, (prompt_snapshot->>'questionId')::uuid, 'LESSON', id "
+                + "FROM lesson_writing_submissions WHERE id = ?", essay);
         // The AI judged coherence right on this essay; a review by someone else must survive the replacement.
         evidenceRepository.append(user, List.of(
                 KnowledgeEvidence.of(coherence, true, EvidenceSource.LESSON_WRITING, LessonEvidenceReference.forWriting(essay, coherence)),
@@ -183,7 +188,7 @@ class HumanReviewIntegrationTest {
                 new LearningContentClient.RubricCriterion("TR", "Task response", "", 1, List.of(), taskResponse),
                 new LearningContentClient.RubricCriterion("CC", "Coherence", "", 2, List.of(), coherence)), List.of()));
         when(content.activeErrorTypes()).thenReturn(List.of());
-        when(content.practiceSetAvailability(anyList(), anyList(), anyInt())).thenAnswer(invocation ->
+        when(content.shortWritingAvailability(anyList(), anyList())).thenAnswer(invocation ->
                 invocation.<List<UUID>>getArgument(0).stream().collect(java.util.stream.Collectors.toMap(p -> p, p -> 3)));
 
         gradeWeak(coherence, "4.0", "6.5");
@@ -224,7 +229,7 @@ class HumanReviewIntegrationTest {
                 new LearningContentClient.RubricCriterion("TR", "Task response", "", 1, List.of(), taskResponse),
                 new LearningContentClient.RubricCriterion("CC", "Coherence", "", 2, List.of(), coherence)), List.of()));
         when(content.activeErrorTypes()).thenReturn(List.of());
-        when(content.practiceSetAvailability(anyList(), anyList(), anyInt())).thenAnswer(invocation ->
+        when(content.shortWritingAvailability(anyList(), anyList())).thenAnswer(invocation ->
                 invocation.<List<UUID>>getArgument(0).stream().collect(java.util.stream.Collectors.toMap(p -> p, p -> 3)));
     }
 

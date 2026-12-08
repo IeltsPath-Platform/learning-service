@@ -12,8 +12,9 @@ import java.util.UUID;
 
 /** Selects optional criterion reviews from failed bands and the available, unseen practice sets. */
 public final class WritingCriterionReviewRule {
+    /** A point judged FAIL without a band is the weakest evidence there is, so it goes before every banded criterion. */
     private static final Comparator<FailedWritingCriterion> WEAKEST_FIRST = Comparator
-            .comparing(FailedWritingCriterion::band)
+            .comparing(FailedWritingCriterion::band, Comparator.nullsFirst(Comparator.<java.math.BigDecimal>naturalOrder()))
             .thenComparing(FailedWritingCriterion::code)
             .thenComparing(criterion -> criterion.knowledgePointId().toString());
 

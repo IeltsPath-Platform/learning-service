@@ -123,6 +123,18 @@ public interface ReviewItemRepository {
     boolean insertOptional(UUID userId, UUID reviewId, UUID knowledgePointId, UUID lessonId, LearningSkill skill,
                            String triggerKind);
 
+    /**
+     * The essay whose grade raised the learner's criterion review; empty when the review is not the learner's or no essay
+     * was recorded for it.
+     */
+    Optional<UUID> sourceSubmissionOf(UUID userId, UUID reviewId);
+
+    /**
+     * The lesson of the learner's PENDING Writing review ({@code WRITING_CRITERION}) whose open set is this package; empty
+     * when no such review is waiting for an answer on the package.
+     */
+    Optional<UUID> lessonOfOpenWritingSet(UUID userId, UUID packageId);
+
     /** Writes the review's status and the set it assigned or answered since loading. */
     void save(ReviewItem review);
 

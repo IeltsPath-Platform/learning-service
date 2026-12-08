@@ -1,12 +1,17 @@
 package com.ieltspath.learning.application.writing.usecase;
 
+import java.util.stream.Collectors;
+import java.util.Set;
 import com.ieltspath.learning.application.shared.port.GradingContent;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ieltspath.learning.application.shared.exception.LearningRequestException;
+import com.ieltspath.learning.domain.writing.vo.EssayPrompt;
 import com.ieltspath.learning.application.writing.port.HumanReviewClient.CreateReview;
 import com.ieltspath.learning.application.writing.port.HumanReviewClient;
+import com.ieltspath.learning.domain.practice.repository.PracticeAttemptRepository;
+import com.ieltspath.learning.domain.practice.vo.PracticeOrigin;
 import com.ieltspath.learning.domain.writing.aggregate.WritingSubmission;
 import com.ieltspath.learning.domain.writing.repository.HumanReviewOutcomeRepository;
 import com.ieltspath.learning.domain.writing.repository.HumanReviewRequestRepository;
@@ -16,7 +21,9 @@ import org.springframework.stereotype.Service;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.function.Supplier;
 
@@ -37,10 +44,15 @@ public class HumanReviewUseCase {
     private final GradingContent content;
     private final HumanReviewOutcomeRepository outcomes;
     private final ObjectMapper json;
+    private final RevokeExaminerReviewUseCase revocation;
+    private final PracticeAttemptRepository attempts;
 
     public HumanReviewUseCase(WritingSubmissionRepository essays, HumanReviewRequestRepository requests,
                               HumanReviewClient client, GradingContent content,
-                              HumanReviewOutcomeRepository outcomes, ObjectMapper json) {
+                              HumanReviewOutcomeRepository outcomes, ObjectMapper json,
+                              RevokeExaminerReviewUseCase revocation, PracticeAttemptRepository attempts) {
+        this.attempts = attempts;
+        this.revocation = revocation;
         this.essays = essays;
         this.requests = requests;
         this.client = client;
@@ -69,6 +81,24 @@ public class HumanReviewUseCase {
     }
 
     /**
+     * The wording of each checklist item of a short writing answer, by item code, read from the prompt kept with the essay:
+     * what the examiner's PASS or FAIL was about. Empty for an essay with no checklist. Reads only Learning's own data.
+     */
+    public Map<String, String> checklistCriteria(UUID userId, UUID submissionId) {
+        Map<String, String> wording = new LinkedHashMap<>();
+        for (EssayPrompt.ChecklistItem item : owned(userId, submissionId).prompt().checklist()) {
+            if (item.code() != null && item.criterion() != null) wording.putIfAbsent(item.code(), item.criterion());
+        }
+        return wording;
+    }
+
+    /** The codes of the checklist items that do not decide whether the answer passes. */
+    public Set<String> optionalChecklistCodes(UUID userId, UUID submissionId) {
+        return owned(userId, submissionId).prompt().checklist().stream().filter(item -> !item.required())
+                .map(EssayPrompt.ChecklistItem::code).collect(Collectors.toSet());
+    }
+
+    /**
      * Asks the chosen examiner for the review; returns the id of the review in Assessment. The learner picks the
      * examiner: nobody else receives the essay.
      */
@@ -77,6 +107,12 @@ public class HumanReviewUseCase {
             throw new LearningRequestException(400, "EXAMINER_REQUIRED", "Vui lòng chọn giám khảo chấm bài.");
         }
         WritingSubmission essay = owned(userId, submissionId);
+        // The essay of a Writing review is practice inside the review: the AI alone grades it, so no credit is spent.
+        if (essay.practiceAttemptId() != null && attempts.findOwned(userId, essay.practiceAttemptId())
+                .map(attempt -> attempt.origin() == PracticeOrigin.FREE).orElse(false)) {
+            throw new LearningRequestException(409, "REVIEW_ESSAY_AI_ONLY",
+                    "Bài viết của bài ôn tập chỉ do AI chấm, không gửi giám khảo được.");
+        }
         var existing = requests.findReviewId(submissionId);
         if (existing.isPresent()) {
             requireNotCancelled(userId, existing.get());
@@ -86,15 +122,31 @@ public class HumanReviewUseCase {
             throw new LearningRequestException(409, "NOT_REVIEWABLE",
                     "Chỉ bài viết đã chấm hoặc đang chờ giám khảo mới có thể gửi chấm bởi giám khảo.");
         }
-        var rubric = content.getActiveRubric(essay.prompt().task());
+        EssayPrompt prompt = essay.prompt();
+        // A short answer is judged against its checklist: it has no rubric, so Content is not asked for one.
+        String rubricCode = null;
+        Integer rubricVersion = null;
+        List<HumanReviewClient.ChecklistItem> checklist = List.of();
+        if (prompt.shortPrompt()) {
+            if (prompt.checklist().isEmpty()) {
+                throw new LearningRequestException(409, "NOT_REVIEWABLE",
+                        "Bài viết ngắn này không có danh sách kiểm tra để giám khảo chấm.");
+            }
+            checklist = prompt.checklist().stream()
+                    .map(item -> new HumanReviewClient.ChecklistItem(item.code(), item.criterion())).toList();
+        } else {
+            var rubric = content.getActiveRubric(prompt.task());
+            rubricCode = rubric.code();
+            rubricVersion = rubric.version();
+        }
 
         boolean charged = client.consumeCredit(submissionId).charged();
         UUID reviewId;
         try {
             reviewId = createReview(new CreateReview(requestId(submissionId), userId, submissionId,
-                    essay.blockId() != null ? "LESSON" : "PRACTICE", essay.prompt().task(), essay.prompt().stem(),
-                    essay.prompt().images().stream().map(image -> new HumanReviewClient.PromptImage(image.mediaUrl(), image.altText())).toList(),
-                    essay.essayText(), rubric.code(), rubric.version(), examinerId));
+                    essay.blockId() != null ? "LESSON" : "PRACTICE", prompt.task(), prompt.stem(),
+                    prompt.images().stream().map(image -> new HumanReviewClient.PromptImage(image.mediaUrl(), image.altText())).toList(),
+                    essay.essayText(), rubricCode, rubricVersion, examinerId, checklist));
         } catch (LearningRequestException failure) {
             if (charged && refused(failure)) refund(submissionId);
             throw failure;
@@ -117,13 +169,15 @@ public class HumanReviewUseCase {
     /**
      * The learner gives up a late review whose examiner can no longer be changed: Assessment closes the job, then the credit
      * goes back to the learner. Both steps are idempotent, so after a failure the learner asks again and the step that
-     * already happened is not repeated.
+     * already happened is not repeated. The essay then no longer finishes its lesson block, which is taken back when no
+     * other essay keeps it done ({@link RevokeExaminerReviewUseCase}), after the credit has gone back and with no call open.
      */
     public HumanReviewClient.Review cancel(UUID userId, UUID reviewSubmissionId) {
         UUID submissionId = requests.findSubmissionId(reviewSubmissionId, userId).orElseThrow(() -> new LearningRequestException(404,
                 "NO_HUMAN_REVIEW", "Bài viết này chưa có yêu cầu chấm bởi giám khảo."));
         HumanReviewClient.Review cancelled = client.cancelReview(reviewSubmissionId);
         client.refundCredit(submissionId);
+        revocation.execute(userId, submissionId);
         return cancelled;
     }
 

@@ -60,6 +60,7 @@ public class UserDeletionJobWorker {
             "llm_daily_usage",
             "reward_grants",
             "ai_result_reports",
+            "writing_counted_prompts",
             "learner_weekly_snapshots",
             "learner_monthly_snapshots",
             "league_members",

@@ -5,6 +5,7 @@ import com.ieltspath.learning.application.curriculum.command.SubmitExerciseComma
 import com.ieltspath.learning.application.mastery.service.ErrorTrapEvidence;
 import com.ieltspath.learning.application.mastery.service.MasteryProfileUpdater;
 import com.ieltspath.learning.application.mastery.service.QuestionEvents;
+import com.ieltspath.learning.application.mastery.service.WritingObjectiveFilter;
 import com.ieltspath.learning.application.review.result.DiagnosticProbeSubmissionResult;
 import com.ieltspath.learning.application.review.service.DiagnosticFlow;
 import com.ieltspath.learning.application.review.service.DiagnosticPreparation;
@@ -19,11 +20,14 @@ import com.ieltspath.learning.application.shared.port.LearningContentClient.Pack
 import com.ieltspath.learning.application.shared.port.LearningContentClient.Section;
 import com.ieltspath.learning.application.shared.port.LearningContentClient;
 import com.ieltspath.learning.domain.mastery.repository.KnowledgeEvidenceRepository;
+import com.ieltspath.learning.domain.mastery.repository.KnowledgePointCatalogRepository;
+import com.ieltspath.learning.domain.mastery.vo.KnowledgePointCatalogEntry;
 import com.ieltspath.learning.domain.practice.repository.PracticeAttemptRepository;
 import com.ieltspath.learning.domain.review.repository.DiagnosticRepository;
 import com.ieltspath.learning.domain.review.repository.ReviewItemRepository;
 import com.ieltspath.learning.domain.review.vo.DiagnosticProbe;
 import com.ieltspath.learning.domain.review.vo.DiagnosticSession;
+import com.ieltspath.learning.domain.shared.vo.LearningSkill;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.InOrder;
@@ -45,6 +49,7 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.inOrder;
@@ -72,6 +77,9 @@ class SubmitDiagnosticProbeUseCaseTest {
     private final TrapReviewCompletion trapReviews = mock(TrapReviewCompletion.class);
     private final PlatformTransactionManager transactionManager = mock(PlatformTransactionManager.class);
     private final ObjectMapper json = new ObjectMapper();
+    private final KnowledgeEvidenceRepository evidence = mock(KnowledgeEvidenceRepository.class);
+    private final QuestionEvents questionEvents = mock(QuestionEvents.class);
+    private final KnowledgePointCatalogRepository catalog = mock(KnowledgePointCatalogRepository.class);
 
     private SubmitDiagnosticProbeUseCase useCase;
     private PackageVersion version;
@@ -80,8 +88,9 @@ class SubmitDiagnosticProbeUseCaseTest {
     @BeforeEach
     void wire() {
         useCase = new SubmitDiagnosticProbeUseCase(lock, diagnostics, attempts, reviews, content,
-                mock(KnowledgeEvidenceRepository.class), mock(QuestionEvents.class), mock(MasteryProfileUpdater.class),
-                mock(DiagnosticFlow.class), errorTrapEvidence, preparation, json, transactionManager, trapReviews);
+                evidence, questionEvents, mock(MasteryProfileUpdater.class),
+                mock(DiagnosticFlow.class), errorTrapEvidence, preparation, json, transactionManager, trapReviews,
+                new WritingObjectiveFilter(catalog));
         version = practiceSet();
         open = probe(DiagnosticProbe.Status.OPEN, null);
         DiagnosticSession session = new DiagnosticSession(sessionId, user, UUID.randomUUID(), UUID.randomUUID(),
@@ -111,6 +120,27 @@ class SubmitDiagnosticProbeUseCaseTest {
         order.verify(transactionManager).commit(any());
         order.verify(trapReviews).run(eq(user), isNull(), eq(due), isNull());
         verify(errorTrapEvidence, never()).createReviews(any(), any(), any());
+    }
+
+    @Test
+    void aWritingPointProbedByChoiceItemsWritesNoEvidenceButEveryAnswerIsLogged() {
+        when(catalog.findByIds(any())).thenReturn(List.of(
+                new KnowledgePointCatalogEntry(kp, UUID.randomUUID(), true, LearningSkill.WRITING)));
+
+        useCase.execute(user, sessionId, probeId, answers("B", "B", "B"));
+
+        verify(evidence).append(eq(user), argThat(List::isEmpty));
+        verify(questionEvents).record(argThat(logged -> logged.size() == 3));
+    }
+
+    @Test
+    void aReadingPointProbedByChoiceItemsStillWritesEvidence() {
+        when(catalog.findByIds(any())).thenReturn(List.of(
+                new KnowledgePointCatalogEntry(kp, UUID.randomUUID(), true, LearningSkill.READING)));
+
+        useCase.execute(user, sessionId, probeId, answers("B", "B", "B"));
+
+        verify(evidence).append(eq(user), argThat(rows -> rows.size() == 3));
     }
 
     @Test

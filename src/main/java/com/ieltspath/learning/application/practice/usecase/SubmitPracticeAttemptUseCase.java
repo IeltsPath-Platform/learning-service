@@ -8,6 +8,7 @@ import com.ieltspath.learning.application.mastery.service.ErrorTrapEvidence;
 import com.ieltspath.learning.application.mastery.service.LessonEvidenceReference;
 import com.ieltspath.learning.application.mastery.service.MasteryProfileUpdater;
 import com.ieltspath.learning.application.mastery.service.QuestionEvents;
+import com.ieltspath.learning.application.mastery.service.WritingObjectiveFilter;
 import com.ieltspath.learning.application.practice.service.AnswerDurations;
 import com.ieltspath.learning.application.practice.service.FreePracticeSubmission;
 import com.ieltspath.learning.application.practice.service.ItemGrading;
@@ -27,6 +28,7 @@ import com.ieltspath.learning.application.shared.port.LearningContentClient.Pack
 import com.ieltspath.learning.application.shared.service.RemoteReads;
 import com.ieltspath.learning.application.speaking.service.SpeakingResultSignals;
 import com.ieltspath.learning.application.writing.service.WritingCriterionReviews;
+import com.ieltspath.learning.application.writing.service.WritingMasteryCounting;
 import com.ieltspath.learning.domain.curriculum.service.LessonHintPolicy;
 import com.ieltspath.learning.domain.gamification.vo.GamificationSummary;
 import com.ieltspath.learning.domain.mastery.repository.KnowledgeEvidenceRepository;
@@ -48,6 +50,7 @@ import com.ieltspath.learning.domain.review.vo.PromotedReview;
 import com.ieltspath.learning.domain.shared.vo.LearningSkill;
 import com.ieltspath.learning.domain.speaking.aggregate.SpeakingSubmission;
 import com.ieltspath.learning.domain.writing.aggregate.WritingSubmission;
+import com.ieltspath.learning.domain.writing.vo.CountedPrompt;
 import com.ieltspath.learning.domain.writing.vo.FailedWritingCriterion;
 import org.springframework.stereotype.Service;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -84,6 +87,8 @@ public class SubmitPracticeAttemptUseCase {
     private final ErrorTrapEvidence errorTrapEvidence;
     private final TrapReviewCompletion trapReviews;
     private final CriterionReviewCompletion criterionCompletion;
+    private final WritingMasteryCounting counting;
+    private final WritingObjectiveFilter writingFilter;
     private final ItemGrading grading = new ItemGrading();
     private final LessonHintPolicy hints = new LessonHintPolicy();
     private final WritingEvidenceRule writingEvidence = new WritingEvidenceRule();
@@ -100,7 +105,10 @@ public class SubmitPracticeAttemptUseCase {
                                         HeartsService hearts, WritingCriterionReviews criterionReviews,
                                         ErrorTrapEvidence errorTrapEvidence,
             PlatformTransactionManager transactionManager, TrapReviewCompletion trapReviews,
-            CriterionReviewCompletion criterionCompletion) {
+            CriterionReviewCompletion criterionCompletion, WritingMasteryCounting counting,
+            WritingObjectiveFilter writingFilter) {
+        this.writingFilter = writingFilter;
+        this.counting = counting;
         this.trapReviews = trapReviews;
         this.criterionCompletion = criterionCompletion;
         this.transaction = new TransactionTemplate(transactionManager);
@@ -120,6 +128,17 @@ public class SubmitPracticeAttemptUseCase {
         this.hearts = hearts;
         this.criterionReviews = criterionReviews;
         this.errorTrapEvidence = errorTrapEvidence;
+    }
+
+    /**
+     * True when {@code essay} is the essay that counts for its prompt: nothing counted for it before (it is taken now), or
+     * this essay already held it (an examiner's result applied earlier). False when another essay holds the prompt, or the
+     * prompt has no question id.
+     */
+    private boolean countsForPrompt(UUID userId, Item item, WritingSubmission essay) {
+        if (essay == null || essay.id() == null) return false;
+        UUID questionId = essay.prompt().questionId() != null ? essay.prompt().questionId() : item.questionId();
+        return counting.claim(userId, questionId, CountedPrompt.Source.PRACTICE, essay.id());
     }
 
     /** Wrong objective answers; essay and recorded items are graded by someone else and never cost a heart. */
@@ -220,12 +239,18 @@ public class SubmitPracticeAttemptUseCase {
         Map<String, com.ieltspath.learning.application.review.service.ErrorTypeTexts.Text> errorTexts =
                 errorTrapEvidence.knownErrorTexts(feedbackCodes);
         Map<LearningSkill, List<PracticeReviewRule.ItemOutcome>> outcomesBySkill = new EnumMap<>(LearningSkill.class);
+        // Multiple-choice and fill-in answers on a Writing point are practice only: no evidence and no ordinary review.
+        // The catalog is read once for the whole set.
+        var objectiveScope = writingFilter.scope(graded.items().stream().filter(item -> !ItemGrading.isOpenAnswer(item))
+                .flatMap(item -> item.knowledgePointMappings().stream()).map(mapping -> mapping.knowledgePointId()).toList());
         for (int index = 0; index < graded.items().size(); index++) {
             var item = graded.items().get(index);
             var grade = graded.grades().get(index);
+            boolean objectiveItem = !ItemGrading.isOpenAnswer(item);
             Set<UUID> kps = new LinkedHashSet<>();
             for (var mapping : item.knowledgePointMappings()) kps.add(mapping.knowledgePointId());
-            var outcome = new PracticeReviewRule.ItemOutcome(kps, grade.correct());
+            var outcome = new PracticeReviewRule.ItemOutcome(objectiveItem ? objectiveScope.reviewable(kps) : kps,
+                    grade.correct());
             SpeakingSubmission recorded = recordedByQuestion.get(item.questionVersionId());
             GradedEssay reportedEssay = essaysByQuestion.get(item.questionVersionId());
             boolean discredited = (reportedEssay != null && !reportedEssay.byExaminer() && reportedEssay.submission() != null
@@ -246,8 +271,11 @@ public class SubmitPracticeAttemptUseCase {
             String errorCode = graded.errorCodes().get(index);
             if (essayGrade != null && essayGrade.byExaminer()) {
                 // The examiner's criterion evidence and reviews were written when the examiner graded the essay. Here only the
-                // question's own points count, on the examiner's pass.
-                for (UUID kp : kps) evidenceByKp.put(kp, grade.correct());
+                // question's own points count, on the examiner's pass, and only while this essay is the one that counts for
+                // its prompt. A short answer's points were all judged by the examiner's checklist, so the set adds none.
+                if (counted && !essay.prompt().shortPrompt() && countsForPrompt(userId, item, essay)) {
+                    for (UUID kp : kps) evidenceByKp.put(kp, grade.correct());
+                }
             } else if (recorded != null && recorded.isForExaminer()) {
                 // The examiner's criterion evidence, marked errors and reviews were written when the examiner graded the
                 // answer. Here only the question's own points count, on the examiner's pass.
@@ -256,10 +284,25 @@ public class SubmitPracticeAttemptUseCase {
                 // The examiner found this AI score wrong: nothing from it reaches mastery or reviews.
             } else if (essay != null) {
                 var essayOutcome = writingEvidence.derive(kps, essay.prompt().passBand(), grade.correct(), essay.grade());
-                evidenceByKp.putAll(essayOutcome.correctByKnowledgePoint());
-                criterionOnly.addAll(essayOutcome.criterionKnowledgePoints());
-                if (counted) essayOutcome.failedCriteria().forEach(criterion ->
-                        failedCriteria.add(criterion.fromSubmission(essay.id())));
+                // A set that does not count, or a prompt another essay already counts for, still shows its feedback but
+                // writes no evidence and raises no criterion review.
+                // A short answer none of whose points was assessed writes nothing, so it must not take the prompt either:
+                // a later essay on it would otherwise never count.
+                boolean writesEvidence = !essay.prompt().shortPrompt()
+                        || !essayOutcome.correctByKnowledgePoint().isEmpty();
+                if (counted && writesEvidence && countsForPrompt(userId, item, essay)) {
+                    // An examiner who already graded this essay wrote its criterion evidence and reviews; only the
+                    // question's own points are left for the set to record.
+                    boolean examined = answerSources.hasExaminerResult(essay.id());
+                    essayOutcome.correctByKnowledgePoint().forEach((kp, correct) -> {
+                        if (!examined || !essayOutcome.criterionKnowledgePoints().contains(kp)) evidenceByKp.put(kp, correct);
+                    });
+                    if (!examined) {
+                        criterionOnly.addAll(essayOutcome.criterionKnowledgePoints());
+                        essayOutcome.failedCriteria().forEach(criterion ->
+                                failedCriteria.add(criterion.fromSubmission(essay.id())));
+                    }
+                }
                 errorCode = essayOutcome.dominantErrorCode();
             } else if (recorded != null) {
                 // Only a speech the grader could trust is evidence; otherwise the answer is shown but moves nothing.
@@ -279,10 +322,12 @@ public class SubmitPracticeAttemptUseCase {
                 for (UUID kp : kps) evidenceByKp.put(kp, grade.correct());
             }
             EvidenceSource source = recorded != null ? EvidenceSource.LESSON_SPEAKING : EvidenceSource.PRACTICE_SET;
-            if (counted) for (var entry : evidenceByKp.entrySet()) firstAnswers.add(KnowledgeEvidence.of(entry.getKey(),
+            List<KnowledgeEvidence> itemEvidence = new ArrayList<>();
+            if (counted) for (var entry : evidenceByKp.entrySet()) itemEvidence.add(KnowledgeEvidence.of(entry.getKey(),
                     entry.getValue(), source,
                     LessonEvidenceReference.forPracticeSet(command.requestId(), item.questionVersionId(), entry.getKey()))
                     .forQuestion(item.questionVersionId()));
+            firstAnswers.addAll(objectiveItem ? objectiveScope.keep(itemEvidence) : itemEvidence);
             // An error the grader marked in the recording is evidence against its trap point, as a marked error is in an essay.
             if (counted) for (UUID trap : spokenTraps) {
                 firstAnswers.add(KnowledgeEvidence.of(trap, false, EvidenceSource.ERROR_TRAP,

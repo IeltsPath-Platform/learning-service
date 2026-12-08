@@ -9,6 +9,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 public interface WritingSubmissionRepository {
@@ -21,6 +22,9 @@ public interface WritingSubmissionRepository {
 
     /** The learner's GRADING submissions for the block. */
     List<WritingSubmission> findGrading(UUID userId, UUID blockId);
+
+    /** The learner's essay on this lesson block that is graded and still waits for its points to be debited. */
+    Optional<WritingSubmission> findPaymentPending(UUID userId, UUID blockId);
 
     /** The learner's GRADING submissions for one essay question of a practice attempt. */
     List<WritingSubmission> findGradingForPractice(UUID userId, UUID practiceAttemptId, UUID questionVersionId);
@@ -36,6 +40,18 @@ public interface WritingSubmissionRepository {
 
     /** The newest submission of each essay question of the attempt, keyed by question version. */
     Map<UUID, WritingSubmission> latestForPractice(UUID userId, UUID practiceAttemptId);
+
+    /**
+     * The first essay of the question in the attempt that was GRADED (by the time it was graded); empty while none is.
+     * It is the essay that decides a review: a later one is a revision for practice only.
+     */
+    Optional<WritingSubmission> firstGradedForPractice(UUID userId, UUID practiceAttemptId, UUID questionVersionId);
+
+    /**
+     * The graded essay that failed the learner's most recent answered prompt of the review: the first graded essay of the
+     * newest review set that was not passed. Empty when the review has no failed prompt.
+     */
+    Optional<WritingSubmission> latestFailedForReview(UUID userId, UUID reviewId);
 
     /**
      * Inserts a new submission, or writes a loaded one only if it is still in {@link WritingSubmission#persistedStatus()};
@@ -68,6 +84,13 @@ public interface WritingSubmissionRepository {
 
     /** Whether the learner has a GRADED, passed submission for the block, other than {@code excludeId}. */
     boolean blockPassed(UUID userId, UUID blockId, UUID excludeId);
+
+    /**
+     * The blocks, among {@code blockIds}, whose writing the learner has finished: a lesson essay that is GRADED (passed or
+     * not), or one sent to an examiner whose review request is stored and not closed. Grading, payment pending, failed
+     * essays and an essay waiting for an examiner without a request do not finish a block.
+     */
+    Set<UUID> doneBlocks(UUID userId, Collection<UUID> blockIds);
 
     /** Newest submission and whether the block was ever passed, per essay block; one query. */
     Map<UUID, BlockSummary> summarizeBlocks(UUID userId, Collection<UUID> blockIds);

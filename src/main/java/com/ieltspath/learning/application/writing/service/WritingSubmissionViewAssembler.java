@@ -4,19 +4,48 @@ import com.ieltspath.learning.application.writing.result.WritingSubmissionResult
 import com.ieltspath.learning.domain.writing.aggregate.WritingSubmission;
 import com.ieltspath.learning.domain.writing.repository.WritingSubmissionRepository;
 import com.ieltspath.learning.domain.writing.service.WritingResultView;
+import com.ieltspath.learning.domain.writing.vo.CountedPrompt;
 import com.ieltspath.learning.domain.writing.vo.WritingSubmissionStatus;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+
+import java.util.Optional;
+import java.util.UUID;
 
 /** Controls which grading details the learner has earned access to. */
 @Service
 public class WritingSubmissionViewAssembler {
     private final WritingSubmissionRepository essays;
+    private final WritingMasteryCounting counting;
 
-    public WritingSubmissionViewAssembler(WritingSubmissionRepository essays) {
+    @Autowired
+    public WritingSubmissionViewAssembler(WritingSubmissionRepository essays, WritingMasteryCounting counting) {
         this.essays = essays;
+        this.counting = counting;
+    }
+
+    /** A view that cannot tell whether an essay counts toward mastery: its {@code countsForMastery} is null. */
+    public WritingSubmissionViewAssembler(WritingSubmissionRepository essays) {
+        this(essays, null);
     }
 
     public WritingSubmissionResult assemble(WritingSubmission submission) {
+        return view(submission).withCountsForMastery(countsForMastery(submission));
+    }
+
+    /**
+     * Whether this essay holds the prompt that counts for the learner, or nobody does yet, so that it would. A prompt
+     * with no question id can never count.
+     */
+    private Boolean countsForMastery(WritingSubmission submission) {
+        if (counting == null) return null;
+        UUID questionId = submission.prompt().questionId();
+        if (questionId == null) return false;
+        Optional<CountedPrompt> holder = counting.countedOf(submission.userId(), questionId);
+        return holder.isEmpty() || submission.id().equals(holder.get().submissionRef());
+    }
+
+    private WritingSubmissionResult view(WritingSubmission submission) {
         String task = submission.prompt().task();
         String status = submission.status().name();
         if (submission.status() == WritingSubmissionStatus.GRADED) {

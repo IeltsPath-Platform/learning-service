@@ -37,6 +37,12 @@ public class JdbcHumanReviewRequestRepository implements HumanReviewRequestRepos
     }
 
     @Override
+    public boolean close(UUID submissionId) {
+        return jdbc.update("UPDATE human_review_requests SET closed_at = clock_timestamp() "
+                + "WHERE submission_id = ? AND closed_at IS NULL", submissionId) == 1;
+    }
+
+    @Override
     public List<Requested> findByUser(UUID userId, int limit, int offset) {
         return jdbc.query("""
                 SELECT r.submission_id, r.review_submission_id, r.requested_at, s.source, s.word_count,

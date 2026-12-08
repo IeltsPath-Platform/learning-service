@@ -62,13 +62,21 @@ public record LessonResponse(UUID lessonId, UUID topicId, String code, String ti
 
     /** Essay prompt for the learner; never the answer spec, chart facts or model answer. */
     public record EssayQuestion(UUID questionVersionId, String stem, String task, Integer minWords,
-                                BigDecimal passBand, List<Image> images) {
+                                BigDecimal passBand, List<Image> images,
+                                @JsonInclude(JsonInclude.Include.NON_NULL) String format,
+                                @JsonInclude(JsonInclude.Include.NON_NULL) Integer maxWords,
+                                @JsonInclude(JsonInclude.Include.NON_EMPTY) List<ChecklistCriterion> checklist) {
         static EssayQuestion from(LessonResult.EssayQuestion result) {
             return new EssayQuestion(result.questionVersionId(), result.stem(), result.task(), result.minWords(),
                     result.passBand(), result.images().stream()
-                    .map(image -> new Image(image.mediaUrl(), image.altText())).toList());
+                    .map(image -> new Image(image.mediaUrl(), image.altText())).toList(), result.format(),
+                    result.maxWords(), result.checklist().stream()
+                    .map(item -> new ChecklistCriterion(item.code(), item.criterion())).toList());
         }
     }
+
+    /** What a short writing answer must do; the knowledge points behind it stay on the server. */
+    public record ChecklistCriterion(String code, String criterion) {}
 
     public record Image(String mediaUrl, String altText) {}
     public record Option(String optionKey, String content, int sortOrder) {}

@@ -43,7 +43,7 @@ public class GetWritingProgressUseCase {
         if (window < MIN_LIMIT || window > MAX_LIMIT) {
             throw new LearningRequestException(400, "INVALID_LIMIT", "Giới hạn số lượng phải từ 3 đến 20.");
         }
-        List<WritingTask> tasks = task == null ? List.of(WritingTask.values()) : List.of(parseTask(task));
+        List<WritingTask> tasks = task == null ? WritingTask.banded() : List.of(parseTask(task));
 
         Map<WritingTask, List<WritingProgressEssay>> byTask = new EnumMap<>(WritingTask.class);
         for (WritingTask writingTask : tasks) {
@@ -61,7 +61,8 @@ public class GetWritingProgressUseCase {
     }
 
     private static WritingTask parseTask(String value) {
-        return WritingTask.parse(value).orElseThrow(() ->
+        // A short writing prompt has no band, so it has no progress history either.
+        return WritingTask.parse(value).filter(WritingTask.banded()::contains).orElseThrow(() ->
                 new LearningRequestException(400, "INVALID_TASK", "Loại bài viết phải là TASK_1 hoặc TASK_2."));
     }
 

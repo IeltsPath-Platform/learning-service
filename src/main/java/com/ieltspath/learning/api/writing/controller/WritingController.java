@@ -4,6 +4,7 @@ import com.ieltspath.commonsecurity.authorization.LearnerOnly;
 
 import com.ieltspath.commonsecurity.currentuser.CurrentUserProvider;
 import com.ieltspath.learning.api.writing.dto.request.SubmitEssayRequest;
+import com.ieltspath.learning.api.writing.dto.request.SubmitLessonEssayToExaminerRequest;
 import com.ieltspath.learning.api.writing.dto.response.WritingSubmissionResponse;
 import com.ieltspath.learning.application.writing.result.EssayHistoryResult;
 import com.ieltspath.learning.application.writing.result.WritingProgressResult;
@@ -11,6 +12,7 @@ import com.ieltspath.learning.application.writing.usecase.GetEssayHistoryUseCase
 import com.ieltspath.learning.application.writing.usecase.GetWritingProgressUseCase;
 import com.ieltspath.learning.application.writing.usecase.GetWritingSubmissionUseCase;
 import com.ieltspath.learning.application.writing.usecase.SubmitEssayRevisionUseCase;
+import com.ieltspath.learning.application.writing.usecase.SubmitLessonEssayToExaminerUseCase;
 import com.ieltspath.learning.application.writing.usecase.SubmitLessonEssayUseCase;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -33,6 +35,7 @@ public class WritingController {
     private final CurrentUserProvider currentUser;
     private final GetWritingSubmissionUseCase getWritingSubmissionUseCase;
     private final SubmitLessonEssayUseCase submitLessonEssayUseCase;
+    private final SubmitLessonEssayToExaminerUseCase submitLessonEssayToExaminerUseCase;
     private final SubmitEssayRevisionUseCase submitEssayRevisionUseCase;
     private final GetEssayHistoryUseCase getEssayHistoryUseCase;
     private final GetWritingProgressUseCase getWritingProgressUseCase;
@@ -43,6 +46,19 @@ public class WritingController {
                                             @Valid @RequestBody SubmitEssayRequest request) {
         return WritingSubmissionResponse.from(submitLessonEssayUseCase.execute(currentUser.requireUserId(), lessonId, blockId,
                 request.requestId(), request.essayText()));
+    }
+
+    /**
+     * Sends the essay of a lesson's writing block to the examiner the learner chose instead of the AI. The response is the
+     * submission, status AWAITING_EXAMINER; the block is done once the review has been asked for. The examiner's review is
+     * read from {@code /api/learning/writing-submissions/{id}/human-review}.
+     */
+    @PostMapping("/lessons/{lessonId}/essays/{blockId}/examiner-submissions")
+    public WritingSubmissionResponse submitToExaminer(@PathVariable("lessonId") UUID lessonId,
+                                                      @PathVariable("blockId") UUID blockId,
+                                                      @Valid @RequestBody SubmitLessonEssayToExaminerRequest request) {
+        return WritingSubmissionResponse.from(submitLessonEssayToExaminerUseCase.execute(currentUser.requireUserId(),
+                lessonId, blockId, request.requestId(), request.essayText(), request.examinerId()));
     }
 
     @GetMapping("/writing-submissions/{id}")

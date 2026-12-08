@@ -10,6 +10,7 @@ import com.ieltspath.learning.application.writing.result.WritingSubmissionResult
 import com.ieltspath.learning.domain.writing.aggregate.WritingSubmission;
 import com.ieltspath.learning.domain.writing.repository.WritingSubmissionRepository;
 import com.ieltspath.learning.domain.writing.service.WritingScore;
+import com.ieltspath.learning.domain.writing.vo.EssayPrompt;
 import io.micrometer.core.instrument.DistributionSummary;
 import io.micrometer.core.instrument.MeterRegistry;
 import org.slf4j.Logger;
@@ -32,6 +33,8 @@ import java.util.function.BiFunction;
 @Component
 public class EssaySubmissionFlow {
     public static final String USAGE_KIND = "writing_grading";
+    /** A short writing answer may not be longer than this many characters per word of its {@code maxWords}. */
+    static final int CHARS_PER_MAX_WORD = 15;
     private static final Set<String> QUOTA_RELEASE_CODES = Set.of(
             "LLM_UNAVAILABLE", "AI_BUSY", "RUBRIC_UNAVAILABLE", "PROMPT_VERSION_UNAVAILABLE");
     private static final Logger log = LoggerFactory.getLogger(EssaySubmissionFlow.class);
@@ -53,6 +56,39 @@ public class EssaySubmissionFlow {
         this.points = points;
         this.settings = settings;
         this.metrics = metrics;
+    }
+
+    /**
+     * What every essay needs whatever its prompt: some text, and no more characters than any prompt allows. It runs
+     * before the prompt is known, so a clearly bad request is refused without reading Content.
+     */
+    public void requireText(String essayText) {
+        if (essayText == null || essayText.isBlank()) {
+            throw new LearningRequestException(422, "ESSAY_EMPTY", "Bài viết không được để trống.");
+        }
+        if (essayText.length() > settings.maxChars()) throw essayTooLong();
+    }
+
+    /**
+     * The word count of a valid essay for its prompt. A short writing prompt is held to its own word range, and to a
+     * character cap that follows its {@code maxWords}; every other prompt keeps the global limits.
+     */
+    public int validate(EssayPrompt prompt, String essayText) {
+        if (prompt == null || !prompt.shortPrompt()) return validate(essayText);
+        requireText(essayText);
+        Integer min = prompt.minWords();
+        Integer max = prompt.maxWords();
+        if (min == null || max == null || min < 1 || max < min || prompt.checklist().isEmpty()) {
+            throw new LearningRequestException(503, "ESSAY_PROMPT_INVALID",
+                    "Đề viết ngắn này chưa được cấu hình đầy đủ. Vui lòng thử lại sau.");
+        }
+        if (essayText.length() > Math.min((long) max * CHARS_PER_MAX_WORD, settings.maxChars())) throw essayTooLong();
+        int words = WritingScore.countWords(essayText);
+        if (words < min) {
+            throw new LearningRequestException(422, "ESSAY_TOO_SHORT", "Bài viết cần tối thiểu " + min + " từ.");
+        }
+        if (words > max) throw essayTooLong();
+        return words;
     }
 
     /** The word count of a valid essay. */

@@ -128,6 +128,103 @@ class EssaySubmissionFlowTest {
         verify(points, org.mockito.Mockito.never()).debit(any(), org.mockito.ArgumentMatchers.anyInt(), any(), any(), any(), any());
     }
 
+    private static EssayPrompt shortPrompt(Integer min, Integer max) {
+        return new EssayPrompt(UUID.randomUUID(), "Describe the chart.", "SHORT", min, null, null, "Sample", List.of(),
+                List.of(), UUID.randomUUID(), "PARAGRAPH", max,
+                List.of(new EssayPrompt.ChecklistItem("A", UUID.randomUUID(), "Does A")));
+    }
+
+    private static String words(int count) {
+        return "word ".repeat(count).trim();
+    }
+
+    private static String codeOf(Runnable action) {
+        return assertThrows(LearningRequestException.class, action::run).getCode();
+    }
+
+    @Test
+    void aShortPromptIsHeldToItsOwnWordRange() {
+        EssayPrompt prompt = shortPrompt(20, 80);
+
+        assertEquals(20, flow.validate(prompt, words(20)));
+        assertEquals(80, flow.validate(prompt, words(80)));
+        assertEquals("ESSAY_TOO_SHORT", codeOf(() -> flow.validate(prompt, words(19))));
+        assertEquals("ESSAY_TOO_LONG", codeOf(() -> flow.validate(prompt, words(81))));
+        assertEquals("ESSAY_EMPTY", codeOf(() -> flow.validate(prompt, "  ")));
+    }
+
+    @Test
+    void theGlobalFiftyWordMinimumDoesNotApplyToAShortPrompt() {
+        assertEquals(10, flow.validate(shortPrompt(10, 40), words(10)));
+        assertEquals("ESSAY_TOO_SHORT", codeOf(() -> flow.validate(
+                new EssayPrompt(UUID.randomUUID(), "Q", "TASK_2", 250, new BigDecimal("6.0"), null, null, List.of(),
+                        List.of()), words(10))));
+    }
+
+    @Test
+    void aShortPromptHasACharacterCapThatFollowsItsMaxWords() {
+        EssayPrompt prompt = shortPrompt(1, 10);
+        String longWord = "x".repeat(EssaySubmissionFlow.CHARS_PER_MAX_WORD * 10 + 1);
+
+        assertEquals(1, flow.validate(prompt, "x".repeat(EssaySubmissionFlow.CHARS_PER_MAX_WORD * 10)));
+        assertEquals("ESSAY_TOO_LONG", codeOf(() -> flow.validate(prompt, longWord)));
+        // The same text is fine for a prompt with a wider range, and never beyond the global character limit.
+        assertEquals(1, flow.validate(shortPrompt(1, 100), longWord));
+        assertEquals("ESSAY_TOO_LONG", codeOf(() -> flow.validate(shortPrompt(1, 5000), "x".repeat(10001))));
+    }
+
+    @Test
+    void aShortPromptWithoutAUsableRangeOrChecklistCannotBeAnswered() {
+        for (EssayPrompt broken : List.of(shortPrompt(null, 80), shortPrompt(20, null), shortPrompt(0, 80),
+                shortPrompt(81, 80),
+                new EssayPrompt(UUID.randomUUID(), "Q", "SHORT", 20, null, null, null, List.of(), List.of(),
+                        UUID.randomUUID(), "PARAGRAPH", 80, List.of()))) {
+            LearningRequestException refused = assertThrows(LearningRequestException.class,
+                    () -> flow.validate(broken, words(30)));
+            assertEquals(503, refused.getStatus());
+            assertEquals("ESSAY_PROMPT_INVALID", refused.getCode());
+        }
+    }
+
+    @Test
+    void otherPromptsKeepTheGlobalRulesUnchanged() {
+        EssayPrompt task2 = new EssayPrompt(UUID.randomUUID(), "Q", "TASK_2", 250, new BigDecimal("6.0"), null, null,
+                List.of(), List.of());
+
+        assertEquals(50, flow.validate(task2, words(50)));
+        assertEquals("ESSAY_TOO_SHORT", codeOf(() -> flow.validate(task2, words(49))));
+        assertEquals("ESSAY_TOO_LONG", codeOf(() -> flow.validate(task2, words(1001))));
+        assertEquals(50, flow.validate((EssayPrompt) null, words(50)));
+    }
+
+    @Test
+    void textThatEveryPromptRejectsIsRefusedBeforeThePromptIsKnown() {
+        flow.requireText(words(3));
+
+        assertEquals("ESSAY_EMPTY", codeOf(() -> flow.requireText(" ")));
+        assertEquals("ESSAY_EMPTY", codeOf(() -> flow.requireText(null)));
+        assertEquals("ESSAY_TOO_LONG", codeOf(() -> flow.requireText("x".repeat(10001))));
+    }
+
+    @Test
+    void feesAreTheSameForAShortPrompt() {
+        assertEquals(3, flow.pointCost(false));
+        assertEquals(0, flow.pointCost(true));
+        WritingSubmission first = WritingSubmission.startFree(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
+                words(30), 30, shortPrompt(20, 80), flow.pointCost(false), java.time.Instant.now());
+        WritingSubmission revision = WritingSubmission.startFree(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
+                words(30), 30, shortPrompt(20, 80), flow.pointCost(false), java.time.Instant.now());
+        WritingSubmission premium = WritingSubmission.startFree(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
+                words(30), 30, shortPrompt(20, 80), flow.pointCost(true), java.time.Instant.now());
+
+        assertEquals(3, first.pointCost());
+        assertEquals(3, revision.pointCost());
+        assertEquals(0, premium.pointCost());
+        when(points.balance()).thenReturn(2L);
+        assertEquals("INSUFFICIENT_POINTS", codeOf(() -> flow.requireBalance(false)));
+        flow.requireBalance(true);
+    }
+
     private static WritingSubmission submission() {
         EssayPrompt prompt = new EssayPrompt(UUID.randomUUID(), "Write an essay.", "TASK_2", 250,
                 new BigDecimal("5.5"), null, null, List.of(), List.of());

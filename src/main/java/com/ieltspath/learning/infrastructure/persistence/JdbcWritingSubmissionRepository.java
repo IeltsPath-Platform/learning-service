@@ -59,6 +59,13 @@ public class JdbcWritingSubmissionRepository implements WritingSubmissionReposit
     }
 
     @Override
+    public Optional<WritingSubmission> findPaymentPending(UUID userId, UUID blockId) {
+        return jdbc.query("SELECT " + COLUMNS + " FROM lesson_writing_submissions "
+                + "WHERE user_id = ? AND block_id = ? AND status = 'PAYMENT_PENDING' ORDER BY submitted_at DESC, id LIMIT 1",
+                this::submission, userId, blockId).stream().findFirst();
+    }
+
+    @Override
     public List<WritingSubmission> findGradingForPractice(UUID userId, UUID practiceAttemptId, UUID questionVersionId) {
         return jdbc.query("SELECT " + COLUMNS + " FROM lesson_writing_submissions WHERE user_id = ? "
                         + "AND practice_attempt_id = ? AND question_version_id = ? AND status = 'GRADING'",
@@ -93,6 +100,25 @@ public class JdbcWritingSubmissionRepository implements WritingSubmissionReposit
     }
 
     @Override
+    public Optional<WritingSubmission> firstGradedForPractice(UUID userId, UUID practiceAttemptId, UUID questionVersionId) {
+        return jdbc.query("SELECT " + COLUMNS + " FROM lesson_writing_submissions WHERE user_id = ? "
+                        + "AND practice_attempt_id = ? AND question_version_id = ? AND status = 'GRADED' "
+                        + "ORDER BY graded_at, id LIMIT 1",
+                this::submission, userId, practiceAttemptId, questionVersionId).stream().findFirst();
+    }
+
+    @Override
+    public Optional<WritingSubmission> latestFailedForReview(UUID userId, UUID reviewId) {
+        return jdbc.query("SELECT " + COLUMNS + " FROM lesson_writing_submissions WHERE id = ("
+                        + "SELECT w.id FROM lesson_writing_submissions w "
+                        + "JOIN practice_attempts a ON a.id = w.practice_attempt_id AND a.user_id = w.user_id "
+                        + "JOIN review_sets s ON s.package_id = a.package_id AND s.user_id = a.user_id "
+                        + "WHERE w.user_id = ? AND s.review_item_id = ? AND s.passed = FALSE AND w.status = 'GRADED' "
+                        + "ORDER BY s.submitted_at DESC, w.graded_at, w.id LIMIT 1)",
+                this::submission, userId, reviewId).stream().findFirst();
+    }
+
+    @Override
     public boolean save(WritingSubmission submission) {
         boolean written = submission.isNew() ? insert(submission) : update(submission);
         if (written) submission.persisted();
@@ -105,8 +131,8 @@ public class JdbcWritingSubmissionRepository implements WritingSubmissionReposit
                     INSERT INTO lesson_writing_submissions (id, user_id, lesson_id, block_id, question_version_id,
                     knowledge_point_ids, request_id, essay_text, word_count, prompt_snapshot, status, point_cost,
                 grading_started_at, submitted_at, source, practice_attempt_id, prompt_version, previous_submission_id,
-                    revision_no, essay_hash)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, CAST(? AS jsonb), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    revision_no, essay_hash, question_id)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, CAST(? AS jsonb), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """);
             Timestamp started = Timestamp.from(submission.gradingStartedAt());
             statement.setObject(1, submission.id());
@@ -130,6 +156,7 @@ public class JdbcWritingSubmissionRepository implements WritingSubmissionReposit
             statement.setObject(18, submission.previousSubmissionId());
             statement.setInt(19, submission.revisionNo());
             statement.setString(20, com.ieltspath.learning.domain.staff.service.AnomalyRules.essayHash(submission.essayText()));
+            statement.setObject(21, submission.prompt().questionId());
             return statement;
         }) == 1;
     }
@@ -169,7 +196,7 @@ public class JdbcWritingSubmissionRepository implements WritingSubmissionReposit
                 grade == null ? null : write(new StoredGrade(grade.criteria(), grade.corrections(), grade.summary(),
                         grade.studyPoints(), grade.judgmentVersion(), grade.model(), grade.bandLimits(), grade.priorities(),
                         grade.errorExamples(), grade.task1Checks(), grade.task2Checks(),
-                        grade.taskKnowledgePointJudgments())),
+                        grade.taskKnowledgePointJudgments(), grade.checklist(), grade.rewrite())),
                 submission.overallBand(), submission.passed(), submission.ledgerEntryId(),
                 Timestamp.from(submission.gradingStartedAt()), submission.promptVersion(), submission.status().name(),
                 submission.status().name(), submission.status().name(), submission.id(),
@@ -182,6 +209,24 @@ public class JdbcWritingSubmissionRepository implements WritingSubmissionReposit
                 SELECT EXISTS (SELECT 1 FROM lesson_writing_submissions WHERE user_id = ? AND block_id = ?
                 AND status = 'GRADED' AND passed AND id <> ?)
                 """, Boolean.class, userId, blockId, excludeId));
+    }
+
+    @Override
+    public Set<UUID> doneBlocks(UUID userId, Collection<UUID> blockIds) {
+        if (blockIds.isEmpty()) return Set.of();
+        Set<UUID> done = new HashSet<>();
+        jdbc.query(connection -> {
+            var statement = connection.prepareStatement("""
+                    SELECT DISTINCT s.block_id FROM lesson_writing_submissions s
+                    WHERE s.user_id = ? AND s.block_id = ANY (?)
+                      AND (s.status = 'GRADED' OR (s.status = 'AWAITING_EXAMINER' AND EXISTS (
+                           SELECT 1 FROM human_review_requests r WHERE r.submission_id = s.id AND r.closed_at IS NULL)))
+                    """);
+            statement.setObject(1, userId);
+            statement.setArray(2, connection.createArrayOf("uuid", blockIds.toArray()));
+            return statement;
+        }, (RowCallbackHandler) row -> done.add(row.getObject("block_id", UUID.class)));
+        return done;
     }
 
     /** Reads only what progress needs: the stored grade, never the essay text or the prompt. */
@@ -239,7 +284,7 @@ public class JdbcWritingSubmissionRepository implements WritingSubmissionReposit
                 stored == null ? null : new WritingGrade(stored.criteria(), stored.corrections(), stored.summary(), band,
                         stored.studyPoints(), stored.judgmentVersion(), stored.model(), stored.bandLimits(), stored.priorities(),
                         stored.errorExamples(), stored.task1Checks(), stored.task2Checks(),
-                        stored.taskKnowledgePointJudgments()),
+                        stored.taskKnowledgePointJudgments(), stored.checklist(), stored.rewrite()),
                 row.getString("prompt_version"), (Boolean) row.getObject("passed"), row.getObject("debit_ledger_entry_id", UUID.class),
                 row.getTimestamp("grading_started_at").toInstant());
         var gradedAt = row.getTimestamp("graded_at");
@@ -279,12 +324,16 @@ public class JdbcWritingSubmissionRepository implements WritingSubmissionReposit
         }
     }
 
-    /** The overall band lives in its own column; the JSON keeps the criteria and feedback. */
+    /**
+     * The overall band lives in its own column; the JSON keeps the criteria and feedback. A grade stored before short
+     * writing has no {@code checklist} or {@code rewrite}, which read as empty.
+     */
     private record StoredGrade(List<WritingGrade.Criterion> criteria, List<WritingGrade.Correction> corrections,
                                String summary, List<WritingGrade.StudyPoint> studyPoints, String judgmentVersion,
                                String model, List<WritingGrade.AppliedBandLimit> bandLimits,
                                List<WritingGrade.Priority> priorities,
                                List<WritingGrade.ErrorExample> errorExamples, WritingGrade.Task1Checks task1Checks,
                                WritingGrade.Task2Checks task2Checks,
-                               List<WritingGrade.KnowledgeJudgment> taskKnowledgePointJudgments) {}
+                               List<WritingGrade.KnowledgeJudgment> taskKnowledgePointJudgments,
+                               List<WritingGrade.ChecklistJudgment> checklist, String rewrite) {}
 }

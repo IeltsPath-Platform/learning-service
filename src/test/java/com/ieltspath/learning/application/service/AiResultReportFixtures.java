@@ -28,6 +28,12 @@ public final class AiResultReportFixtures {
                 null, null, List.of(), knowledgePoints);
     }
 
+    /** As above, for a prompt that names its question, so an essay on it can be the one that counts. */
+    public static EssayPrompt prompt(UUID questionVersionId, UUID questionId, List<UUID> knowledgePoints) {
+        return new EssayPrompt(questionVersionId, "Some people think... Discuss.", "TASK_2", 250, new BigDecimal("6.0"),
+                null, null, List.of(), knowledgePoints, questionId);
+    }
+
     /** A grade below the pass band whose criteria are evidence for the given knowledge points, one each. */
     public static WritingGrade grade(UUID... criterionPoints) {
         List<WritingGrade.Criterion> criteria = new ArrayList<>();

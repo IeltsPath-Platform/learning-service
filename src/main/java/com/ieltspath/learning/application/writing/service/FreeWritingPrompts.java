@@ -33,7 +33,11 @@ public class FreeWritingPrompts {
         }
         Item item = ItemGrading.orderedItems(version).stream()
                 .filter(candidate -> candidate.questionVersionId().equals(questionVersionId))
-                .filter(ItemGrading::isEssay).findFirst()
+                .filter(ItemGrading::isEssay)
+                // A short writing prompt needs its checklist, which free writing never grades against.
+                .filter(candidate -> candidate.answerSpec() == null
+                        || !"SHORT".equals(candidate.answerSpec().get("task")))
+                .findFirst()
                 .orElseThrow(() -> new LearningRequestException(404, "NOT_FOUND",
                         "Không tìm thấy đề bài viết này trong bài luyện tập."));
         return new ResolvedPrompt(item, version.requiredFeatureKey());

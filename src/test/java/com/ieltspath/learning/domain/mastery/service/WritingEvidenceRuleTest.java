@@ -251,6 +251,40 @@ class WritingEvidenceRuleTest {
         assertFalse(rule.derive(List.of(QUESTION_KP), PASS, true, grade).correctByKnowledgePoint().get(QUESTION_KP));
     }
 
+    private static WritingGrade shortGrade(WritingGrade.KnowledgeJudgment... judgments) {
+        var item = new WritingGrade.ChecklistJudgment("OV", QUESTION_KP, WritingGrade.Judgment.NOT_ASSESSED, null, null,
+                null);
+        return new WritingGrade(List.of(), List.of(), "ok", null).withTaskKnowledgePointJudgments(List.of(judgments),
+                List.of(), "chk1").withChecklist(List.of(item), "A rewrite.");
+    }
+
+    @Test
+    void aShortAnswerPointThatWasNotAssessedGetsNoEvidenceWhateverTheAnswerResult() {
+        var grade = shortGrade(taskJudgment(QUESTION_KP, WritingGrade.Judgment.NOT_ASSESSED));
+
+        assertTrue(rule.derive(List.of(QUESTION_KP), null, true, grade).correctByKnowledgePoint().isEmpty());
+        assertTrue(rule.derive(List.of(QUESTION_KP), null, false, grade).correctByKnowledgePoint().isEmpty());
+    }
+
+    @Test
+    void aShortAnswerQuestionPointNotOnTheChecklistGetsNoEvidenceEither() {
+        UUID notOnChecklist = UUID.randomUUID();
+        var grade = shortGrade(taskJudgment(QUESTION_KP, WritingGrade.Judgment.PASS));
+
+        var outcome = rule.derive(List.of(QUESTION_KP, notOnChecklist), null, true, grade);
+
+        assertEquals(Map.of(QUESTION_KP, true), outcome.correctByKnowledgePoint());
+        assertTrue(outcome.criterionKnowledgePoints().isEmpty());
+        assertTrue(outcome.failedCriteria().isEmpty());
+    }
+
+    @Test
+    void aShortAnswerPointTakesItsOwnJudgmentNotTheAnswerResult() {
+        var grade = shortGrade(taskJudgment(QUESTION_KP, WritingGrade.Judgment.FAIL));
+
+        assertFalse(rule.derive(List.of(QUESTION_KP), null, true, grade).correctByKnowledgePoint().get(QUESTION_KP));
+    }
+
     @Test
     void aQuestionPointTheModelDidNotAssessTakesTheEssayResult() {
         var grade = withTaskJudgments(grade(List.of(), List.of()),
@@ -298,6 +332,49 @@ class WritingEvidenceRuleTest {
 
         assertFalse(outcome.correctByKnowledgePoint().get(subPoint));
         assertTrue(outcome.criterionKnowledgePoints().contains(subPoint));
+    }
+
+    @Test
+    void aShortAnswerPointJudgedFailIsAWeakPointWithoutABand() {
+        var grade = shortGrade(taskJudgment(QUESTION_KP, WritingGrade.Judgment.FAIL));
+
+        var failed = rule.derive(List.of(QUESTION_KP), null, false, grade).failedCriteria();
+
+        assertEquals(1, failed.size());
+        assertEquals(QUESTION_KP, failed.getFirst().knowledgePointId());
+        assertEquals("TASK", failed.getFirst().code());
+        assertNull(failed.getFirst().band());
+    }
+
+    @Test
+    void aPassedOrUnassessedJudgmentAddsNoWeakPoint() {
+        var passed = shortGrade(taskJudgment(QUESTION_KP, WritingGrade.Judgment.PASS));
+        var unassessed = shortGrade(taskJudgment(QUESTION_KP, WritingGrade.Judgment.NOT_ASSESSED));
+
+        assertTrue(rule.derive(List.of(QUESTION_KP), null, true, passed).failedCriteria().isEmpty());
+        assertTrue(rule.derive(List.of(QUESTION_KP), null, false, unassessed).failedCriteria().isEmpty());
+    }
+
+    @Test
+    void aFailedJudgmentWithoutACodeUsesTheTaskCode() {
+        var nameless = new WritingGrade.KnowledgeJudgment(QUESTION_KP, null, "Task point", WritingGrade.Judgment.FAIL,
+                "excerpt", "reason");
+        var grade = withTaskJudgments(grade(List.of(), List.of()), nameless);
+
+        var failed = rule.derive(List.of(QUESTION_KP), PASS, true, grade).failedCriteria();
+
+        assertEquals(List.of(WritingEvidenceRule.TASK_JUDGMENT_CODE), failed.stream().map(f -> f.code()).toList());
+    }
+
+    @Test
+    void aPointAlreadyFailedByItsCriterionBandIsNotListedTwice() {
+        var grade = withTaskJudgments(grade(List.of(criterion("CC", "5.0", CC)), List.of()),
+                taskJudgment(CC, WritingGrade.Judgment.FAIL));
+
+        var failed = rule.derive(List.of(CC), PASS, false, grade).failedCriteria();
+
+        assertEquals(1, failed.size());
+        assertEquals(new BigDecimal("5.0"), failed.getFirst().band());
     }
 
     @Test

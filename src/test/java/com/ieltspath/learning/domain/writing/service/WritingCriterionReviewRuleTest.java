@@ -84,6 +84,15 @@ class WritingCriterionReviewRuleTest {
                 Map.of(errorPoint, 3, lr.knowledgePointId(), 3), 2).isEmpty());
     }
 
+    @Test void aPointJudgedFailWithoutABandIsReviewedBeforeEveryBandedCriterion() {
+        var judged = FailedWritingCriterion.judgedFail(UUID.randomUUID(), "TASK");
+
+        var selected = rule.select(List.of(lr, gra, judged), Set.of(),
+                Map.of(lr.knowledgePointId(), 1, gra.knowledgePointId(), 1, judged.knowledgePointId(), 1), 2);
+
+        assertEquals(List.of(judged, gra), selected);
+    }
+
     @Test void theErrorPointDoesNotChangeWhichCriteriaAreWeakest() {
         UUID errorPoint = UUID.randomUUID();
         var weakGra = gra.withReviewPoints(List.of(errorPoint));

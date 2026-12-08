@@ -80,6 +80,7 @@ class LessonWritingIntegrationTest {
     private static final UUID LESSON = UUID.randomUUID();
     private static final UUID EXERCISE_BLOCK = UUID.randomUUID();
     private static final UUID ESSAY_BLOCK = UUID.randomUUID();
+    private static final UUID ESSAY_QUESTION = UUID.randomUUID();
     private static final UUID KP = UUID.randomUUID();
     private static final UUID ESSAY_KP = UUID.randomUUID();
     private static final UUID TR_KP = UUID.randomUUID();
@@ -108,7 +109,7 @@ class LessonWritingIntegrationTest {
     @BeforeEach
     void seed() {
         jdbc.execute("""
-                TRUNCATE review_theory_checks, diagnostic_probes, diagnostic_sessions,review_sets, review_items, lesson_exercise_submissions, kp_evidence, lesson_progress,
+                TRUNCATE writing_counted_prompts, review_theory_checks, diagnostic_probes, diagnostic_sessions,review_sets, review_items, lesson_exercise_submissions, kp_evidence, lesson_progress,
                 topic_progress, knowledge_point_catalog, topic_test_assignments, assessment_result_versions,
                 human_review_outcomes, human_review_requests, lesson_writing_submissions, llm_daily_usage, kp_mastery_profiles,
                 question_attempt_events RESTART IDENTITY
@@ -129,7 +130,7 @@ class LessonWritingIntegrationTest {
         var essay = new LearningContentClient.Block(ESSAY_BLOCK, "EXERCISE", 2, null, null, null,
                 List.of(new LearningContentClient.Question(UUID.randomUUID(), 1, "Should cities plant more trees?",
                         null, Map.of("type", "ESSAY", "task", "TASK_2", "minWords", 250, "passBand", 6.0),
-                        "Model essay", List.of(ESSAY_KP))), "ESSAY");
+                        "Model essay", List.of(ESSAY_KP), null, null, ESSAY_QUESTION)), "ESSAY");
         when(content.getLesson(LESSON)).thenReturn(new LearningContentClient.Lesson(LESSON, TOPIC, "L4",
                 "Essay lesson", null, 1, List.of(KP, ESSAY_KP), List.of(exercise, essay)));
         when(llm.configured()).thenReturn(true);
@@ -270,11 +271,11 @@ class LessonWritingIntegrationTest {
     }
 
     @Test
-    void evidenceIsRecordedForEveryEssayUntilTheBlockIsFirstPassed() {
+    void onlyTheFirstGradedEssayOfAPromptIsEvidenceWhateverTheLaterOnesScore() {
         llmReplies(grade("5"), grade("6.5"), grade("8"));
         for (int i = 0; i < 3; i++) sendEssay(USER, LESSON, ESSAY_BLOCK, UUID.randomUUID(), ESSAY);
 
-        assertEquals(List.of(false, true), jdbc.queryForList(
+        assertEquals(List.of(false), jdbc.queryForList(
                 "SELECT correct FROM kp_evidence WHERE source = 'lesson_writing' ORDER BY ordinal", Boolean.class));
         assertEquals(0, count("review_items"), "essays never insert reviews");
         LessonResult.Block block = essayBlock(getLessonUseCase.execute(USER, LESSON));
@@ -365,7 +366,7 @@ class LessonWritingIntegrationTest {
     }
 
     @Test
-    void theEssayBlockNeverBlocksLessonCompletion() {
+    void theEssayBlockKeepsTheLessonOpenUntilItIsGradedAndIsNeverAnsweredAsAnExercise() {
         var lesson = getLessonUseCase.execute(USER, LESSON);
         assertNull(essayBlock(lesson).latestSubmission());
         assertNull(essayBlock(lesson).sampleAnswer());
@@ -374,9 +375,15 @@ class LessonWritingIntegrationTest {
         var submitted = submitLessonExerciseUseCase.execute(USER, LESSON, EXERCISE_BLOCK, new com.ieltspath.learning.application.curriculum.command
                 .SubmitExerciseCommand(UUID.randomUUID(), List.of(new com.ieltspath.learning.application.curriculum.command
                 .SubmitExerciseCommand.Answer(exercise.questions().getFirst().questionVersionId(), "A"))));
-        assertTrue(submitted.lessonCompleted());
+        assertTrue(submitted.blockPassed());
+        assertFalse(submitted.lessonCompleted(), "the essay block still has to be written and graded");
         assertCode(409, "ESSAY_BLOCK", () -> submitLessonExerciseUseCase.execute(USER, LESSON, ESSAY_BLOCK,
                 new com.ieltspath.learning.application.curriculum.command.SubmitExerciseCommand(UUID.randomUUID(), List.of())));
+
+        llmReplies(grade("5.0"));
+        assertEquals("GRADED", sendEssay(USER, LESSON, ESSAY_BLOCK, UUID.randomUUID(), ESSAY).status());
+        assertEquals("COMPLETED", getLessonUseCase.execute(USER, LESSON).status(),
+                "a graded essay finishes the lesson, passed or not");
     }
 
     @Test
@@ -396,8 +403,8 @@ class LessonWritingIntegrationTest {
         assertEquals(2, jdbc.queryForObject("SELECT revision_no FROM lesson_writing_submissions WHERE id = ?",
                 Integer.class, revised.submissionId()));
         verify(access, times(2)).debit(any(), anyInt(), any(), anyString(), any());
-        // Evidence follows the existing rule: the first essay (5.5, not passed) counted, the 6.5 one passes the block.
-        assertEquals(List.of(false, true), jdbc.queryForList("SELECT correct FROM kp_evidence "
+        // Only the first essay (5.5, not passed) is evidence; its revision passes the block but adds none.
+        assertEquals(List.of(false), jdbc.queryForList("SELECT correct FROM kp_evidence "
                 + "WHERE source = 'lesson_writing' ORDER BY ordinal", Boolean.class));
 
         // A resend of the same revision replays it and charges nothing more.
@@ -419,7 +426,8 @@ class LessonWritingIntegrationTest {
         assertEquals(404, assertThrows(LearningRequestException.class,
                 () -> getEssayHistoryUseCase.execute(OTHER_USER, first.submissionId())).getStatus());
 
-        // The report's evidence shows each essay's version and how much its band moved from the version it revised.
+        // The report lists the answer events, so it shows each essay's version and how much its band moved from the
+        // version it revised, even though only the first essay is mastery evidence (checked above).
         var essayEvidence = learnerReport.execute(USER).knowledgePoints().stream()
                 .filter(point -> point.knowledgeId().equals(ESSAY_KP)).findFirst().orElseThrow().evidence().stream()
                 .filter(entry -> "lesson_writing".equals(entry.source())).toList();
@@ -592,7 +600,7 @@ class LessonWritingIntegrationTest {
         when(content.getTopicSequence()).thenReturn(List.of(new LearningContentClient.Topic(TOPIC, "WRITING",
                 "Writing", 900, null, List.of(kp(KP), kp(ESSAY_KP), kp(TR_KP), kp(CC_KP), kp(LR_KP), kp(GRA_KP)),
                 LearningSkill.WRITING, true)));
-        when(content.practiceSetAvailability(anyList(), anyList(), eq(3))).thenReturn(Map.of(LR_KP, 3, GRA_KP, 3));
+        when(content.shortWritingAvailability(anyList(), anyList())).thenReturn(Map.of(LR_KP, 3, GRA_KP, 3));
         topics.execute(USER);
         llmReplies(gradeWithBands("6.0", "6.0", "5.0", "4.5"));
         UUID requestId = UUID.randomUUID();
@@ -614,7 +622,7 @@ class LessonWritingIntegrationTest {
         var revision = sendRevision(USER, original.submissionId(), UUID.randomUUID(), ESSAY);
         assertEquals("GRADED", revision.status());
         assertEquals(0, count("review_items"));
-        verify(content, never()).practiceSetAvailability(anyList(), anyList(), anyInt());
+        verify(content, never()).shortWritingAvailability(anyList(), anyList());
     }
 
     @Test
@@ -627,7 +635,7 @@ class LessonWritingIntegrationTest {
                 "Writing", 900, null, List.of(kp(KP), kp(ESSAY_KP), kp(TR_KP), kp(CC_KP), kp(LR_KP), kp(GRA_KP),
                 new LearningContentClient.KnowledgePoint(wordsKp, "W70_LEXICAL_PRECISION", "Lexical precision",
                         "PROCEDURE", "WRITING", "Choose precise words", true)), LearningSkill.WRITING, true)));
-        when(content.practiceSetAvailability(anyList(), anyList(), eq(3))).thenReturn(Map.of(LR_KP, 3, wordsKp, 3));
+        when(content.shortWritingAvailability(anyList(), anyList())).thenReturn(Map.of(LR_KP, 3, wordsKp, 3));
         topics.execute(USER);
         llmReplies(gradeWithBands("6.0", "6.0", "5.0", "6.0").replace("\"corrections\":[{\"excerpt\":\"Cities should plant more trees\","
                 + "\"suggestion\":\"fix\",\"errorCode\":\"GRAMMAR\"}]", "\"corrections\":[{\"excerpt\":\"Cities should plant more trees\","
@@ -655,7 +663,7 @@ class LessonWritingIntegrationTest {
     }
 
     @Test
-    void aSecondEssayWithTheSameWeakCriterionAddsNoSecondReviewForIt() {
+    void aSecondEssayOnTheSamePromptWithTheSameWeakCriterionAddsNoSecondReviewForIt() {
         UUID wordsKp = UUID.randomUUID(), otherKp = UUID.randomUUID();
         when(content.activeErrorTypes("WRITING")).thenReturn(List.of(
                 new LearningContentClient.ErrorType("WORD_CHOICE", "Word choice", "VOCABULARY", 2, "Choose", wordsKp),
@@ -667,7 +675,7 @@ class LessonWritingIntegrationTest {
                         "PROCEDURE", "WRITING", "d", true),
                 new LearningContentClient.KnowledgePoint(otherKp, "V55_PARAPHRASE_WORDS", "Paraphrase",
                         "PROCEDURE", "WRITING", "d", true)), LearningSkill.WRITING, true)));
-        when(content.practiceSetAvailability(anyList(), anyList(), eq(3))).thenReturn(Map.of(LR_KP, 3, wordsKp, 3, otherKp, 3));
+        when(content.shortWritingAvailability(anyList(), anyList())).thenReturn(Map.of(LR_KP, 3, wordsKp, 3, otherKp, 3));
         topics.execute(USER);
         String first = gradeWithBands("6.0", "6.0", "5.0", "6.0").replace("\"errorCode\":\"GRAMMAR\"", "\"errorCode\":\"WORD_CHOICE\"");
         String second = gradeWithBands("6.0", "6.0", "5.0", "6.0").replace("\"errorCode\":\"GRAMMAR\"", "\"errorCode\":\"REPETITION\"");

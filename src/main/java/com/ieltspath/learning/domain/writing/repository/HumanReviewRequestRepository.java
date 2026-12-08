@@ -15,6 +15,12 @@ public interface HumanReviewRequestRepository {
     /** Remembers the request; false when the essay already has one (the first request is kept). */
     boolean insert(UUID submissionId, UUID userId, UUID reviewSubmissionId);
 
+    /**
+     * Marks the request closed: the review was cancelled, or Assessment closed it because nobody graded it. True when this
+     * call closed it; false when it was closed before or there is no request.
+     */
+    boolean close(UUID submissionId);
+
     /** The learner's requests, newest first, one page: {@code offset} rows are skipped and at most {@code limit} returned. */
     List<Requested> findByUser(UUID userId, int limit, int offset);
 

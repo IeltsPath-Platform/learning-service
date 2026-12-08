@@ -452,6 +452,48 @@ class RestLearningContentClientTest {
     }
 
     @Test
+    void asksForShortWritingSetsAndKeepsOnlyTheOneQuestionPrompts() {
+        requestWithCorrelation("short-writing-search");
+        server.expect(requestTo(INTERNAL_PATH + "/practice-sets/search"))
+                .andExpect(method(HttpMethod.POST))
+                .andExpect(content().json("""
+                        {"knowledgePointId":"20000000-0000-4000-8000-000000000003",
+                         "excludePackageIds":["20000000-0000-4000-8000-000000000301"],
+                         "minQuestions":1,"limit":5,"shortWritingOnly":true}
+                        """))
+                .andRespond(withSuccess("""
+                        [{"packageId":"20000000-0000-4000-8000-000000000501",
+                          "packageVersionId":"20000000-0000-4000-8000-000000000601",
+                          "code":"PS-KP1-A","questionCount":4,"matchedQuestionCount":3},
+                         {"packageId":"20000000-0000-4000-8000-000000000502",
+                          "packageVersionId":"20000000-0000-4000-8000-000000000602",
+                          "code":"PS-WR-AGR-1","questionCount":1,"matchedQuestionCount":1}]
+                        """, MediaType.APPLICATION_JSON));
+
+        var sets = client.searchShortWritingSets(KP_ID, List.of(PACKAGE_ID), 5);
+
+        assertEquals(List.of("PS-WR-AGR-1"), sets.stream().map(set -> set.code()).toList());
+    }
+
+    @Test
+    void countsShortWritingSetsWithOneQuestionAndTheShortFlag() {
+        requestWithCorrelation("short-writing-availability");
+        server.expect(requestTo(INTERNAL_PATH + "/practice-sets/availability"))
+                .andExpect(method(HttpMethod.POST))
+                .andExpect(content().json("""
+                        {"knowledgePointIds":["20000000-0000-4000-8000-000000000003"],
+                         "excludePackageIds":[],"minQuestions":1,"shortWritingOnly":true}
+                        """))
+                .andRespond(withSuccess("""
+                        {"counts":{"20000000-0000-4000-8000-000000000003":2}}
+                        """, MediaType.APPLICATION_JSON));
+
+        var counts = client.shortWritingAvailability(List.of(KP_ID), List.of());
+
+        assertEquals(2, counts.get(KP_ID));
+    }
+
+    @Test
     void mapsPackageSectionsScoresAndKnowledgePointMappings() {
         server.expect(requestTo(INTERNAL_PATH + "/package-versions/" + VERSION_ID))
                 .andExpect(method(HttpMethod.GET))

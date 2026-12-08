@@ -30,4 +30,10 @@ public interface LessonProgressRepository {
     Map<UUID, Instant> lastStudiedByTopic(UUID userId);
 
     void save(LessonProgress progress);
+
+    /**
+     * Writes the passed blocks and the completion exactly as the aggregate holds them, so a block or a completion taken
+     * back is removed from storage ({@link #save} never clears a stored completion).
+     */
+    void revoke(LessonProgress progress);
 }

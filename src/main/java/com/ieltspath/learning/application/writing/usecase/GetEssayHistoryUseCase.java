@@ -76,9 +76,11 @@ public class GetEssayHistoryUseCase {
                 criterion.code(), criterion.band(),
                 earlier.containsKey(criterion.code()) ? criterion.band().subtract(earlier.get(criterion.code())) : null))
                 .toList();
+        // A short answer has no band, so it has no band change either.
+        boolean banded = before != null && submission.overallBand() != null && before.overallBand() != null;
         return new Version(submission.id(), submission.revisionNo(), submission.wordCount(),
                 submission.overallBand(),
-                before == null ? null : submission.overallBand().subtract(before.overallBand()), criteria,
+                banded ? submission.overallBand().subtract(before.overallBand()) : null, criteria,
                 List.copyOf(errorCodes(submission)));
     }
 

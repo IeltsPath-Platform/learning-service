@@ -54,6 +54,10 @@ public class EssayGrader {
     static final String TEMPLATE_VERSION = "v1";
     static final String TEMPLATE_VERSION_2 = "v2";
     static final String TEMPLATE_VERSION_3 = "v3";
+    /** The template of a short answer; it is read only when one is graded. */
+    static final String SHORT_TEMPLATE_VERSION = "short-v1";
+    static final String SHORT_PROMPT_VERSION = "SHORT_CHECKLIST@1+tpl" + SHORT_TEMPLATE_VERSION;
+    static final int MAX_REWRITE_CHARS = 1500;
     static final String PROMPT_TEMPLATE = loadTemplate(TEMPLATE_VERSION);
     static final String PROMPT_TEMPLATE_2 = loadTemplate(TEMPLATE_VERSION_2);
     static final String PROMPT_TEMPLATE_3 = loadTemplate(TEMPLATE_VERSION_3);
@@ -106,6 +110,8 @@ public class EssayGrader {
     public GradedEssay grade(EssayPrompt prompt, String essay) {
         WritingTask task = WritingTask.parse(prompt.task())
                 .orElseThrow(() -> new WritingGradingException("INVALID_PROMPT"));
+        // A short answer has no rubric and no band: it is checked against the checklist of its prompt alone.
+        if (task == WritingTask.SHORT) return gradeShort(prompt, essay);
         if (task == WritingTask.TASK_1 && (prompt.chartFacts() == null || prompt.chartFacts().isBlank())) {
             throw new WritingGradingException("INVALID_PROMPT");
         }
@@ -155,6 +161,100 @@ public class EssayGrader {
                 rubric);
         WritingGrade judged = knowledgeJudge.judge(essay, withCriteria, taskPoints, allowedCodes, root.path("judgments"));
         return new GradedEssay(judged.withModel(model), promptVersion);
+    }
+
+    /**
+     * One LLM request for a short answer: a judgment per checklist item, a rewrite and the language corrections. The
+     * rubric is never read. A reply that is not an object with a {@code judgments} array naming at least one checklist
+     * code is an invalid grade, which costs the learner nothing.
+     */
+    private GradedEssay gradeShort(EssayPrompt prompt, String essay) {
+        if (prompt.checklist().isEmpty()) throw new WritingGradingException("INVALID_PROMPT");
+        List<ErrorType> errorTypes;
+        try {
+            errorTypes = content.activeErrorTypes("WRITING");
+        } catch (LearningRequestException exception) {
+            throw new WritingGradingException("RUBRIC_UNAVAILABLE");
+        }
+        if (errorTypes == null) throw new WritingGradingException("RUBRIC_UNAVAILABLE");
+        List<ErrorType> taskErrorTypes = appliesTo(errorTypes, WritingTask.SHORT);
+        Map<String, ErrorType> allowedCodes = taskErrorTypes.stream().filter(Objects::nonNull)
+                .filter(error -> error.code() != null).collect(Collectors.toMap(ErrorType::code, error -> error,
+                        (first, ignored) -> first));
+        Supplier<Map<UUID, LearningContentClient.KnowledgePoint>> catalog = memoized(this::knowledgePointCatalog);
+        List<EssayKnowledgeJudge.TaskPoint> points = EssayKnowledgeJudge.taskPoints(prompt, catalog);
+        String system = shortSystemPrompt(prompt, taskErrorTypes, points);
+        String user = shortUserPrompt(essay);
+        JsonNode root;
+        try {
+            root = readObject(llm.completeJson(system, user));
+        } catch (LlmUnavailableException exception) {
+            throw new WritingGradingException("LLM_UNAVAILABLE");
+        }
+        if (root == null || !root.path("judgments").isArray() || !namesAChecklistCode(root.get("judgments"), prompt)) {
+            throw new WritingGradingException("INVALID_GRADE");
+        }
+        List<WritingGrade.Correction> corrections = corrections(root.path("corrections"), essay, allowedCodes, catalog,
+                true);
+        String rewrite = root.path("rewrite").isTextual() ? root.get("rewrite").asText().trim() : "";
+        // A rewrite is English text for the learner to read; one that came back in Vietnamese is an instruction, not a rewrite.
+        String shownRewrite = rewrite.isBlank() || VIETNAMESE.matcher(rewrite).find() ? null
+                : truncate(rewrite, MAX_REWRITE_CHARS);
+        WritingGrade parsed = new WritingGrade(List.of(), corrections,
+                truncate(root.path("summary").asText(""), MAX_SUMMARY_CHARS), null, List.of(), null, null, List.of(),
+                List.of(), List.of(), null, null, List.of(), List.of(), null);
+        WritingGrade judged = knowledgeJudge.judgeChecklist(essay, parsed, prompt, points, allowedCodes,
+                root.get("judgments"), shownRewrite);
+        return new GradedEssay(judged.withModel(model), SHORT_PROMPT_VERSION);
+    }
+
+    private static boolean namesAChecklistCode(JsonNode judgments, EssayPrompt prompt) {
+        Set<String> codes = prompt.checklist().stream().map(EssayPrompt.ChecklistItem::code)
+                .collect(Collectors.toSet());
+        for (JsonNode entry : judgments) {
+            if (entry.isObject() && entry.path("code").isTextual() && codes.contains(entry.get("code").asText())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** The task, the checklist and the rules; the learner's answer is never part of it. */
+    static String shortSystemPrompt(EssayPrompt prompt, List<ErrorType> errorTypes,
+                                    List<EssayKnowledgeJudge.TaskPoint> points) {
+        Map<UUID, EssayKnowledgeJudge.TaskPoint> pointById = new HashMap<>();
+        points.forEach(point -> pointById.put(point.id(), point));
+        String checklist = prompt.checklist().stream().map(item -> {
+            EssayKnowledgeJudge.TaskPoint point = item.knowledgePointId() == null ? null
+                    : pointById.get(item.knowledgePointId());
+            return "- " + item.code() + ": " + item.criterion()
+                    + (point == null ? "" : " (knowledge point: " + point.code() + " — " + point.name() + ")");
+        }).collect(Collectors.joining("\n"));
+        String errorCodes = errorTypes.stream().filter(error -> error.code() != null)
+                .sorted(Comparator.comparing(ErrorType::code))
+                .map(error -> error.code() + " — " + error.name() + ": " + modelText(error))
+                .collect(Collectors.joining("\n"));
+        String chartFacts = prompt.chartFacts() == null || prompt.chartFacts().isBlank() ? ""
+                : "Chart facts (the only correct information about the chart; the learner did not write them, so never quote them):\n<chart_facts>\n"
+                + neutralize(prompt.chartFacts(), "chart_facts") + "\n</chart_facts>\n";
+        return ShortTemplate.TEXT.replace("{{task_text}}", prompt.stem() == null ? "" : prompt.stem())
+                .replace("{{format}}", prompt.format() == null ? "PARAGRAPH" : prompt.format())
+                .replace("{{min_words}}", String.valueOf(prompt.minWords()))
+                .replace("{{max_words}}", String.valueOf(prompt.maxWords()))
+                .replace("{{chart_facts}}", chartFacts)
+                .replace("{{checklist}}", checklist)
+                .replace("{{error_codes}}", errorCodes.isBlank() ? "(none)" : errorCodes);
+    }
+
+    /** The answer as data: inside {@code <essay>}, with any closing tag it contains made harmless. */
+    static String shortUserPrompt(String essay) {
+        return "Word count of the answer: " + WritingScore.countWords(essay) + "\n\n<essay>\n"
+                + neutralize(essay, "essay") + "\n</essay>";
+    }
+
+    /** Loaded on first use, so a missing template can only stop short writing, never the other essays. */
+    private static final class ShortTemplate {
+        static final String TEXT = loadTemplate(SHORT_TEMPLATE_VERSION);
     }
 
     /** Templates from the second on ask for taskChecks and the corrections with reasons and certainty. */

@@ -124,9 +124,12 @@ public interface LearningContentClient
             this(code, name, category, severity, fixHint, null);
         }
 
-        /** Whether a Writing grader for the given task (TASK_1 or TASK_2) may use this code. */
+        /**
+         * Whether a Writing grader for the given task may use this code. A short writing prompt accepts every approved
+         * code: Content only scopes a code to the two IELTS tasks.
+         */
         public boolean appliesToWritingTask(String task) {
-            return writingTasks.isEmpty() || writingTasks.contains(task);
+            return "SHORT".equals(task) || writingTasks.isEmpty() || writingTasks.contains(task);
         }
     }
 
@@ -312,10 +315,20 @@ public interface LearningContentClient
         }
     }
 
-    /** {@code assets} are the images of an essay question; Content omits them elsewhere. */
+    /**
+     * {@code assets} are the images of an essay question; Content omits them elsewhere. {@code questionId} is the
+     * question that all versions share; null from a Content that does not send it yet.
+     */
     record Question(UUID questionVersionId, int sortOrder, String stem, List<Option> options,
                     Map<String, Object> answerSpec, String explanation, List<UUID> knowledgePointIds,
-                    List<QuestionAsset> assets, String hint) {
+                    List<QuestionAsset> assets, String hint, UUID questionId) {
+        public Question(UUID questionVersionId, int sortOrder, String stem, List<Option> options,
+                        Map<String, Object> answerSpec, String explanation, List<UUID> knowledgePointIds,
+                        List<QuestionAsset> assets, String hint) {
+            this(questionVersionId, sortOrder, stem, options, answerSpec, explanation, knowledgePointIds, assets, hint,
+                    null);
+        }
+
         public Question(UUID questionVersionId, int sortOrder, String stem, List<Option> options,
                         Map<String, Object> answerSpec, String explanation, List<UUID> knowledgePointIds,
                         List<QuestionAsset> assets) {
@@ -404,11 +417,20 @@ public interface LearningContentClient
     record SectionAudio(UUID assetId, String mediaUrl, Integer durationSeconds, String transcript) {
     }
 
+    /** {@code questionId} is the question that all versions share; null from a Content that does not send it yet. */
     record Item(UUID questionVersionId, int sortOrder, String stem, List<Option> options,
                 Map<String, Object> answerSpec, String explanation, String hint, BigDecimal maxScore,
-                List<KnowledgePointMapping> knowledgePointMappings, String guide, List<WritingImage> images) {
+                List<KnowledgePointMapping> knowledgePointMappings, String guide, List<WritingImage> images,
+                UUID questionId) {
         public Item {
             images = images == null ? List.of() : List.copyOf(images);
+        }
+
+        public Item(UUID questionVersionId, int sortOrder, String stem, List<Option> options,
+                    Map<String, Object> answerSpec, String explanation, String hint, BigDecimal maxScore,
+                    List<KnowledgePointMapping> knowledgePointMappings, String guide, List<WritingImage> images) {
+            this(questionVersionId, sortOrder, stem, options, answerSpec, explanation, hint, maxScore,
+                    knowledgePointMappings, guide, images, null);
         }
 
         public Item(UUID questionVersionId, int sortOrder, String stem, List<Option> options,

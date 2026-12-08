@@ -89,6 +89,11 @@ public class PracticeAnswerSources {
         return graded;
     }
 
+    /** Whether an examiner has already graded this essay and its result been applied. */
+    public boolean hasExaminerResult(UUID submissionId) {
+        return outcomes.resultOf(submissionId).isPresent();
+    }
+
     /**
      * The recorded answer of the attempt, which must be GRADED before the attempt can be submitted. One submission
      * answers every recorded item of the set, so each of them must be one of its questions.

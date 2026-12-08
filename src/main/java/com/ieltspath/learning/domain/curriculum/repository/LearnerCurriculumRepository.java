@@ -9,4 +9,7 @@ public interface LearnerCurriculumRepository {
     LearnerCurriculum find(UUID userId);
 
     void save(LearnerCurriculum curriculum);
+
+    /** Clears the stored pass of one topic ({@link #save} never clears a pass). */
+    void revokePass(UUID userId, UUID topicId);
 }

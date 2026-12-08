@@ -20,7 +20,17 @@ public record WritingSubmissionResponse(UUID submissionId, String status, String
                                         String sampleAnswer, String code, String failureCode, String essayText,
                                         List<BandLimit> bandLimits, DataChecks dataChecks, TaskChecks taskChecks,
                                         List<ErrorGroup> errorGroups, List<Priority> priorities, Revision revision,
-                                        List<KnowledgeJudgment> taskKnowledgePointJudgments) {
+                                        List<KnowledgeJudgment> taskKnowledgePointJudgments,
+                                        List<ChecklistItem> checklist, String rewrite, Boolean countsForMastery) {
+    /**
+     * One checklist item of a short writing answer: whether it was done ({@code judgment} PASS, FAIL or NOT_ASSESSED),
+     * the learner's own words that show it, why, and how to fix a failed one. A short answer has no band and no criteria.
+     * An item that is not {@code required} does not decide whether the answer passes.
+     */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record ChecklistItem(String code, UUID knowledgePointId, String judgment, String excerpt, String reason,
+                                String fix, boolean required) {}
+
     /** Only for an essay sent again: the version it follows and how its error kinds compare with that version. */
     public record Revision(UUID previousSubmissionId, List<String> fixedCodes, List<String> repeatedCodes,
                            List<String> newCodes) {}
@@ -115,7 +125,15 @@ public record WritingSubmissionResponse(UUID submissionId, String status, String
                         point.title(), point.reason(), point.excerpt(), point.practiceKnowledgePointId())).toList(),
                 grade == null ? null : grade.summary(), result.pointsCharged(), result.sampleAnswer(), result.code(),
                 result.failureCode(), result.essayText(), bandLimits(grade), dataChecks(grade), taskChecks(grade),
-                errorGroups(grade), priorities(grade), revision(result), taskJudgments(grade));
+                errorGroups(grade), priorities(grade), revision(result), taskJudgments(grade), checklist(grade),
+                grade == null ? null : grade.rewrite(), result.countsForMastery());
+    }
+
+    /** The checklist of a short writing grade; absent for every other grade. */
+    private static List<ChecklistItem> checklist(WritingGrade grade) {
+        if (grade == null || grade.checklist().isEmpty()) return null;
+        return grade.checklist().stream().map(item -> new ChecklistItem(item.code(), item.knowledgePointId(),
+                item.judgment().name(), item.excerpt(), item.reason(), item.fix(), item.required())).toList();
     }
 
     /** The judgments of the question's own knowledge points; absent for grades made before they were asked for. */

@@ -1,6 +1,8 @@
 package com.ieltspath.learning.infrastructure.client;
 
 import com.ieltspath.learning.application.shared.exception.LearningRequestException;
+import com.ieltspath.learning.application.writing.port.HumanReviewClient.ChecklistItem;
+import com.ieltspath.learning.application.writing.port.HumanReviewClient.ChecklistMark;
 import com.ieltspath.learning.application.writing.port.HumanReviewClient.CreateReview;
 import com.ieltspath.learning.application.writing.port.HumanReviewClient.PromptImage;
 import org.junit.jupiter.api.AfterEach;
@@ -78,6 +80,54 @@ class RestHumanReviewClientTest {
                 .andRespond(withSuccess("{\"reviewSubmissionId\":\"" + review + "\"}", MediaType.APPLICATION_JSON));
 
         client.createReview(request());
+        server.verify();
+    }
+
+    @Test
+    void aShortWritingReviewSendsItsChecklistAndNoRubric() {
+        UUID review = UUID.randomUUID();
+        server.expect(requestTo("http://assessment/internal/assessments/human-reviews"))
+                .andExpect(jsonPath("$.task").value("SHORT"))
+                .andExpect(jsonPath("$.rubric").doesNotExist())
+                .andExpect(jsonPath("$.promptSnapshot.stem").value("stem"))
+                .andExpect(jsonPath("$.promptSnapshot.checklist.length()").value(2))
+                .andExpect(jsonPath("$.promptSnapshot.checklist[0].code").value("OV_TREND"))
+                .andExpect(jsonPath("$.promptSnapshot.checklist[0].criterion").value("States the trend"))
+                .andExpect(jsonPath("$.promptSnapshot.checklist[1].code").value("DATA_FIG"))
+                .andRespond(withSuccess("{\"reviewSubmissionId\":\"" + review + "\"}", MediaType.APPLICATION_JSON));
+
+        assertEquals(review, client.createReview(new CreateReview(UUID.randomUUID(), UUID.randomUUID(),
+                UUID.randomUUID(), "LESSON", "SHORT", "stem", java.util.List.of(), "essay", null, null, examiner,
+                java.util.List.of(new ChecklistItem("OV_TREND", "States the trend"),
+                        new ChecklistItem("DATA_FIG", "Quotes a figure")))));
+        server.verify();
+    }
+
+    @Test
+    void aRubricReviewLeavesTheChecklistOut() {
+        UUID review = UUID.randomUUID();
+        server.expect(requestTo("http://assessment/internal/assessments/human-reviews"))
+                .andExpect(jsonPath("$.rubric.code").value("IELTS_WRITING"))
+                .andExpect(jsonPath("$.promptSnapshot.checklist").doesNotExist())
+                .andRespond(withSuccess("{\"reviewSubmissionId\":\"" + review + "\"}", MediaType.APPLICATION_JSON));
+
+        client.createReview(request());
+        server.verify();
+    }
+
+    @Test
+    void theChecklistJudgmentsOfAShortReviewAreReadBack() {
+        UUID review = UUID.randomUUID();
+        server.expect(requestTo("http://assessment/internal/assessments/human-reviews/" + review))
+                .andRespond(withSuccess("{\"reviewSubmissionId\":\"" + review + "\",\"status\":\"DONE\",\"errorCodes\":[],"
+                        + "\"checklist\":[{\"code\":\"OV_TREND\",\"judgment\":\"PASS\"},"
+                        + "{\"code\":\"DATA_FIG\",\"judgment\":\"FAIL\"}]}", MediaType.APPLICATION_JSON));
+
+        var read = client.fetchReview(review, UUID.randomUUID());
+
+        assertEquals(java.util.List.of(new ChecklistMark("OV_TREND", "PASS"), new ChecklistMark("DATA_FIG", "FAIL")),
+                read.checklist());
+        assertEquals(null, read.band());
         server.verify();
     }
 

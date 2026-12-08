@@ -8,8 +8,10 @@ import org.springframework.stereotype.Repository;
 import java.sql.Array;
 import java.sql.SQLException;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 @Repository
@@ -55,6 +57,18 @@ public class JdbcAssessmentEssayLookup implements AssessmentEssayLookup {
                 row.getInt("result_version"), row.getObject("result_id", UUID.class),
                 row.getObject("item_result_id", UUID.class), uuids(row.getArray("knowledge_point_ids"))))
                 .stream().findFirst();
+    }
+
+    @Override
+    public Set<UUID> essayQuestionVersions(UUID userId, UUID attemptId) {
+        return new HashSet<>(jdbc.query("""
+                SELECT DISTINCT p.item ->> 'question_version_id' AS question_version_id
+                FROM essay_grading_jobs j
+                CROSS JOIN LATERAL jsonb_array_elements(j.payload -> 'data' -> 'items') AS p(item)
+                WHERE j.user_id = :userId AND j.attempt_id = :attemptId
+                  AND p.item ->> 'question_version_id' IS NOT NULL
+                """, new MapSqlParameterSource().addValue("userId", userId).addValue("attemptId", attemptId),
+                (row, index) -> UUID.fromString(row.getString("question_version_id"))));
     }
 
     private static List<UUID> uuids(Array array) throws SQLException {
