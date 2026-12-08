@@ -50,7 +50,8 @@ class ApplyPlacementResultUseCaseTest {
             mock(com.ieltspath.learning.application.writing.port.AssessmentEssayLookup.class),
             com.ieltspath.learning.application.writing.service.InMemoryCountedPrompts.counting(),
             new com.ieltspath.learning.application.mastery.service.WritingObjectiveFilter(
-                    mock(com.ieltspath.learning.domain.mastery.repository.KnowledgePointCatalogRepository.class)));
+                    mock(com.ieltspath.learning.domain.mastery.repository.KnowledgePointCatalogRepository.class)),
+            mock(com.ieltspath.learning.application.mockexam.usecase.RefundMockExamFeeUseCase.class));
     private final UUID user = UUID.randomUUID();
     private final Instant completed = Instant.parse("2026-10-06T10:00:00Z");
 

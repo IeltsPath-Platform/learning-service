@@ -19,4 +19,9 @@ public interface TestPackageContent {
     default List<PlacementPackage> getPlacementPackages() {
         return List.of();
     }
+
+    /** Published mock exams, each with its current published version. */
+    default List<LearningContentClient.MockPackage> getMockPackages() {
+        return List.of();
+    }
 }

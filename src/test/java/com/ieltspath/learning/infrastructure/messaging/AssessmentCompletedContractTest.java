@@ -36,5 +36,26 @@ class AssessmentCompletedContractTest {
                         List.of(new AssessmentResult.KnowledgePointJudgment(kp, "FAIL")), 4200L, "PARAPHRASE_TRAP"),
                 new AssessmentResult.ItemResult(essay, essayQuestion, null, BigDecimal.ONE, BigDecimal.TEN, List.of())),
                 new BigDecimal("6.5")), parsed);
+        assertEquals(false, parsed.partial());
+    }
+
+    @Test
+    void aMockExamThatCouldNotBeFullyGradedIsReadAsPartialAndAnOlderPayloadAsComplete() throws Exception {
+        ObjectMapper json = new ObjectMapper().registerModule(new JavaTimeModule())
+                .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
+        Instant at = Instant.parse("2026-12-07T09:10:00Z");
+        UUID user = UUID.randomUUID(), attempt = UUID.randomUUID();
+        var partial = new AssessmentCompletedV2(UUID.randomUUID(), AssessmentCompletedV2.EVENT_TYPE, at,
+                AssessmentCompletedV2.SOURCE, new AssessmentCompletedV2.Data(user, null, UUID.randomUUID(), attempt,
+                UUID.randomUUID(), 1, "MOCK", "COMPLETED", at, null, List.of(), Boolean.TRUE));
+        var whole = new AssessmentCompletedV2(UUID.randomUUID(), AssessmentCompletedV2.EVENT_TYPE, at,
+                AssessmentCompletedV2.SOURCE, new AssessmentCompletedV2.Data(user, null, UUID.randomUUID(), attempt,
+                UUID.randomUUID(), 1, "MOCK", "COMPLETED", at, new BigDecimal("6.5"), List.of()));
+        var parser = new AssessmentCompletedParser(json);
+
+        assertEquals(true, parser.parse(json.writeValueAsBytes(partial)).partial());
+        assertEquals(false, parser.parse(json.writeValueAsBytes(whole)).partial());
+        // The field is left out of the payload unless it is true, so other consumers see the payload they always did.
+        assertEquals(false, json.readTree(json.writeValueAsBytes(whole)).get("data").has("partial"));
     }
 }

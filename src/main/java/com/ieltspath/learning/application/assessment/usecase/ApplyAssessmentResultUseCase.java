@@ -3,6 +3,7 @@ package com.ieltspath.learning.application.assessment.usecase;
 import com.ieltspath.learning.application.assessment.command.AssessmentResult.ItemResult;
 import com.ieltspath.learning.application.assessment.command.AssessmentResult.KnowledgePointJudgment;
 import com.ieltspath.learning.application.assessment.command.AssessmentResult;
+import com.ieltspath.learning.application.mockexam.usecase.RefundMockExamFeeUseCase;
 import com.ieltspath.learning.application.assessment.port.AssessmentResultLog;
 import com.ieltspath.learning.application.assessment.service.CourseOutcomeService;
 import com.ieltspath.learning.application.assessment.service.PlacementAssignmentCompleter;
@@ -53,7 +54,7 @@ import java.util.UUID;
 @Service
 public class ApplyAssessmentResultUseCase {
     private static final Logger log = LoggerFactory.getLogger(ApplyAssessmentResultUseCase.class);
-    private static final Set<String> REVIEWED_TYPES = Set.of("TOPIC_GATE", "COURSE_GATE", "MOCK", "QUIZ");
+    private static final Set<String> REVIEWED_TYPES = Set.of("TOPIC_GATE", "COURSE_GATE", "MOCK");
 
     private final LearnerLock lock;
     private final KnowledgeEvidenceRepository evidence;
@@ -72,6 +73,7 @@ public class ApplyAssessmentResultUseCase {
     private final AssessmentEssayLookup essays;
     private final WritingMasteryCounting counting;
     private final WritingObjectiveFilter writingFilter;
+    private final RefundMockExamFeeUseCase mockFeeRefund;
     private final Clock clock = Clock.systemUTC();
     private com.ieltspath.learning.domain.shared.repository.DeletedUserRepository deletedUsers;
 
@@ -89,10 +91,12 @@ public class ApplyAssessmentResultUseCase {
                                         PlacementAssignmentCompleter assignmentCompleter,
                                         QuestionEvents questionEvents, MasteryProfileUpdater masteryProfiles,
                                         CourseOutcomeService outcomes, AssessmentEssayLookup essays,
-                                        WritingMasteryCounting counting, WritingObjectiveFilter writingFilter) {
+                                        WritingMasteryCounting counting, WritingObjectiveFilter writingFilter,
+                                        RefundMockExamFeeUseCase mockFeeRefund) {
         this.writingFilter = writingFilter;
         this.essays = essays;
         this.counting = counting;
+        this.mockFeeRefund = mockFeeRefund;
         this.practiceAssignments = practiceAssignments;
         this.assignmentCompleter = assignmentCompleter;
         this.outcomes = outcomes;
@@ -138,6 +142,8 @@ public class ApplyAssessmentResultUseCase {
                     QuestionEventSource.ASSESSMENT, item.itemResultId(), result.attemptId(), true, null));
         }
         questionEvents.record(items);
+        // A mock exam that could not be fully graded costs the learner nothing; what was graded still counts below.
+        if ("MOCK".equals(result.assessmentType()) && result.partial()) mockFeeRefund.execute(result.attemptId());
         if ("PLACEMENT".equals(result.assessmentType())) {
             applyPlacement(result);
             return;

@@ -43,6 +43,7 @@ public class UserDeletionJobWorker {
             "course_outcomes",
             "course_study_activity",
             "learner_course_unlocks",
+            "mock_exam_starts",
             "kp_mastery_profiles",
             "assessment_result_versions",
             "remediation_flags",

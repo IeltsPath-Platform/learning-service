@@ -60,7 +60,8 @@ class ApplyAssessmentEssayCountingTest {
             mock(CourseTestAssignmentRepository.class), mock(PracticeTestAssignmentRepository.class),
             mock(PlacementAssignmentCompleter.class), mock(QuestionEvents.class), mock(MasteryProfileUpdater.class),
             mock(CourseOutcomeService.class), essays, InMemoryCountedPrompts.countingOver(counted),
-            new WritingObjectiveFilter(catalog));
+            new WritingObjectiveFilter(catalog),
+            mock(com.ieltspath.learning.application.mockexam.usecase.RefundMockExamFeeUseCase.class));
 
     private final UUID user = UUID.randomUUID();
     private final UUID essayQuestion = UUID.randomUUID(), choiceQuestion = UUID.randomUUID();

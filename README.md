@@ -50,6 +50,8 @@ show available bands and the optional placement recommendation, then group topic
 | GET | `/placement-test/options` | CUSTOMER only; returns available exam counts by pool, the rolling-24-hour limit and remaining assignments, latest placement status/band, and the open assignment if any. |
 | POST | `/placement-test/assignments` | CUSTOMER only; `{ "pool": "BAND_0_3" | "BAND_3_5" | "BAND_5_9" }` returns a pool-matched assignment. Reuses a recent open assignment for 15 minutes; the Learning assignment quota is three per rolling 24 hours. |
 | POST | `/placement-test/assignments/{id}/release` | CUSTOMER only; releases an owned incomplete assignment when it cannot be used (`204`). Released assignments do not count toward the Learning quota. |
+| GET | `/mock-exams` | CUSTOMER only; the published mock exams with `premium`, `pointCost` (`learning.mock-exam.free-point-cost`, 12 for Free, 0 for Premium) and each exam's `premiumOnly`. |
+| POST | `/mock-exams/starts` | CUSTOMER only; header `Idempotency-Key`, body `{packageVersionId}`. Asks Assessment what it would refuse, takes the fee, then has Assessment open the exam; returns `{attemptId, alreadyOpen, pointsCharged}`. A start refused after the fee is refunded. When a mock result arrives as partial, the fee is refunded too (reference type `MOCK_EXAM`). Errors in `docs/contracts/mock-exam-v1.md`. |
 | GET | `/courses` | CUSTOMER only; returns courses by band with placement-based `recommended`, topic counts, course-test `testStatus`, skill/combo prices, available and unlocked skills, combo payable price, and current `premium` status. Reconciles pending unlock debits first; Access outages leave pending purchases for retry and report `premium: false`. The placement test is optional. |
 | POST | `/courses/{id}/unlocks` | CUSTOMER only; `{ "target": "READING" | "LISTENING" | "WRITING" | "SPEAKING" | "COMBO" }` plus UUID `Idempotency-Key` buys a skill or band combo with Points. Unlock intent is durable before debit and replayed safely after failures. |
 | GET | `/topics` | One Content `topic-sequence` read refreshes the shared KP catalog and the user's topic order; returns `skill`, `course`, `hasTopicTest`, statuses and completed lesson counts. Each course skill has an independent topic sequence. |
@@ -282,7 +284,7 @@ under the user lock and acknowledged after commit: versions are idempotent per a
 the attempt's `assessment` evidence. Equal or older versions are ignored. No learning goal or existing learning
 progress is required, and the consumer makes no HTTP calls. `TOPIC_GATE` selects the latest assignment for the same
 user/package version with `consumed_at IS NULL` and `assigned_at <= completed_at`, consumes it even on failure and
-passes the topic at 70% (one way); `TOPIC_GATE`, `MOCK`, `OFFICIAL_PRACTICE` and `QUIZ`
+passes the topic at 70% (one way); `TOPIC_GATE`, `MOCK` and `OFFICIAL_PRACTICE`
 reevaluate reviews; `PLACEMENT` only records its version. Contract violations and the last failed attempt go to the
 DLQ with header `x-learning-failure`. Settings: `LEARNING_RETRY_DELAY_MS` (30 s), `LEARNING_MAX_DELIVERY_ATTEMPTS`
 (5), `LEARNING_CONSUMER_ENABLED` (true).
