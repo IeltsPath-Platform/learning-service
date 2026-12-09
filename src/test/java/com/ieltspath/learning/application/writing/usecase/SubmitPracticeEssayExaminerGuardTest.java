@@ -96,4 +96,18 @@ class SubmitPracticeEssayExaminerGuardTest {
         when(essays.save(any())).thenThrow(new IllegalStateException("stored"));
         assertThrows(IllegalStateException.class, () -> useCase.execute(USER, ATTEMPT, QUESTION, UUID.randomUUID(), "A new essay"));
     }
+
+    @Test
+    void anUncertainExaminerDeliveryStillHoldsTheQuestion() {
+        WritingSubmission waiting = sentToExaminer();
+        when(essays.latestForPractice(USER, ATTEMPT)).thenReturn(Map.of(QUESTION, waiting));
+        var sends = mock(com.ieltspath.learning.domain.shared.repository.ExaminerFallbackRepository.class);
+        when(sends.find(waiting.id())).thenReturn(Optional.of(new com.ieltspath.learning.domain.shared.repository.ExaminerFallbackRepository.Send(
+                waiting.id(), USER, "WRITING", java.time.LocalDate.now(), 3)));
+        useCase.setFallbackSends(sends);
+        var refused = assertThrows(LearningRequestException.class,
+                () -> useCase.execute(USER, ATTEMPT, QUESTION, UUID.randomUUID(), "A new essay"));
+        assertEquals("EXAMINER_REVIEW_PENDING", refused.getCode());
+        verify(essays, never()).save(any());
+    }
 }

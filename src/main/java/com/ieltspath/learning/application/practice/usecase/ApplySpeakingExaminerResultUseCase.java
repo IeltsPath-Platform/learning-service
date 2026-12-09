@@ -80,6 +80,12 @@ public class ApplySpeakingExaminerResultUseCase {
     private final TransactionTemplate transaction;
     private final SpeakingEvidenceRule rule = new SpeakingEvidenceRule();
     private final int limit;
+    private com.ieltspath.learning.domain.shared.repository.ExaminerFallbackRepository fallbackSends;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setFallbackSends(com.ieltspath.learning.domain.shared.repository.ExaminerFallbackRepository sends) {
+        this.fallbackSends = sends;
+    }
     private com.ieltspath.learning.domain.shared.repository.DeletedUserRepository deletedUsers;
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
@@ -128,6 +134,17 @@ public class ApplySpeakingExaminerResultUseCase {
      */
     public boolean execute(HumanReviewResult result) {
         UUID learnerId = result.learnerId();
+        if (deletedUsers != null && deletedUsers.isDeleted(learnerId)) return true;
+        if (fallbackSends != null && fallbackSends.find(result.sourceSubmissionId())
+                .filter(send -> send.userId().equals(learnerId) && "SPEAKING".equals(send.skill())).isPresent()) {
+            transaction.executeWithoutResult(status -> {
+                lock.lock(learnerId);
+                if (requests.findReviewId(result.sourceSubmissionId()).isEmpty()
+                        && fallbackSends.find(result.sourceSubmissionId()).isPresent()) {
+                    requests.insert(result.sourceSubmissionId(), learnerId, result.reviewSubmissionId());
+                }
+            });
+        }
         Optional<UUID> asked = requests.findSubmissionId(result.reviewSubmissionId(), learnerId);
         if (asked.isEmpty()) return false;
         if (!asked.get().equals(result.sourceSubmissionId())) {

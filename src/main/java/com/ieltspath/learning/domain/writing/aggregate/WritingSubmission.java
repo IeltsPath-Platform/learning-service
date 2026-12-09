@@ -32,7 +32,7 @@ public final class WritingSubmission {
     private final String essayText;
     private final int wordCount;
     private final EssayPrompt prompt;
-    private final int pointCost;
+    private int pointCost;
     private WritingSubmissionStatus status;
     private WritingSubmissionStatus persistedStatus;
     private String failureCode;
@@ -201,6 +201,27 @@ public final class WritingSubmission {
         status = GRADING;
         failureCode = null;
         gradingStartedAt = Objects.requireNonNull(now, "now");
+    }
+
+    public boolean canRequestExaminerFallback() {
+        return canRequestExaminerFallback(status, failureCode);
+    }
+
+    public static boolean canRequestExaminerFallback(WritingSubmissionStatus status, String failureCode) {
+        return status == FAILED && failureCode != null && java.util.Set.of("LLM_UNAVAILABLE", "AI_BUSY", "INVALID_GRADE",
+                "INVALID_PROMPT", "RUBRIC_UNAVAILABLE", "PROMPT_VERSION_UNAVAILABLE", ABANDONED).contains(failureCode);
+    }
+
+    public void requestExaminerFallback() {
+        if (!canRequestExaminerFallback()) throw new IllegalStateException("Bài này không gửi giáo viên chấm miễn phí được.");
+        status = AWAITING_EXAMINER;
+        pointCost = 0;
+    }
+
+    public void refuseExaminerFallback(int originalPointCost) {
+        require(AWAITING_EXAMINER);
+        status = FAILED;
+        pointCost = originalPointCost;
     }
 
     /** GRADING → FAILED; nothing is charged. */

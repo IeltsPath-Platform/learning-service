@@ -120,7 +120,7 @@ public class SubmitLessonEssayUseCase {
             if (submission.status() == WritingSubmissionStatus.PAYMENT_PENDING) return settle(submission);
         }
         boolean premium = flow.premiumLearner();
-        flow.requireGraderAvailable();
+        boolean unavailable = flow.graderUnavailable();
 
         Lesson lesson = content.getLesson(lessonId);
         Block block = lesson.blocks().stream()
@@ -133,11 +133,16 @@ public class SubmitLessonEssayUseCase {
         // An essay is stored only for a prompt that names its question, so what counts is never decided on a guess.
         EssayPrompt prompt = EssayPrompts.countable(EssayPrompts.of(block.questions().getFirst()));
         int words = flow.validate(prompt, essayText);
-        flow.requireBalance(premium);
+        if (!unavailable) flow.requireBalance(premium);
 
         LessonAccess.Remote remote = access.load(userId, lesson);
-        WritingSubmission grading = transaction.execute(status -> startGrading(userId, remote, block, prompt, requestId,
-                essayText, words, revising, premium));
+        WritingSubmission grading = transaction.execute(status -> {
+            WritingSubmission saved = startGrading(userId, remote, block, prompt, requestId,
+                essayText, words, revising, premium);
+            if (unavailable) flow.preserveUnavailable(saved, true);
+            return saved;
+        });
+        if (unavailable) throw EssaySubmissionFlow.gradingUnavailable(grading.id());
         return view.assemble(grading);
     }
 

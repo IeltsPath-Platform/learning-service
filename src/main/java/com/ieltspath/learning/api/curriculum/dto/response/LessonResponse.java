@@ -22,7 +22,7 @@ public record LessonResponse(UUID lessonId, UUID topicId, String code, String ti
             boolean essay = result.essay() != null;
             var latest = result.latestSubmission() == null ? null : new LatestSubmission(
                     result.latestSubmission().id(), result.latestSubmission().status(),
-                    result.latestSubmission().overallBand(), result.latestSubmission().passed());
+                    result.latestSubmission().overallBand(), result.latestSubmission().passed(), result.latestSubmission().examinerFallbackAvailable());
             return new Block(result.blockId(), result.blockType(), result.blockKind(), result.sortOrder(),
                     result.textContent(), result.asset() == null ? null : Asset.from(result.asset()),
                     result.vocabularySenseIds(), result.passed(),
@@ -35,7 +35,7 @@ public record LessonResponse(UUID lessonId, UUID topicId, String code, String ti
     }
 
     @JsonInclude(JsonInclude.Include.ALWAYS)
-    public record LatestSubmission(UUID id, String status, BigDecimal overallBand, Boolean passed) {}
+    public record LatestSubmission(UUID id, String status, BigDecimal overallBand, Boolean passed, boolean examinerFallbackAvailable) {}
 
     /** A media asset has {@code mediaUrl}; {@code transcript} appears only once the lesson is completed. */
     @JsonInclude(JsonInclude.Include.NON_NULL)

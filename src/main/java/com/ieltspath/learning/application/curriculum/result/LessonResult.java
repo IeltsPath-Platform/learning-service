@@ -43,7 +43,11 @@ public record LessonResult(UUID lessonId, UUID topicId, String code, String titl
     }
 
     /** {@code overallBand} and {@code passed} are null unless the submission is GRADED (points debited). */
-    public record LatestSubmission(UUID id, String status, BigDecimal overallBand, Boolean passed) {}
+    public record LatestSubmission(UUID id, String status, BigDecimal overallBand, Boolean passed, boolean examinerFallbackAvailable) {
+        public LatestSubmission(UUID id, String status, BigDecimal overallBand, Boolean passed) {
+            this(id, status, overallBand, passed, false);
+        }
+    }
 
     /**
      * {@code textContent} is passage text; media assets carry {@code mediaUrl}. An audio transcript is set only once

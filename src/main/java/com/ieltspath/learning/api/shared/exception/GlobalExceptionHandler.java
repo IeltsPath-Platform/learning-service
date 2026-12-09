@@ -124,7 +124,11 @@ public class GlobalExceptionHandler {
         boolean entitlementUnavailable = "ENTITLEMENT_UNAVAILABLE".equals(exception.getCode());
         String detail = userFacing(exception.getStatus(), exception.getMessage());
         Map<String, String> details = premiumDenied || entitlementUnavailable
+                || exception.getCode().startsWith("EXAMINER_FALLBACK_") || "CONSENT_REQUIRED".equals(exception.getCode())
                 ? Map.of("code", exception.getCode()) : null;
+        if (exception.getSubmissionId() != null) {
+            details = Map.of("code", exception.getCode(), "submissionId", exception.getSubmissionId().toString());
+        }
         return response.body(new LearningErrorResponse(detail, exception.getCode(), null,
                 exception.getSubmissionId(), exception.getLessonIds(), null, null, details));
     }

@@ -15,7 +15,18 @@ import java.util.UUID;
 public record WritingSubmissionResult(UUID submissionId, String status, String task, Integer wordCount,
                                       BigDecimal overallBand, Boolean passed, WritingGrade grade,
                                       Integer pointsCharged, String sampleAnswer, String code, String failureCode,
-                                      String essayText, Revision revision, Boolean countsForMastery) {
+                                      String essayText, Revision revision, Boolean countsForMastery, boolean examinerFallbackAvailable) {
+    public WritingSubmissionResult(UUID submissionId, String status, String task, Integer wordCount,
+                                   BigDecimal overallBand, Boolean passed, WritingGrade grade, Integer pointsCharged,
+                                   String sampleAnswer, String code, String failureCode, String essayText,
+                                   Revision revision, Boolean countsForMastery) {
+        this(submissionId, status, task, wordCount, overallBand, passed, grade, pointsCharged, sampleAnswer, code,
+                failureCode, essayText, revision, countsForMastery, false);
+    }
+    public WritingSubmissionResult withExaminerFallbackAvailable(boolean available) {
+        return new WritingSubmissionResult(submissionId, status, task, wordCount, overallBand, passed, grade,
+                pointsCharged, sampleAnswer, code, failureCode, essayText, revision, countsForMastery, available);
+    }
     /** For a revision: the version it follows and how its error kinds compare with that version. */
     public record Revision(UUID previousSubmissionId, java.util.List<String> fixedCodes,
                            java.util.List<String> repeatedCodes, java.util.List<String> newCodes) {}
@@ -45,6 +56,6 @@ public record WritingSubmissionResult(UUID submissionId, String status, String t
     /** The same result with its {@code countsForMastery} flag set. */
     public WritingSubmissionResult withCountsForMastery(Boolean counts) {
         return new WritingSubmissionResult(submissionId, status, task, wordCount, overallBand, passed, grade,
-                pointsCharged, sampleAnswer, code, failureCode, essayText, revision, counts);
+                pointsCharged, sampleAnswer, code, failureCode, essayText, revision, counts, examinerFallbackAvailable);
     }
 }

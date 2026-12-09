@@ -59,7 +59,13 @@ public interface HumanReviewClient {
      */
     record CreateReview(UUID requestId, UUID learnerId, UUID sourceSubmissionId, String source, String task,
                         String promptStem, List<PromptImage> images, String essay, String rubricCode, Integer rubricVersion,
-                        UUID examinerId, List<ChecklistItem> checklist, List<ChecklistItem> taskPoints) {
+                        UUID examinerId, List<ChecklistItem> checklist, List<ChecklistItem> taskPoints, String systemReason) {
+        public CreateReview(UUID requestId, UUID learnerId, UUID sourceSubmissionId, String source, String task,
+                            String promptStem, List<PromptImage> images, String essay, String rubricCode,
+                            Integer rubricVersion, UUID examinerId, List<ChecklistItem> checklist, List<ChecklistItem> taskPoints) {
+            this(requestId, learnerId, sourceSubmissionId, source, task, promptStem, images, essay, rubricCode,
+                    rubricVersion, examinerId, checklist, taskPoints, null);
+        }
         public CreateReview {
             images = images == null ? List.of() : List.copyOf(images);
             checklist = checklist == null ? List.of() : List.copyOf(checklist);
@@ -100,7 +106,11 @@ public interface HumanReviewClient {
      */
     record CreateSpeakingReview(UUID requestId, UUID learnerId, UUID sourceSubmissionId, String source, String promptStem,
                                 List<SpeakingRecording> recordings, String rubricCode, Integer rubricVersion,
-                                UUID examinerId) {
+                                UUID examinerId, String systemReason) {
+        public CreateSpeakingReview(UUID requestId, UUID learnerId, UUID sourceSubmissionId, String source, String promptStem,
+                                    List<SpeakingRecording> recordings, String rubricCode, Integer rubricVersion, UUID examinerId) {
+            this(requestId, learnerId, sourceSubmissionId, source, promptStem, recordings, rubricCode, rubricVersion, examinerId, null);
+        }
         public CreateSpeakingReview {
             recordings = recordings == null ? List.of() : List.copyOf(recordings);
         }

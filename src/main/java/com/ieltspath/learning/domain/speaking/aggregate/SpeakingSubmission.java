@@ -28,7 +28,7 @@ public class SpeakingSubmission {
     private final UUID requestId;
     private final UUID packageVersionId;
     private final SpeakingScope scope;
-    private final int pointCost;
+    private int pointCost;
     private final Instant consentAt;
     private final Instant createdAt;
     private final List<SpeakingRecording> recordings;
@@ -163,6 +163,28 @@ public class SpeakingSubmission {
 
     public boolean isForExaminer() {
         return gradingMode == SpeakingGradingMode.EXAMINER;
+    }
+
+    public boolean canRequestExaminerFallback() {
+        return status == SpeakingSubmissionStatus.NEEDS_EXAMINER && hasAllRecordings() && failureCode != null
+                && java.util.Set.of("TRANSCRIPT_TOO_LONG", "RUBRIC_UNUSABLE", "INVALID_GRADE", "SPEECH_RESULT_INVALID",
+                "MAX_ATTEMPTS_REACHED").contains(failureCode);
+    }
+
+    public void requestExaminerFallback(Instant now) {
+        if (!canRequestExaminerFallback()) throw new IllegalStateException("Bài này không gửi giáo viên chấm miễn phí được.");
+        gradingMode = SpeakingGradingMode.EXAMINER;
+        pointCost = 0;
+        status = SpeakingSubmissionStatus.AWAITING_EXAMINER;
+        updatedAt = now;
+    }
+
+    public void refuseExaminerFallback(int originalPointCost, Instant now) {
+        if (status != SpeakingSubmissionStatus.AWAITING_EXAMINER) throw new IllegalStateException("Bài nói này không chờ giáo viên chấm.");
+        gradingMode = SpeakingGradingMode.AI;
+        pointCost = originalPointCost;
+        status = SpeakingSubmissionStatus.NEEDS_EXAMINER;
+        updatedAt = now;
     }
 
     /**

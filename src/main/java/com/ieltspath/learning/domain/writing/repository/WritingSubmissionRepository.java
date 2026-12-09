@@ -97,5 +97,14 @@ public interface WritingSubmissionRepository {
 
     /** The grade of the newest submission is set only when it is GRADED, so a withheld grade never leaks. */
     record BlockSummary(UUID latestId, WritingSubmissionStatus latestStatus, BigDecimal latestOverallBand,
-                        Boolean latestPassed, boolean passed) {}
+                        Boolean latestPassed, boolean passed, String failureCode, boolean fallbackPending) {
+        public BlockSummary(UUID latestId, WritingSubmissionStatus latestStatus, BigDecimal latestOverallBand,
+                            Boolean latestPassed, boolean passed) {
+            this(latestId, latestStatus, latestOverallBand, latestPassed, passed, null, false);
+        }
+        public boolean examinerFallbackAvailable() {
+            return com.ieltspath.learning.domain.writing.aggregate.WritingSubmission.canRequestExaminerFallback(latestStatus, failureCode)
+                    || (latestStatus == WritingSubmissionStatus.AWAITING_EXAMINER && fallbackPending);
+        }
+    }
 }

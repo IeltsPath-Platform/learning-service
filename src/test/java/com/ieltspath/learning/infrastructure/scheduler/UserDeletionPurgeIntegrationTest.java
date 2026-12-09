@@ -142,6 +142,7 @@ class UserDeletionPurgeIntegrationTest {
         seeder.insert("diagnostic_probes", Map.of("session_id", session));
 
         UUID firstEssay = seeder.insert("lesson_writing_submissions", Map.of("user_id", learner, "source", "FREE_WRITING"));
+        jdbc.update("INSERT INTO examiner_fallback_sends (submission_id,user_id,skill,sent_day,original_point_cost) VALUES (?,?,'WRITING',CURRENT_DATE,3)", firstEssay, learner);
         UUID revision = seeder.insert("lesson_writing_submissions", Map.of("user_id", learner, "source", "FREE_WRITING",
                 "previous_submission_id", firstEssay, "revision_no", 2));
         seeder.insert("human_review_requests", Map.of("user_id", learner, "submission_id", firstEssay));

@@ -98,6 +98,11 @@ public class ApplyHumanReviewResultUseCase {
     private final HumanReviewEvidenceRule rule = new HumanReviewEvidenceRule();
     private final ShortChecklistRule checklistRule = new ShortChecklistRule();
     private final int limit;
+    private com.ieltspath.learning.domain.shared.repository.ExaminerFallbackRepository fallbackSends;
+    @org.springframework.beans.factory.annotation.Autowired
+    void setFallbackSends(com.ieltspath.learning.domain.shared.repository.ExaminerFallbackRepository sends) {
+        this.fallbackSends = sends;
+    }
     private com.ieltspath.learning.domain.shared.repository.DeletedUserRepository deletedUsers;
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
@@ -293,6 +298,10 @@ public class ApplyHumanReviewResultUseCase {
         UUID reviewSubmissionId = result.reviewSubmissionId();
         lock.lock(learnerId);
         if (outcomes.studyPointsOf(essayId).isPresent()) return;
+        if (requests.findReviewId(essayId).isEmpty() && fallbackSends != null
+                && fallbackSends.find(essayId).filter(send -> send.userId().equals(learnerId) && "WRITING".equals(send.skill())).isPresent()) {
+            requests.insert(essayId, learnerId, reviewSubmissionId);
+        }
         if (requests.findReviewId(essayId).filter(reviewSubmissionId::equals).isEmpty()) {
             throw new IllegalArgumentException("the review was not asked for this essay");
         }

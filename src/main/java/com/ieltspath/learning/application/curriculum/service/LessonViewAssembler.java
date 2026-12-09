@@ -53,7 +53,7 @@ public class LessonViewAssembler {
             // The model answer stays hidden until the learner has passed the block once.
             boolean essayPassed = essay != null && essay.passed();
             var latest = essay == null ? null : new LessonResult.LatestSubmission(essay.latestId(),
-                    essay.latestStatus().name(), essay.latestOverallBand(), essay.latestPassed());
+                    essay.latestStatus().name(), essay.latestOverallBand(), essay.latestPassed(), essay.examinerFallbackAvailable());
             return new LessonResult.Block(block.blockId(), block.blockType(), "ESSAY", block.sortOrder(), null, null,
                     null, null, null, null, essayQuestion(block), latest,
                     essayPassed ? block.questions().getFirst().explanation() : null);

@@ -26,6 +26,12 @@ import java.util.UUID;
  */
 @Service
 public class CreateLessonSpeakingSubmissionUseCase {
+    private com.ieltspath.learning.domain.shared.repository.ExaminerFallbackRepository fallbackSends;
+
+    @Autowired
+    void setFallbackSends(com.ieltspath.learning.domain.shared.repository.ExaminerFallbackRepository sends) {
+        this.fallbackSends = sends;
+    }
     private final PracticeAttemptRepository attempts;
     private final SpeakingSubmissionRepository submissions;
     private final PracticeAccess access;
@@ -76,8 +82,13 @@ public class CreateLessonSpeakingSubmissionUseCase {
         if (latest.isEmpty()) return;
         SpeakingSubmission answer = latest.get();
         if (answer.status() == SpeakingSubmissionStatus.GRADED) throw alreadyGraded();
-        if (answer.status() != SpeakingSubmissionStatus.AWAITING_EXAMINER || examinerReviews == null) return;
+        if (answer.status() != SpeakingSubmissionStatus.AWAITING_EXAMINER) return;
         if (examinerGrades != null && examinerGrades.isGraded(answer.id())) throw alreadyGraded();
+        if (fallbackSends != null && fallbackSends.find(answer.id()).isPresent()) {
+            throw new LearningRequestException(409, "EXAMINER_REVIEW_PENDING",
+                    "Bài nói của lượt luyện tập này đã được gửi cho giáo viên và đang chờ chấm.", answer.id());
+        }
+        if (examinerReviews == null) return;
         // A cancelled request gave the credit back and ended the review: the learner may answer again.
         Optional<String> review = examinerReviews.reviewStatus(userId, answer.id());
         if (review.isPresent() && !"CANCELLED".equals(review.get())) {

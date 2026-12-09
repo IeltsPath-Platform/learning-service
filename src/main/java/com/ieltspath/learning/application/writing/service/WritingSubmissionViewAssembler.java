@@ -17,6 +17,9 @@ import java.util.UUID;
 public class WritingSubmissionViewAssembler {
     private final WritingSubmissionRepository essays;
     private final WritingMasteryCounting counting;
+    private WritingExaminerFallbackAvailability fallback;
+    @Autowired
+    void setFallback(WritingExaminerFallbackAvailability fallback) { this.fallback = fallback; }
 
     @Autowired
     public WritingSubmissionViewAssembler(WritingSubmissionRepository essays, WritingMasteryCounting counting) {
@@ -30,7 +33,8 @@ public class WritingSubmissionViewAssembler {
     }
 
     public WritingSubmissionResult assemble(WritingSubmission submission) {
-        return view(submission).withCountsForMastery(countsForMastery(submission));
+        return view(submission).withCountsForMastery(countsForMastery(submission))
+                .withExaminerFallbackAvailable(fallback != null && fallback.available(submission));
     }
 
     /**

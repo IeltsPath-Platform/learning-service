@@ -128,6 +128,24 @@ public class HumanReviewUseCase {
             throw new LearningRequestException(409, "NOT_REVIEWABLE",
                     "Chỉ bài viết đã chấm hoặc đang chờ giám khảo mới có thể gửi chấm bởi giám khảo.");
         }
+        CreateReview request = prepare(essay, examinerId, false);
+
+        boolean charged = client.consumeCredit(submissionId).charged();
+        UUID reviewId;
+        try {
+            reviewId = createReview(request);
+        } catch (LearningRequestException failure) {
+            if (charged && refused(failure)) refund(submissionId);
+            throw failure;
+        }
+        if (!requests.insert(submissionId, userId, reviewId)) {
+            // A concurrent request stored first; both made the same review, so return the stored one.
+            return requests.findReviewId(submissionId).orElse(reviewId);
+        }
+        return reviewId;
+    }
+
+    public CreateReview prepare(WritingSubmission essay, UUID examinerId, boolean fallback) {
         EssayPrompt prompt = essay.prompt();
         // A short answer is judged against its checklist: it has no rubric, so Content is not asked for one.
         String rubricCode = null;
@@ -142,7 +160,12 @@ public class HumanReviewUseCase {
             checklist = prompt.checklist().stream()
                     .map(item -> new HumanReviewClient.ChecklistItem(item.code(), item.criterion())).toList();
         } else {
-            var rubric = content.getActiveRubric(prompt.task());
+            LearningContentClient.Rubric rubric;
+            try { rubric = content.getActiveRubric(prompt.task()); }
+            catch (LearningRequestException failure) {
+                if (!fallback || !"RUBRIC_UNAVAILABLE".equals(failure.getCode())) throw failure;
+                rubric = new LearningContentClient.Rubric("IELTS_" + prompt.task(), prompt.task(), 1, null, List.of(), List.of());
+            }
             rubricCode = rubric.code();
             rubricVersion = rubric.version();
             taskPoints = EssayKnowledgeJudge.taskPoints(prompt, this::knowledgePointCatalog).stream()
@@ -151,22 +174,11 @@ public class HumanReviewUseCase {
                     .toList();
         }
 
-        boolean charged = client.consumeCredit(submissionId).charged();
-        UUID reviewId;
-        try {
-            reviewId = createReview(new CreateReview(requestId(submissionId), userId, submissionId,
-                    essay.blockId() != null ? "LESSON" : "PRACTICE", prompt.task(), prompt.stem(),
-                    prompt.images().stream().map(image -> new HumanReviewClient.PromptImage(image.mediaUrl(), image.altText())).toList(),
-                    essay.essayText(), rubricCode, rubricVersion, examinerId, checklist, taskPoints));
-        } catch (LearningRequestException failure) {
-            if (charged && refused(failure)) refund(submissionId);
-            throw failure;
-        }
-        if (!requests.insert(submissionId, userId, reviewId)) {
-            // A concurrent request stored first; both made the same review, so return the stored one.
-            return requests.findReviewId(submissionId).orElse(reviewId);
-        }
-        return reviewId;
+        return new CreateReview(requestId(essay.id()), essay.userId(), essay.id(),
+                essay.blockId() != null ? "LESSON" : "PRACTICE", prompt.task(), prompt.stem(),
+                prompt.images().stream().map(image -> new HumanReviewClient.PromptImage(image.mediaUrl(), image.altText())).toList(),
+                essay.essayText(), rubricCode, rubricVersion, examinerId, checklist, taskPoints,
+                fallback ? "LLM_FAILED" : null);
     }
 
     private Map<UUID, LearningContentClient.KnowledgePoint> knowledgePointCatalog() {

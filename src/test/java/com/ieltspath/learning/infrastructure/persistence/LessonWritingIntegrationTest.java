@@ -105,9 +105,12 @@ class LessonWritingIntegrationTest {
     @MockitoBean LearningContentClient content;
     @MockitoBean AccessClient access;
     @MockitoBean LlmClient llm;
+    @MockitoBean com.ieltspath.learning.application.writing.port.HumanReviewClient humanReviewClient;
+    @Autowired com.ieltspath.learning.application.writing.usecase.WritingExaminerFallbackUseCase examinerFallback;
 
     @BeforeEach
     void seed() {
+        jdbc.execute("DELETE FROM examiner_fallback_sends");
         jdbc.execute("""
                 TRUNCATE writing_counted_prompts, review_theory_checks, diagnostic_probes, diagnostic_sessions,review_sets, review_items, lesson_exercise_submissions, kp_evidence, lesson_progress,
                 topic_progress, knowledge_point_catalog, topic_test_assignments, assessment_result_versions,
@@ -165,6 +168,41 @@ class LessonWritingIntegrationTest {
         assertEquals(result, getWritingSubmissionUseCase.execute(USER, result.submissionId()));
         assertEquals(404, assertThrows(LearningRequestException.class,
                 () -> getWritingSubmissionUseCase.execute(OTHER_USER, result.submissionId())).getStatus());
+    }
+
+    @Test
+    void anUnavailableGraderKeepsTheEssayForAnExaminerWithoutCharging() {
+        when(llm.configured()).thenReturn(false);
+        var failure = assertThrows(LearningRequestException.class, () -> submitLessonEssayUseCase.execute(
+                USER, LESSON, ESSAY_BLOCK, UUID.randomUUID(), ESSAY));
+        assertEquals(503, failure.getStatus());
+        assertNotNull(failure.getSubmissionId());
+        var saved = getWritingSubmissionUseCase.execute(USER, failure.getSubmissionId());
+        assertEquals("FAILED", saved.status());
+        assertEquals("LLM_UNAVAILABLE", saved.failureCode());
+        assertTrue(saved.examinerFallbackAvailable());
+        verify(access, never()).debit(any(), anyInt(), any(), anyString(), any());
+        assertEquals(0, count("llm_daily_usage"));
+    }
+
+    @Test
+    void aLessonWritingBlockCompletesOnlyAfterExaminerDispatchSucceeds() {
+        when(llm.configured()).thenReturn(false);
+        var failure = assertThrows(LearningRequestException.class, () -> submitLessonEssayUseCase.execute(
+                USER, LESSON, ESSAY_BLOCK, UUID.randomUUID(), ESSAY));
+        UUID id = failure.getSubmissionId();
+        when(humanReviewClient.createReview(any())).thenThrow(new LearningRequestException(503,
+                "HUMAN_GRADING_UNAVAILABLE", "Chưa gửi được bài."));
+        assertThrows(LearningRequestException.class, () -> examinerFallback.execute(USER, id));
+        assertFalse(getWritingSubmissionUseCase.execute(USER, id).status().equals("GRADED"));
+        assertTrue(getWritingSubmissionUseCase.execute(USER, id).examinerFallbackAvailable());
+        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM lesson_progress WHERE user_id=? AND completed_at IS NOT NULL", Integer.class, USER));
+        org.mockito.Mockito.doReturn(UUID.randomUUID()).when(humanReviewClient).createReview(any());
+        examinerFallback.execute(USER, id);
+        assertFalse(getWritingSubmissionUseCase.execute(USER, id).examinerFallbackAvailable());
+        assertTrue(jdbc.queryForObject("SELECT passed_block_ids::text FROM lesson_progress WHERE user_id=? AND lesson_id=?", String.class, USER, LESSON).contains(ESSAY_BLOCK.toString()));
+        verify(humanReviewClient, never()).consumeCredit(any());
+        verify(access, never()).debit(any(), anyInt(), any(), anyString(), any());
     }
 
     @Test

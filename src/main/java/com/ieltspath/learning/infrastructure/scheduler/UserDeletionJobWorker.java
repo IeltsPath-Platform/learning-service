@@ -58,6 +58,7 @@ public class UserDeletionJobWorker {
             "learner_streaks",
             "learner_settings",
             "llm_daily_usage",
+            "examiner_fallback_sends",
             "reward_grants",
             "ai_result_reports",
             "writing_counted_prompts",

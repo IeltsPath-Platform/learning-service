@@ -85,6 +85,18 @@ class CreateLessonSpeakingSubmissionUseCaseTest {
     }
 
     @Test
+    void anUncertainExaminerDeliveryStillHoldsTheAnswer() {
+        UUID id = UUID.randomUUID();
+        waitingForExaminer(id);
+        var sends = mock(com.ieltspath.learning.domain.shared.repository.ExaminerFallbackRepository.class);
+        when(sends.find(id)).thenReturn(Optional.of(new com.ieltspath.learning.domain.shared.repository.ExaminerFallbackRepository.Send(
+                id, userId, "SPEAKING", java.time.LocalDate.now(), 3)));
+        useCase.setFallbackSends(sends);
+        rejects(() -> useCase.execute(userId, attemptId, requestId, true), 409, "EXAMINER_REVIEW_PENDING");
+        verify(create, never()).executeForAttempt(any(), any(), any(), any(), any(), org.mockito.ArgumentMatchers.anyBoolean(), any());
+    }
+
+    @Test
     void anAnswerStillWithItsExaminerBlocksAnotherAnswerOfTheSameAttempt() {
         UUID waiting = UUID.randomUUID();
         waitingForExaminer(waiting);

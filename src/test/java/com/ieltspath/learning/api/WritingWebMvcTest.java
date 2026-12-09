@@ -110,7 +110,7 @@ class WritingWebMvcTest {
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
 
         assertEquals(Set.of("submissionId", "status", "task", "wordCount", "overallBand", "passed", "criteria",
-                "corrections", "studyPoints", "summary", "pointsCharged", "sampleAnswer"), keys(body));
+                "corrections", "studyPoints", "summary", "pointsCharged", "sampleAnswer", "examinerFallbackAvailable"), keys(body));
         assertEquals(Set.of("code", "band", "strengths", "improvements", "knowledgePointJudgments"),
                 keys(body.get("criteria").get(0)));
         assertTrue(body.get("criteria").get(0).get("knowledgePointJudgments").isEmpty());
@@ -180,7 +180,7 @@ class WritingWebMvcTest {
                 "TASK_2", null, null, null, null, null, null, "INSUFFICIENT_POINTS", null));
         JsonNode pending = json.readTree(mvc.perform(authenticated(get("/api/learning/writing-submissions/{id}",
                 SUBMISSION))).andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
-        assertEquals(Set.of("submissionId", "status", "code"), keys(pending));
+        assertEquals(Set.of("submissionId", "status", "code", "examinerFallbackAvailable"), keys(pending));
 
         when(submitLessonEssayUseCase.execute(any(), any(), any(), any(), any())).thenThrow(new LearningRequestException(402,
                 "INSUFFICIENT_POINTS", "Not enough points", SUBMISSION));
@@ -191,6 +191,7 @@ class WritingWebMvcTest {
                 .andExpect(status().isPaymentRequired()).andReturn().getResponse().getContentAsString());
         assertEquals("INSUFFICIENT_POINTS", error.get("code").asText());
         assertEquals(SUBMISSION.toString(), error.get("submissionId").asText());
+        assertEquals(SUBMISSION.toString(), error.path("details").path("submissionId").asText());
     }
 
     @Test

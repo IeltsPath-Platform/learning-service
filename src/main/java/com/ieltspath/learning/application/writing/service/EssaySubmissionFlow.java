@@ -22,7 +22,6 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.UUID;
-import java.util.Set;
 import java.util.function.BiFunction;
 
 /**
@@ -35,8 +34,6 @@ public class EssaySubmissionFlow {
     public static final String USAGE_KIND = "writing_grading";
     /** A short writing answer may not be longer than this many characters per word of its {@code maxWords}. */
     static final int CHARS_PER_MAX_WORD = 15;
-    private static final Set<String> QUOTA_RELEASE_CODES = Set.of(
-            "LLM_UNAVAILABLE", "AI_BUSY", "RUBRIC_UNAVAILABLE", "PROMPT_VERSION_UNAVAILABLE");
     private static final Logger log = LoggerFactory.getLogger(EssaySubmissionFlow.class);
 
     private final WritingSubmissionRepository essays;
@@ -106,6 +103,17 @@ public class EssaySubmissionFlow {
         return words;
     }
 
+    public boolean graderUnavailable() { return !grader.available(); }
+
+    /** Called in the submission transaction so the job cannot claim an unavailable submission. */
+    public WritingSubmission preserveUnavailable(WritingSubmission submission, boolean unavailable) {
+        if (unavailable) {
+            submission.fail("LLM_UNAVAILABLE");
+            if (!essays.save(submission)) throw gradingInProgress();
+        }
+        return submission;
+    }
+
     public void requireGraderAvailable() {
         if (!grader.available()) throw gradingUnavailable(null);
     }
@@ -146,31 +154,35 @@ public class EssaySubmissionFlow {
             recordOutcome("DAILY_LIMIT_REACHED", grading);
             throw new LearningRequestException(429, "DAILY_LIMIT_REACHED", "Bạn đã đạt giới hạn số lần chấm bài trong hôm nay.");
         }
-        EssayGrader.GradedEssay graded;
+        boolean stored = false;
         try {
-            graded = grader.grade(grading.prompt(), grading.essayText());
-        } catch (WritingGradingException exception) {
-            grading.fail(exception.getCode());
-            essays.save(grading);
-            log.warn("Essay grading failed: submissionId={}, code={}", grading.id(), exception.getCode());
-            if (QUOTA_RELEASE_CODES.contains(exception.getCode())) releaseQuota(grading.userId(), quotaDay);
-            recordOutcome(exception.getCode(), grading);
-            throw gradingUnavailable(grading.id());
-        } catch (LearningRequestException exception) {
-            if (!"AI_BUSY".equals(exception.getCode())) throw exception;
-            grading.fail("AI_BUSY");
-            essays.save(grading);
-            log.warn("Essay grading failed: submissionId={}, code=AI_BUSY", grading.id());
-            releaseQuota(grading.userId(), quotaDay);
-            recordOutcome("AI_BUSY", grading);
-            throw exception;
+            EssayGrader.GradedEssay graded;
+            try {
+                graded = grader.grade(grading.prompt(), grading.essayText());
+            } catch (WritingGradingException exception) {
+                grading.fail(exception.getCode());
+                essays.save(grading);
+                log.warn("Essay grading failed: submissionId={}, code={}", grading.id(), exception.getCode());
+                recordOutcome(exception.getCode(), grading);
+                throw gradingUnavailable(grading.id());
+            } catch (LearningRequestException exception) {
+                if (!"AI_BUSY".equals(exception.getCode())) throw exception;
+                grading.fail("AI_BUSY");
+                essays.save(grading);
+                log.warn("Essay grading failed: submissionId={}, code=AI_BUSY", grading.id());
+                recordOutcome("AI_BUSY", grading);
+                throw exception;
+            }
+            grading.recordGrade(graded.grade(), graded.promptVersion());
+            // False when the grading was abandoned and taken over by another request meanwhile.
+            if (!essays.save(grading)) throw gradingInProgress();
+            stored = true;
+            recordOutcome("GRADED", grading);
+            DistributionSummary.builder("learning.writing.corrections")
+                    .register(metrics).record(graded.grade().corrections().size());
+        } finally {
+            if (!stored) releaseQuota(grading.userId(), quotaDay);
         }
-        grading.recordGrade(graded.grade(), graded.promptVersion());
-        // False when the grading was abandoned and taken over by another request meanwhile.
-        if (!essays.save(grading)) throw gradingInProgress();
-        recordOutcome("GRADED", grading);
-        DistributionSummary.builder("learning.writing.corrections")
-                .register(metrics).record(graded.grade().corrections().size());
     }
 
     /**

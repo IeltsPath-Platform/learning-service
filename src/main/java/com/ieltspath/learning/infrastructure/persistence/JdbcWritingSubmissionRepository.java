@@ -186,13 +186,13 @@ public class JdbcWritingSubmissionRepository implements WritingSubmissionReposit
     private boolean update(WritingSubmission submission) {
         WritingGrade grade = submission.grade();
         return jdbc.update("""
-                UPDATE lesson_writing_submissions SET status = ?, failure_code = ?, result = CAST(? AS jsonb),
+                UPDATE lesson_writing_submissions SET point_cost = ?, status = ?, failure_code = ?, result = CAST(? AS jsonb),
                 overall_band = ?, passed = ?, debit_ledger_entry_id = ?, grading_started_at = ?, prompt_version = ?,
                 graded_at = CASE WHEN ? = 'GRADED' THEN COALESCE(graded_at, clock_timestamp()) ELSE graded_at END,
                 claimed_at = CASE WHEN ? = 'GRADING' AND status <> 'GRADING' THEN NULL ELSE claimed_at END,
                 grading_attempts = CASE WHEN ? = 'GRADING' AND status <> 'GRADING' THEN 0 ELSE grading_attempts END
                 WHERE id = ? AND status = ?
-                """, submission.status().name(), submission.failureCode(),
+                """, submission.pointCost(), submission.status().name(), submission.failureCode(),
                 grade == null ? null : write(new StoredGrade(grade.criteria(), grade.corrections(), grade.summary(),
                         grade.studyPoints(), grade.judgmentVersion(), grade.model(), grade.bandLimits(), grade.priorities(),
                         grade.errorExamples(), grade.task1Checks(), grade.task2Checks(),
@@ -254,7 +254,9 @@ public class JdbcWritingSubmissionRepository implements WritingSubmissionReposit
         Map<UUID, BlockSummary> summaries = new HashMap<>();
         jdbc.query(connection -> {
             var statement = connection.prepareStatement("""
-                    SELECT DISTINCT ON (block_id) block_id, id, status, overall_band, passed,
+                    SELECT DISTINCT ON (block_id) block_id, id, status, overall_band, passed, failure_code,
+                    (EXISTS (SELECT 1 FROM examiner_fallback_sends f WHERE f.submission_id=lesson_writing_submissions.id)
+                     AND NOT EXISTS (SELECT 1 FROM human_review_requests r WHERE r.submission_id=lesson_writing_submissions.id)) AS fallback_pending,
                     bool_or(status = 'GRADED' AND passed) OVER (PARTITION BY block_id) AS block_passed
                     FROM lesson_writing_submissions WHERE user_id = ? AND block_id = ANY (?)
                     ORDER BY block_id, submitted_at DESC, id
@@ -267,7 +269,8 @@ public class JdbcWritingSubmissionRepository implements WritingSubmissionReposit
             boolean graded = status == WritingSubmissionStatus.GRADED;
             summaries.put(row.getObject("block_id", UUID.class), new BlockSummary(row.getObject("id", UUID.class),
                     status, graded ? row.getBigDecimal("overall_band") : null,
-                    graded ? (Boolean) row.getObject("passed") : null, row.getBoolean("block_passed")));
+                    graded ? (Boolean) row.getObject("passed") : null, row.getBoolean("block_passed"),
+                    row.getString("failure_code"), row.getBoolean("fallback_pending")));
         });
         return summaries;
     }

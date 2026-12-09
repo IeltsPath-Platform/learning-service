@@ -116,14 +116,16 @@ public class RestHumanReviewClient implements HumanReviewClient {
         rubric.put("code", request.rubricCode());
         rubric.put("version", request.rubricVersion());
         rubric.put("criteria", java.util.List.of());
-        return Map.of("requestId", request.requestId(), "learnerId", request.learnerId(),
+        Map<String, Object> body = new java.util.LinkedHashMap<>(Map.of("requestId", request.requestId(), "learnerId", request.learnerId(),
                 "sourceSubmissionId", request.sourceSubmissionId(), "source", request.source(), "skill", "SPEAKING",
                 "promptSnapshot", Map.of("stem", request.promptStem()), "rubric", rubric,
                 "recordings", request.recordings().stream().map(recording -> Map.of(
                         "partNo", recording.partNo(), "questionNo", recording.questionNo(),
                         "question", recording.question(), "objectKey", recording.objectKey(),
                         "durationMs", recording.durationMs())).toList(),
-                "examinerId", request.examinerId());
+                request.systemReason() == null ? "examinerId" : "systemReason",
+                request.systemReason() == null ? request.examinerId() : request.systemReason()));
+        return body;
     }
 
     /**
@@ -163,7 +165,8 @@ public class RestHumanReviewClient implements HumanReviewClient {
         }
         body.put("promptSnapshot", prompt);
         body.put("essay", request.essay());
-        body.put("examinerId", request.examinerId());
+        if (request.systemReason() != null) body.put("systemReason", request.systemReason());
+        else body.put("examinerId", request.examinerId());
         return body;
     }
 

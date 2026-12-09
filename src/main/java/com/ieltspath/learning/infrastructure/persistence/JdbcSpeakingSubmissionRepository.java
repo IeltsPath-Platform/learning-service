@@ -152,13 +152,17 @@ public class JdbcSpeakingSubmissionRepository implements SpeakingSubmissionRepos
     public List<SpeakingSubmission> findExpiredBefore(Instant cutoff, int limit) {
         // An answer waiting for its examiner is kept longer than the others: the examiner needs the recordings until the
         // review is over.
-        return load("WHERE created_at < ? AND (status <> 'AWAITING_EXAMINER' OR created_at < ?) ORDER BY created_at LIMIT ?",
+        return load("WHERE created_at < ? AND (status <> 'AWAITING_EXAMINER' OR created_at < ?) "
+                        + "AND NOT (status = 'AWAITING_EXAMINER' AND EXISTS (SELECT 1 FROM examiner_fallback_sends f "
+                        + "WHERE f.submission_id = speaking_submissions.id)) ORDER BY created_at LIMIT ?",
                 Timestamp.from(cutoff), Timestamp.from(cutoff.minus(EXAMINER_GRACE)), limit);
     }
 
     @Override
     public boolean deleteExpired(UUID id, Instant cutoff) {
-        return jdbc.update("DELETE FROM speaking_submissions WHERE id = ? AND created_at < ?", id,
+        return jdbc.update("DELETE FROM speaking_submissions WHERE id = ? AND created_at < ? "
+                + "AND NOT (status = 'AWAITING_EXAMINER' AND EXISTS (SELECT 1 FROM examiner_fallback_sends f "
+                + "WHERE f.submission_id = speaking_submissions.id))", id,
                 Timestamp.from(cutoff)) == 1;
     }
 
@@ -225,12 +229,12 @@ public class JdbcSpeakingSubmissionRepository implements SpeakingSubmissionRepos
 
     private void update(SpeakingSubmission submission) {
         jdbc.update("""
-                UPDATE speaking_submissions SET status = ?, failure_code = ?, updated_at = ?, queued_at = ?,
+                UPDATE speaking_submissions SET point_cost = ?, grading_mode = ?, status = ?, failure_code = ?, updated_at = ?, queued_at = ?,
                     result = CAST(? AS JSONB), overall_band = ?, debit_ledger_entry_id = ?, rubric_code = ?,
                     rubric_version = ?, prompt_checksum = ?, prompt_version = ?, grading_attempts = ?,
                     grading_started_at = ?, graded_at = ?, rubric_snapshot = CAST(? AS JSONB)
                 WHERE id = ?
-                """, submission.status().name(), submission.failureCode(), Timestamp.from(submission.updatedAt()),
+                """, submission.pointCost(), submission.gradingMode().name(), submission.status().name(), submission.failureCode(), Timestamp.from(submission.updatedAt()),
                 timestamp(submission.queuedAt()), json(submission.result()), submission.overallBand(),
                 submission.debitLedgerEntryId(), submission.rubricCode(), submission.rubricVersion(),
                 submission.promptChecksum(), submission.promptVersion(), submission.gradingAttempts(),

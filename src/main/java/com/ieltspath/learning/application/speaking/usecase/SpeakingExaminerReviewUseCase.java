@@ -91,9 +91,7 @@ public class SpeakingExaminerReviewUseCase {
         boolean charged = client.consumeCredit(submissionId).charged();
         UUID reviewId;
         try {
-            CreateSpeakingReview request = new CreateSpeakingReview(HumanReviewUseCase.requestId(submissionId), userId,
-                    submissionId, waiting.practiceAttemptId() != null ? "LESSON" : "PRACTICE", stem(waiting),
-                    reviewRecordings(waiting), rubric.code(), rubric.version(), examinerId);
+            CreateSpeakingReview request = prepare(waiting, rubric, examinerId, null);
             reviewId = HumanReviewUseCase.createWithRetry(() -> client.createSpeakingReview(request));
         } catch (LearningRequestException failure) {
             if (charged && HumanReviewUseCase.refused(failure)) refund(submissionId);
@@ -177,6 +175,13 @@ public class SpeakingExaminerReviewUseCase {
             throw new LearningRequestException(409, "REVIEW_CANCELLED",
                     "Yêu cầu chấm này đã bị hủy và lượt chấm đã được hoàn lại; vui lòng ghi âm và nộp lại như một bài mới.");
         }
+    }
+
+    public static CreateSpeakingReview prepare(SpeakingSubmission submission, LearningContentClient.Rubric rubric,
+                                                UUID examinerId, String systemReason) {
+        return new CreateSpeakingReview(HumanReviewUseCase.requestId(submission.id()), submission.userId(), submission.id(),
+                submission.practiceAttemptId() != null ? "LESSON" : "PRACTICE", stem(submission), reviewRecordings(submission),
+                rubric.code(), rubric.version(), examinerId, systemReason);
     }
 
     private static String stem(SpeakingSubmission submission) {

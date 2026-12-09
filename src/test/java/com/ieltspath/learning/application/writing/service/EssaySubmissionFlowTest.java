@@ -59,12 +59,12 @@ class EssaySubmissionFlowTest {
     }
 
     @Test
-    void invalidGradeConsumesTheQuota() {
+    void anInvalidGradeReturnsTheConsumedQuota() {
         doThrow(new WritingGradingException("INVALID_GRADE")).when(grader).grade(any(), anyString());
 
         assertThrows(LearningRequestException.class, () -> flow.grade(submission(), false));
 
-        verify(quota, org.mockito.Mockito.never()).release(any(), any(), anyString());
+        verify(quota).release(any(), any(), anyString());
         assertEquals(1.0, metrics.counter("learning.writing.grading", "outcome", "INVALID_GRADE", "source", "free").count());
     }
 
@@ -132,6 +132,15 @@ class EssaySubmissionFlowTest {
         return new EssayPrompt(UUID.randomUUID(), "Describe the chart.", "SHORT", min, null, null, "Sample", List.of(),
                 List.of(), UUID.randomUUID(), "PARAGRAPH", max,
                 List.of(new EssayPrompt.ChecklistItem("A", UUID.randomUUID(), "Does A")));
+    }
+
+    @Test
+    void aLostClaimReturnsQuotaExactlyOnce() {
+        when(grader.grade(any(), anyString())).thenReturn(new EssayGrader.GradedEssay(
+                new WritingGrade(List.of(), List.of(), "summary", new BigDecimal("6.0")), "RUBRIC@1"));
+        when(essays.save(any())).thenReturn(false);
+        assertThrows(LearningRequestException.class, () -> flow.grade(submission(), false));
+        verify(quota).release(any(), any(), anyString());
     }
 
     private static String words(int count) {

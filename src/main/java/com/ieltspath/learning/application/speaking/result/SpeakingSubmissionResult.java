@@ -13,7 +13,16 @@ import java.util.UUID;
 /** A Speaking submission as the learner sees it: its state and which questions already have a recording. */
 public record SpeakingSubmissionResult(UUID id, UUID packageVersionId, SpeakingScope scope,
                                        SpeakingSubmissionStatus status, int pointCost, String failureCode,
-                                       Instant createdAt, List<Recording> recordings, Map<String, Object> result) {
+                                       Instant createdAt, List<Recording> recordings, Map<String, Object> result, boolean examinerFallbackAvailable) {
+    public SpeakingSubmissionResult(UUID id, UUID packageVersionId, SpeakingScope scope,
+                                    SpeakingSubmissionStatus status, int pointCost, String failureCode,
+                                    Instant createdAt, List<Recording> recordings, Map<String, Object> result) {
+        this(id, packageVersionId, scope, status, pointCost, failureCode, createdAt, recordings, result, false);
+    }
+    public SpeakingSubmissionResult withExaminerFallbackAvailable(boolean available) {
+        return new SpeakingSubmissionResult(id, packageVersionId, scope, status, pointCost, failureCode,
+                createdAt, recordings, result, available);
+    }
 
     public SpeakingSubmissionResult(UUID id, UUID packageVersionId, SpeakingScope scope,
                                     SpeakingSubmissionStatus status, int pointCost, String failureCode,
@@ -41,7 +50,7 @@ public record SpeakingSubmissionResult(UUID id, UUID packageVersionId, SpeakingS
         return new SpeakingSubmissionResult(submission.id(), submission.packageVersionId(), submission.scope(),
                 submission.status(), submission.pointCost(), submission.failureCode(), submission.createdAt(),
                 submission.recordings().stream().map(Recording::from).toList(),
-                submission.status() == SpeakingSubmissionStatus.GRADED ? learnerDisplay(submission.result()) : null);
+                submission.status() == SpeakingSubmissionStatus.GRADED ? learnerDisplay(submission.result()) : null, submission.canRequestExaminerFallback());
     }
 
     @SuppressWarnings("unchecked")

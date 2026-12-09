@@ -21,7 +21,7 @@ public record WritingSubmissionResponse(UUID submissionId, String status, String
                                         List<BandLimit> bandLimits, DataChecks dataChecks, TaskChecks taskChecks,
                                         List<ErrorGroup> errorGroups, List<Priority> priorities, Revision revision,
                                         List<KnowledgeJudgment> taskKnowledgePointJudgments,
-                                        List<ChecklistItem> checklist, String rewrite, Boolean countsForMastery) {
+                                        List<ChecklistItem> checklist, String rewrite, Boolean countsForMastery, boolean examinerFallbackAvailable) {
     /**
      * One checklist item of a short writing answer: whether it was done ({@code judgment} PASS, FAIL or NOT_ASSESSED),
      * the learner's own words that show it, why, and how to fix a failed one. A short answer has no band and no criteria.
@@ -126,7 +126,7 @@ public record WritingSubmissionResponse(UUID submissionId, String status, String
                 grade == null ? null : grade.summary(), result.pointsCharged(), result.sampleAnswer(), result.code(),
                 result.failureCode(), result.essayText(), bandLimits(grade), dataChecks(grade), taskChecks(grade),
                 errorGroups(grade), priorities(grade), revision(result), taskJudgments(grade), checklist(grade),
-                grade == null ? null : grade.rewrite(), result.countsForMastery());
+                grade == null ? null : grade.rewrite(), result.countsForMastery(), result.examinerFallbackAvailable());
     }
 
     /** The checklist of a short writing grade; absent for every other grade. */

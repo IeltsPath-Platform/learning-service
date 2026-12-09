@@ -64,13 +64,18 @@ public class SubmitFreeWritingUseCase {
         }
         FreeWritingPrompts.ResolvedPrompt prompt = prompts.resolve(packageVersionId, questionVersionId);
         boolean premium = premiumFor(prompt.requiredFeatureKey());
-        flow.requireGraderAvailable();
+        boolean unavailable = flow.graderUnavailable();
 
         Item item = prompt.item();
-        flow.requireBalance(premium);
+        if (!unavailable) flow.requireBalance(premium);
 
-        WritingSubmission grading = transaction.execute(status -> startGrading(userId, item, requestId, essayText,
-                words, premium));
+        WritingSubmission grading = transaction.execute(status -> {
+            WritingSubmission saved = startGrading(userId, item, requestId, essayText,
+                words, premium);
+            if (unavailable) flow.preserveUnavailable(saved, true);
+            return saved;
+        });
+        if (unavailable) throw EssaySubmissionFlow.gradingUnavailable(grading.id());
         return view.assemble(grading);
     }
 

@@ -32,6 +32,12 @@ public class PracticeAttemptViewAssembler {
     private final SpeakingSubmissionRepository speaking;
     private final SpeakingPracticeSettings speakingSettings;
     private SpeakingExaminerGrades examinerGrades;
+    private com.ieltspath.learning.domain.shared.repository.ExaminerFallbackRepository fallbackSends;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setFallbackSends(com.ieltspath.learning.domain.shared.repository.ExaminerFallbackRepository sends) {
+        this.fallbackSends = sends;
+    }
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     void setExaminerGrades(SpeakingExaminerGrades examinerGrades) {
@@ -54,6 +60,10 @@ public class PracticeAttemptViewAssembler {
                 .anyMatch(SpeakingTestQuestions::isRecordedAnswer);
         SpeakingSubmission recordedAnswer = hasRecorded
                 ? speaking.findLatestForAttempt(attempt.userId(), attempt.id()).orElse(null) : null;
+        java.util.Set<UUID> ids = latest.values().stream().map(WritingSubmission::id)
+                .collect(java.util.stream.Collectors.toSet());
+        if (recordedAnswer != null) ids.add(recordedAnswer.id());
+        java.util.Set<UUID> pending = fallbackSends == null ? java.util.Set.of() : fallbackSends.pendingDispatch(ids);
         List<PracticeAttemptView.Section> sections = ordered.stream().map(section -> {
             List<Item> items = section.items().stream().sorted(Comparator.comparingInt(Item::sortOrder)
                     .thenComparing(item -> item.questionVersionId().toString())).toList();
@@ -62,9 +72,9 @@ public class PracticeAttemptViewAssembler {
                     items.stream().filter(item -> !ItemGrading.isOpenAnswer(item)).map(PracticeAttemptViewAssembler::question)
                             .toList(),
                     items.stream().filter(ItemGrading::isEssay).map(item -> essay(item,
-                            latest.get(item.questionVersionId()), attempt.origin() == PracticeOrigin.FREE)).toList(),
+                            latest.get(item.questionVersionId()), attempt.origin() == PracticeOrigin.FREE, pending)).toList(),
                     items.stream().filter(SpeakingTestQuestions::isRecordedAnswer)
-                            .map(item -> recorded(item, recordedAnswer)).toList());
+                            .map(item -> recorded(item, recordedAnswer, pending)).toList());
         }).toList();
         var first = sections.isEmpty() ? null : sections.getFirst();
         return new PracticeAttemptView(attempt.id(), attempt.packageId(), attempt.packageVersionId(),
@@ -88,7 +98,7 @@ public class PracticeAttemptViewAssembler {
     }
 
     /** The band appears only once the answer is GRADED, as for essays; it passes at the item's band or the practice default. */
-    private PracticeAttemptView.Recorded recorded(Item item, SpeakingSubmission submission) {
+    private PracticeAttemptView.Recorded recorded(Item item, SpeakingSubmission submission, java.util.Set<UUID> pending) {
         Map<String, Object> spec = item.answerSpec();
         BigDecimal passBand = spec.get("passBand") instanceof Number band ? new BigDecimal(band.toString())
                 : BigDecimal.valueOf(speakingSettings.passBand());
@@ -99,18 +109,20 @@ public class PracticeAttemptViewAssembler {
         boolean graded = shown != null && shown.status() == SpeakingSubmissionStatus.GRADED;
         BigDecimal band = graded ? SpeakingPracticeBand.of(shown) : null;
         LessonResult.LatestSubmission latest = shown == null ? null : new LessonResult.LatestSubmission(
-                shown.id(), shown.status().name(), band, band != null ? band.compareTo(passBand) >= 0 : null);
+                shown.id(), shown.status().name(), band, band != null ? band.compareTo(passBand) >= 0 : null,
+                !graded && (shown.canRequestExaminerFallback() || pending.contains(shown.id())));
         return new PracticeAttemptView.Recorded(item.questionVersionId(), item.sortOrder(), item.stem(),
                 spec.get("durationSeconds") instanceof Number seconds ? seconds.intValue() : null, passBand, latest);
     }
 
     /** The newest submission's grade appears only once it is GRADED, as for lesson essays. */
-    private static PracticeAttemptView.Essay essay(Item item, WritingSubmission submission, boolean review) {
+    private static PracticeAttemptView.Essay essay(Item item, WritingSubmission submission, boolean review, java.util.Set<UUID> pending) {
         Map<String, Object> spec = item.answerSpec();
         LessonResult.LatestSubmission latest = submission == null ? null : new LessonResult.LatestSubmission(
                 submission.id(), submission.status().name(),
                 submission.status() == WritingSubmissionStatus.GRADED ? submission.overallBand() : null,
-                submission.status() == WritingSubmissionStatus.GRADED ? submission.passed() : null);
+                submission.status() == WritingSubmissionStatus.GRADED ? submission.passed() : null,
+                !review && (submission.canRequestExaminerFallback() || pending.contains(submission.id())));
         return new PracticeAttemptView.Essay(item.questionVersionId(), item.sortOrder(), item.stem(),
                 spec.get("task") instanceof String task ? task : null,
                 spec.get("minWords") instanceof Number words ? words.intValue() : null,
