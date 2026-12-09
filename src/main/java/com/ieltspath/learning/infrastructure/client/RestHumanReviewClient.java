@@ -156,6 +156,10 @@ public class RestHumanReviewClient implements HumanReviewClient {
             rubric.put("version", request.rubricVersion());
             rubric.put("criteria", java.util.List.of());
             body.put("rubric", rubric);
+            if (!request.taskPoints().isEmpty()) {
+                prompt.put("taskPoints", request.taskPoints().stream()
+                        .map(item -> Map.of("code", item.code(), "criterion", item.criterion())).toList());
+            }
         }
         body.put("promptSnapshot", prompt);
         body.put("essay", request.essay());

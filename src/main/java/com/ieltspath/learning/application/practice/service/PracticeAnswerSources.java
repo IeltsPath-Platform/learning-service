@@ -94,6 +94,10 @@ public class PracticeAnswerSources {
         return outcomes.resultOf(submissionId).isPresent();
     }
 
+    public Set<UUID> examinerAppliedQuestionPoints(Map<UUID, GradedEssay> gradedEssays) {
+        return outcomes.questionPointsApplied(gradedEssays.values().stream().map(essay -> essay.submission().id()).toList());
+    }
+
     /**
      * The recorded answer of the attempt, which must be GRADED before the attempt can be submitted. One submission
      * answers every recorded item of the set, so each of them must be one of its questions.

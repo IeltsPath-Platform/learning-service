@@ -92,4 +92,28 @@ class HumanReviewCompletedParserTest {
         assertThrows(IllegalArgumentException.class, () -> parser.parse(
                 VALID.replace("30000000-0000-4000-8000-000000000002", "not-a-uuid").getBytes(StandardCharsets.UTF_8)));
     }
+
+    @Test
+    void readsOptionalTaskPointsAndRejectsMalformedOrAmbiguousJudgments() throws Exception {
+        var json = new ObjectMapper();
+        var root = (com.fasterxml.jackson.databind.node.ObjectNode) json.readTree(VALID);
+        assertNull(parser.parse(json.writeValueAsBytes(root)).taskPoints());
+        String code = "00000000-0000-0000-0000-000000000001";
+        root.set("taskPoints", json.readTree("[{\"code\":\"" + code + "\",\"judgment\":\"FAIL\"}]"));
+        assertEquals(List.of(new HumanReviewResult.ChecklistMark(code, "FAIL")),
+                parser.parse(json.writeValueAsBytes(root)).taskPoints());
+        for (String invalid : List.of("[]", "{}", "[null]",
+                "[{\"code\":\"1-1-1-1-1\",\"judgment\":\"PASS\"}]",
+                "[{\"code\":\"" + code + "\",\"judgment\":\"MAYBE\"}]",
+                "[{\"code\":\"" + code + "\",\"judgment\":\"PASS\"},{\"code\":\"" + code + "\",\"judgment\":\"FAIL\"}]")) {
+            root.set("taskPoints", json.readTree(invalid));
+            assertThrows(IllegalArgumentException.class, () -> parser.parse(json.writeValueAsBytes(root)), invalid);
+        }
+        var points = root.putArray("taskPoints");
+        for (int i = 0; i < 5; i++) points.addObject().put("code", java.util.UUID.randomUUID().toString()).put("judgment", "PASS");
+        assertThrows(IllegalArgumentException.class, () -> parser.parse(json.writeValueAsBytes(root)));
+        points.remove(4);
+        root.set("checklist", json.readTree("[{\"code\":\"A\",\"judgment\":\"PASS\"}]"));
+        assertThrows(IllegalArgumentException.class, () -> parser.parse(json.writeValueAsBytes(root)));
+    }
 }

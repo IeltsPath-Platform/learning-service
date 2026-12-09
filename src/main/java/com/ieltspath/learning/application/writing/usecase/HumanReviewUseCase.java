@@ -3,6 +3,9 @@ package com.ieltspath.learning.application.writing.usecase;
 import java.util.stream.Collectors;
 import java.util.Set;
 import com.ieltspath.learning.application.shared.port.GradingContent;
+import com.ieltspath.learning.application.shared.port.TopicCatalog;
+import com.ieltspath.learning.application.shared.port.LearningContentClient;
+import com.ieltspath.learning.application.writing.service.EssayKnowledgeJudge;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -46,11 +49,14 @@ public class HumanReviewUseCase {
     private final ObjectMapper json;
     private final RevokeExaminerReviewUseCase revocation;
     private final PracticeAttemptRepository attempts;
+    private final TopicCatalog topicCatalog;
 
     public HumanReviewUseCase(WritingSubmissionRepository essays, HumanReviewRequestRepository requests,
                               HumanReviewClient client, GradingContent content,
                               HumanReviewOutcomeRepository outcomes, ObjectMapper json,
-                              RevokeExaminerReviewUseCase revocation, PracticeAttemptRepository attempts) {
+                              RevokeExaminerReviewUseCase revocation, PracticeAttemptRepository attempts,
+                              TopicCatalog topicCatalog) {
+        this.topicCatalog = topicCatalog;
         this.attempts = attempts;
         this.revocation = revocation;
         this.essays = essays;
@@ -127,6 +133,7 @@ public class HumanReviewUseCase {
         String rubricCode = null;
         Integer rubricVersion = null;
         List<HumanReviewClient.ChecklistItem> checklist = List.of();
+        List<HumanReviewClient.ChecklistItem> taskPoints = List.of();
         if (prompt.shortPrompt()) {
             if (prompt.checklist().isEmpty()) {
                 throw new LearningRequestException(409, "NOT_REVIEWABLE",
@@ -138,6 +145,10 @@ public class HumanReviewUseCase {
             var rubric = content.getActiveRubric(prompt.task());
             rubricCode = rubric.code();
             rubricVersion = rubric.version();
+            taskPoints = EssayKnowledgeJudge.taskPoints(prompt, this::knowledgePointCatalog).stream()
+                    .map(point -> new HumanReviewClient.ChecklistItem(point.id().toString(), point.name()
+                            + (point.description() == null || point.description().isBlank() ? "" : ": " + point.description())))
+                    .toList();
         }
 
         boolean charged = client.consumeCredit(submissionId).charged();
@@ -146,7 +157,7 @@ public class HumanReviewUseCase {
             reviewId = createReview(new CreateReview(requestId(submissionId), userId, submissionId,
                     essay.blockId() != null ? "LESSON" : "PRACTICE", prompt.task(), prompt.stem(),
                     prompt.images().stream().map(image -> new HumanReviewClient.PromptImage(image.mediaUrl(), image.altText())).toList(),
-                    essay.essayText(), rubricCode, rubricVersion, examinerId, checklist));
+                    essay.essayText(), rubricCode, rubricVersion, examinerId, checklist, taskPoints));
         } catch (LearningRequestException failure) {
             if (charged && refused(failure)) refund(submissionId);
             throw failure;
@@ -156,6 +167,21 @@ public class HumanReviewUseCase {
             return requests.findReviewId(submissionId).orElse(reviewId);
         }
         return reviewId;
+    }
+
+    private Map<UUID, LearningContentClient.KnowledgePoint> knowledgePointCatalog() {
+        try {
+            Map<UUID, LearningContentClient.KnowledgePoint> found = new LinkedHashMap<>();
+            for (var topic : topicCatalog.topics(false)) {
+                if (topic.knowledgePoints() == null) continue;
+                for (var point : topic.knowledgePoints()) {
+                    if (point != null && point.id() != null) found.putIfAbsent(point.id(), point);
+                }
+            }
+            return found;
+        } catch (LearningRequestException unavailable) {
+            return Map.of();
+        }
     }
 
     /** The Mentor's review of the essay, or PENDING while no Examiner has finished it. */

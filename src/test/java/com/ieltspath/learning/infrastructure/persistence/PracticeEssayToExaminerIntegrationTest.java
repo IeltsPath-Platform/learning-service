@@ -74,6 +74,7 @@ class PracticeEssayToExaminerIntegrationTest {
     @Autowired SubmitPracticeEssayToExaminerUseCase sendToExaminer;
     @Autowired SubmitPracticeAttemptUseCase submitAttempt;
     @Autowired ApplyHumanReviewResultUseCase applyResult;
+    @Autowired com.ieltspath.learning.domain.mastery.repository.KnowledgeEvidenceRepository evidence;
     @MockitoBean HumanReviewClient client;
     @MockitoBean LearningContentClient content;
     /** The lesson gate (lesson completed, no blocking review) is covered elsewhere; here it lets the learner in. */
@@ -257,6 +258,61 @@ class PracticeEssayToExaminerIntegrationTest {
 
     private SubmitExerciseCommand submission() {
         return new SubmitExerciseCommand(UUID.randomUUID(), List.of());
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
+    void submittingAfterTheTeacherKeepsOnlyTheTeachersPromptEvidence(boolean aiGradedFirst) {
+        UUID point = UUID.randomUUID();
+        catalogPoint(point, null, null);
+        var spec = Map.<String, Object>of("type", "ESSAY", "task", "TASK_2", "minWords", 250, "passBand", 6.0);
+        var item = new LearningContentClient.Item(question, 1, "Should cities plant more trees?", null, spec, "Sample",
+                null, BigDecimal.ONE, List.of(new LearningContentClient.KnowledgePointMapping(point, BigDecimal.ONE)),
+                null, List.of(), promptQuestion);
+        when(content.getPackageVersion(version)).thenReturn(new LearningContentClient.PackageVersion(version,
+                UUID.randomUUID(), "PRACTICE_SET", null, Map.of(), List.of(new LearningContentClient.Section(
+                UUID.randomUUID(), "Write", "WRITING", "", 1, null, List.of(item)))));
+        var sent = sendToExaminer.execute(user, attempt, question, UUID.randomUUID(), ESSAY, examiner);
+        if (aiGradedFirst) {
+            jdbc.update("""
+                    UPDATE lesson_writing_submissions SET status='GRADED', overall_band=7, passed=true,
+                      debit_ledger_entry_id=?, result=CAST('{"criteria":[],"corrections":[],"summary":"ok"}' AS jsonb)
+                    WHERE id=?
+                    """, UUID.randomUUID(), sent.submissionId());
+            jdbc.update("INSERT INTO writing_counted_prompts (user_id,question_id,source,submission_ref) VALUES (?,?,'PRACTICE',?)",
+                    user, promptQuestion, sent.submissionId());
+            evidence.append(user, List.of(com.ieltspath.learning.domain.mastery.vo.KnowledgeEvidence.of(point, true,
+                    com.ieltspath.learning.domain.mastery.vo.EvidenceSource.LESSON_WRITING,
+                    com.ieltspath.learning.application.mastery.service.LessonEvidenceReference.forWriting(sent.submissionId(), point))));
+        }
+        applyResult.execute(new HumanReviewResult(UUID.randomUUID(), user, review, sent.submissionId(),
+                List.of(new HumanReviewResult.Criterion("taskResponse", new BigDecimal("6.5")),
+                        new HumanReviewResult.Criterion("coherence", new BigDecimal("6.5"))), List.of(), null,
+                List.of(new HumanReviewResult.ChecklistMark(point.toString(), "FAIL"))));
+        assertEquals(1, count("SELECT count(*) FROM kp_evidence WHERE user_id=? AND kp_id=? AND NOT correct", user, point));
+        submitAttempt.execute(user, attempt, submission());
+        assertEquals(1, count("SELECT count(*) FROM kp_evidence WHERE user_id=? AND kp_id=?", user, point));
+        assertEquals(0, count("SELECT count(*) FROM kp_evidence WHERE user_id=? AND kp_id=? AND correct", user, point));
+    }
+
+    @Test
+    void submittingAfterAnOutcomeAppliedBeforeQuestionJudgmentsStillAddsTheQuestionEvidence() {
+        UUID point = UUID.randomUUID();
+        catalogPoint(point, null, null);
+        var spec = Map.<String, Object>of("type", "ESSAY", "task", "TASK_2", "minWords", 250, "passBand", 6.0);
+        var item = new LearningContentClient.Item(question, 1, "Should cities plant more trees?", null, spec, "Sample",
+                null, BigDecimal.ONE, List.of(new LearningContentClient.KnowledgePointMapping(point, BigDecimal.ONE)),
+                null, List.of(), promptQuestion);
+        when(content.getPackageVersion(version)).thenReturn(new LearningContentClient.PackageVersion(version,
+                UUID.randomUUID(), "PRACTICE_SET", null, Map.of(), List.of(new LearningContentClient.Section(
+                UUID.randomUUID(), "Write", "WRITING", "", 1, null, List.of(item)))));
+        var sent = sendToExaminer.execute(user, attempt, question, UUID.randomUUID(), ESSAY, examiner);
+        jdbc.update("INSERT INTO human_review_outcomes (review_submission_id,user_id,submission_id,study_points,overall_band,passed) "
+                + "VALUES (?,?,?,'[]'::jsonb,6.5,true)", review, user, sent.submissionId());
+        assertEquals(false, jdbc.queryForObject("SELECT question_points_applied FROM human_review_outcomes WHERE submission_id=?",
+                Boolean.class, sent.submissionId()));
+        submitAttempt.execute(user, attempt, submission());
+        assertEquals(1, count("SELECT count(*) FROM kp_evidence WHERE user_id=? AND kp_id=? AND correct", user, point));
     }
 
     @Test

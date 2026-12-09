@@ -57,10 +57,10 @@ import java.util.stream.Collectors;
 /**
  * Applies an examiner's finished standalone Writing review the way the AI grade is applied: criterion bands become evidence for
  * their knowledge points, and each approved error code becomes a wrong answer on its trap point. The examiner's grade replaces
- * the AI's criterion evidence for the same essay, so the essay is not counted twice. Only the essay that counts for its prompt
+ * the AI's question and criterion evidence for the same essay, so the essay is not counted twice. Only the essay that counts for its prompt
  * is evidence (see {@link WritingMasteryCounting}): the examiner's result on any other essay of the same prompt is kept as
- * study points and the outcome only. Then the weakest points get optional
- * reviews (never blocking), and the study points are kept for the learner to read. Applying is idempotent per essay.
+ * study points and the outcome only. Weak points get optional reviews; a repeated failure on another essay promotes an
+ * existing review to blocking. Study points are kept for the learner to read. Applying is idempotent per essay.
  *
  * <p>A short writing answer has no rubric and no band: the examiner judged each item of the prompt's checklist. The review
  * must name exactly the items of the essay's stored prompt, otherwise it is refused and nothing is written. The items are
@@ -154,7 +154,7 @@ public class ApplyHumanReviewResultUseCase {
     private record Reads(WritingSubmission essay, Outcome outcome, Set<UUID> known, List<FailedWritingCriterion> failed,
                          ErrorTraps trapCatalog, Map<UUID, LearningContentClient.KnowledgePoint> details,
                          BigDecimal overallBand, boolean passed, Map<UUID, Integer> availability,
-                         List<ErrorTrapReviews.PlannedTrap> trapPlan, List<UUID> failedPoints) { }
+                         List<ErrorTrapReviews.PlannedTrap> trapPlan) { }
 
     private Reads readContent(HumanReviewResult result) {
         UUID learnerId = result.learnerId();
@@ -184,24 +184,41 @@ public class ApplyHumanReviewResultUseCase {
         Outcome outcome = rule.derive(essay.prompt().task(), essay.prompt().passBand(), marks, pointByRubric, errors,
                 trapCatalog.trapKpByCode(), approved);
         Map<UUID, Boolean> judgedByChecklist = shortAnswer ? checklistPoints(essay.prompt(), result.checklist()) : Map.of();
+        BigDecimal overall = shortAnswer ? null : HumanReviewEvidenceRule.overallBand(marks);
+        BigDecimal passBand = essay.prompt().passBand();
+        boolean passed = shortAnswer ? requiredItemsPassed(essay.prompt(), result.checklist())
+                : passBand != null && overall != null && overall.compareTo(passBand) >= 0;
+        Map<UUID, Boolean> explicit = taskPoints(essay.prompt(), result.taskPoints());
         if (shortAnswer) {
             // No criterion bands: the points the checklist judged are the evidence, and the marked errors keep their traps.
             outcome = new Outcome(judgedByChecklist, Set.of(), List.of(), outcome.traps());
+        } else {
+            Map<UUID, Boolean> judged = new LinkedHashMap<>();
+            if (passBand != null && overall != null && essay.prompt().knowledgePointIds() != null) {
+                essay.prompt().knowledgePointIds().stream().filter(java.util.Objects::nonNull)
+                        .forEach(point -> judged.put(point, passed));
+            }
+            judged.putAll(explicit);
+            // A rubric criterion always wins if the question also names the same knowledge point.
+            judged.putAll(outcome.correctByKnowledgePoint());
+            outcome = new Outcome(judged, outcome.criterionKnowledgePoints(), outcome.failedCriteria(), outcome.traps());
         }
 
         // Criterion points must be in the learner's catalog. Trap points come from the local error-trap catalog, which is the
         // authority for them (as for the AI's error evidence), and they are left out of the catalog check.
         Set<UUID> criterionPoints = new LinkedHashSet<>(outcome.correctByKnowledgePoint().keySet());
         Set<UUID> known = criterionPoints.isEmpty() ? Set.of() : access.knownKnowledgePoints(learnerId, criterionPoints);
-        List<FailedWritingCriterion> failed = outcome.failedCriteria().stream()
-                .filter(f -> known.contains(f.knowledgePointId())).map(f -> f.fromSubmission(essayId)).toList();
-        List<UUID> failedPoints = judgedByChecklist.entrySet().stream()
-                .filter(point -> !point.getValue() && known.contains(point.getKey())).map(Map.Entry::getKey).toList();
-
-        BigDecimal overall = shortAnswer ? null : HumanReviewEvidenceRule.overallBand(marks);
-        BigDecimal passBand = essay.prompt().passBand();
-        boolean passed = shortAnswer ? requiredItemsPassed(essay.prompt(), result.checklist())
-                : passBand != null && overall != null && overall.compareTo(passBand) >= 0;
+        List<FailedWritingCriterion> failed = new ArrayList<>(outcome.failedCriteria().stream()
+                .filter(f -> known.contains(f.knowledgePointId())).map(f -> f.fromSubmission(essayId)).toList());
+        Map<UUID, LearningContentClient.KnowledgePoint> details = knowledgePointDetails();
+        Set<UUID> criterionKeys = outcome.criterionKnowledgePoints();
+        (shortAnswer ? judgedByChecklist : explicit).forEach((point, correct) -> {
+            if (!correct && known.contains(point) && !criterionKeys.contains(point)) {
+                var detail = details.get(point);
+                String code = detail == null || detail.code() == null ? point.toString() : detail.code();
+                failed.add(FailedWritingCriterion.judgedFail(point, code).fromSubmission(essayId));
+            }
+        });
 
         Map<UUID, Integer> availability = Map.of();
         List<ErrorTrapReviews.PlannedTrap> trapPlan = List.of();
@@ -210,8 +227,26 @@ public class ApplyHumanReviewResultUseCase {
             trapPlan = errorTrapReviews.plan(learnerId, essay.lessonId(), outcome.traps().stream()
                     .map(t -> new ErrorTrapReviews.MarkedErrorTrap(t.code(), t.trapKnowledgePointId(), t.count())).toList());
         }
-        return new Reads(essay, outcome, known, failed, trapCatalog, knowledgePointDetails(), overall, passed,
-                availability, trapPlan, failedPoints);
+        return new Reads(essay, outcome, known, failed, trapCatalog, details, overall, passed, availability, trapPlan);
+    }
+
+    /** An event may judge only points of the prompt frozen with this essay, regardless of later Content changes. */
+    private static Map<UUID, Boolean> taskPoints(EssayPrompt prompt, List<HumanReviewResult.ChecklistMark> marks) {
+        if (marks == null) return Map.of();
+        if (prompt.shortPrompt() || marks.isEmpty() || marks.size() > 4) {
+            throw new IllegalArgumentException("task points require a long essay and one to four judgments");
+        }
+        Set<UUID> expected = prompt.knowledgePointIds() == null ? Set.of() : new LinkedHashSet<>(prompt.knowledgePointIds());
+        Map<UUID, Boolean> judged = new LinkedHashMap<>();
+        for (var mark : marks) {
+            UUID point = UUID.fromString(mark.code());
+            if (!expected.contains(point) || judged.containsKey(point)
+                    || !("PASS".equals(mark.judgment()) || "FAIL".equals(mark.judgment()))) {
+                throw new IllegalArgumentException("task point judgments do not match the essay's prompt");
+            }
+            judged.put(point, mark.passed());
+        }
+        return judged;
     }
 
     /**
@@ -270,7 +305,7 @@ public class ApplyHumanReviewResultUseCase {
 
         if (essay.isFree()) {
             // Practice outside the course moves no mastery: the learner only reads what to study.
-            outcomes.insertIfAbsent(reviewSubmissionId, learnerId, essayId,
+            recordOutcome(reviewSubmissionId, learnerId, essayId,
                     studyPoints(learnerId, marked, reads, failed).toString(), reads.overallBand(), reads.passed());
             return;
         }
@@ -284,7 +319,7 @@ public class ApplyHumanReviewResultUseCase {
         CountedPrompt.Source source = essay.practiceAttemptId() == null
                 ? CountedPrompt.Source.LESSON : CountedPrompt.Source.PRACTICE;
         if (!replacesAi && (holder.isPresent() || !counting.claim(learnerId, questionId, source, essayId))) {
-            outcomes.insertIfAbsent(reviewSubmissionId, learnerId, essayId,
+            recordOutcome(reviewSubmissionId, learnerId, essayId,
                     studyPoints(learnerId, marked, reads, failed).toString(), reads.overallBand(), reads.passed());
             return;
         }
@@ -294,15 +329,14 @@ public class ApplyHumanReviewResultUseCase {
             if (known.contains(kp)) judged.put(kp, correct);
         });
 
-        // The examiner's criterion result replaces the AI's for this essay, so one essay is not counted twice. A short
-        // answer has no criteria: the AI's evidence for every point of the question is what the checklist replaces.
+        // Replace the question and criterion evidence of this essay. A short answer has no criterion bands;
+        // its checklist replaces the evidence for every point of the question.
         Set<UUID> lost = Set.of();
         if (replacesAi) {
             Set<UUID> replaced = new LinkedHashSet<>(judged.keySet());
-            if (essay.prompt().shortPrompt()) {
-                replaced.addAll(outcome.correctByKnowledgePoint().keySet());
-                if (essay.prompt().knowledgePointIds() != null) replaced.addAll(essay.prompt().knowledgePointIds());
-            }
+            replaced.addAll(outcome.correctByKnowledgePoint().keySet());
+            if (essay.prompt().knowledgePointIds() != null) replaced.addAll(essay.prompt().knowledgePointIds());
+            replaced.remove(null);
             List<UUID> aiReferences = aiReferences(essay, learnerId, replaced);
             lost = aiReferences.isEmpty() ? Set.of() : evidence.removeWritingEvidence(learnerId, aiReferences);
         }
@@ -331,9 +365,8 @@ public class ApplyHumanReviewResultUseCase {
 
         // A criterion the examiner grades at or above the pass band is no longer weak: its waiting optional Writing review is
         // closed as done. A blocking review is not closed, because the learner still has to do it.
-        Set<UUID> failedPoints = failed.stream().map(FailedWritingCriterion::knowledgePointId).collect(Collectors.toSet());
-        reviews.closeOptionalCriterionReviews(learnerId, outcome.criterionKnowledgePoints().stream()
-                .filter(known::contains).filter(point -> !failedPoints.contains(point)).toList());
+        reviews.closeOptionalCriterionReviews(learnerId, judged.entrySet().stream()
+                .filter(Map.Entry::getValue).map(Map.Entry::getKey).toList());
 
         // Optional reviews: the marked errors first (the examiner has seen them), then the weakest criteria.
         int trapReviews = errorTrapReviews.createPlanned(learnerId, reads.trapPlan(), limit);
@@ -341,11 +374,18 @@ public class ApplyHumanReviewResultUseCase {
                 reads.availability());
 
         ArrayNode studyPoints = studyPoints(learnerId, marked, reads, failed);
-        outcomes.insertIfAbsent(reviewSubmissionId, learnerId, essayId, studyPoints.toString(), reads.overallBand(),
+        recordOutcome(reviewSubmissionId, learnerId, essayId, studyPoints.toString(), reads.overallBand(),
                 reads.passed());
     }
 
-    /** The AI's criterion evidence for this essay: lesson essays by their own id, practice essays by the attempt's request. */
+    private void recordOutcome(UUID reviewId, UUID learnerId, UUID essayId, String studyPoints,
+                               BigDecimal band, boolean passed) {
+        if (outcomes.insertIfAbsent(reviewId, learnerId, essayId, studyPoints, band, passed)) {
+            outcomes.markQuestionPointsApplied(essayId);
+        }
+    }
+
+    /** AI evidence for this essay: lesson essays by their own id, practice essays by the attempt's request. */
     private List<UUID> aiReferences(WritingSubmission essay, UUID learnerId, Set<UUID> points) {
         List<UUID> references = new ArrayList<>();
         UUID attemptRequest = essay.practiceAttemptId() == null ? null
@@ -372,26 +412,22 @@ public class ApplyHumanReviewResultUseCase {
         Map<UUID, LearningContentClient.KnowledgePoint> details = reads.details();
 
         ArrayNode points = json.createArrayNode();
+        Set<UUID> described = new LinkedHashSet<>();
         for (TrapOutcome trap : marked) {
             UUID parent = reads.trapCatalog().parentByTrapKp().get(trap.trapKnowledgePointId());
-            if (parent == null) continue;
+            if (parent == null || !described.add(parent)) continue;
             ObjectNode point = json.createObjectNode().put("kind", "ERROR_CODE").put("errorCode", trap.code())
                     .put("count", trap.count());
             describe(point, parent, details, reviewByPoint);
             points.add(point);
         }
         for (FailedWritingCriterion criterion : failed) {
+            if (!described.add(criterion.knowledgePointId())) continue;
             String code = criterion.code().startsWith(CRITERION_CODE_PREFIX)
                     ? criterion.code().substring(CRITERION_CODE_PREFIX.length()) : criterion.code();
-            ObjectNode point = json.createObjectNode().put("kind", "CRITERION").put("criterionCode", code)
-                    .put("band", criterion.band());
+            ObjectNode point = json.createObjectNode().put("kind", criterion.band() == null ? "KNOWLEDGE_POINT" : "CRITERION");
+            if (criterion.band() != null) point.put("criterionCode", code).put("band", criterion.band());
             describe(point, criterion.knowledgePointId(), details, reviewByPoint);
-            points.add(point);
-        }
-        // A short answer's weak points: each point with a checklist item the examiner failed.
-        for (UUID knowledgePointId : reads.failedPoints()) {
-            ObjectNode point = json.createObjectNode().put("kind", "KNOWLEDGE_POINT");
-            describe(point, knowledgePointId, details, reviewByPoint);
             points.add(point);
         }
         return points;

@@ -38,4 +38,17 @@ public class JdbcHumanReviewOutcomeRepository implements HumanReviewOutcomeRepos
         return jdbc.query("SELECT study_points::text FROM human_review_outcomes WHERE submission_id = ?",
                 (row, index) -> row.getString(1), submissionId).stream().findFirst();
     }
+
+    @Override
+    public void markQuestionPointsApplied(UUID submissionId) {
+        jdbc.update("UPDATE human_review_outcomes SET question_points_applied=true WHERE submission_id=?", submissionId);
+    }
+
+    @Override
+    public java.util.Set<UUID> questionPointsApplied(java.util.Collection<UUID> submissionIds) {
+        if (submissionIds.isEmpty()) return java.util.Set.of();
+        var sql = "SELECT submission_id FROM human_review_outcomes WHERE question_points_applied AND submission_id IN ("
+                + String.join(",", java.util.Collections.nCopies(submissionIds.size(), "?")) + ")";
+        return java.util.Set.copyOf(jdbc.queryForList(sql, UUID.class, submissionIds.toArray()));
+    }
 }

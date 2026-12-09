@@ -21,4 +21,9 @@ public interface HumanReviewOutcomeRepository {
 
     /** The study points JSON of the essay's applied review; empty when no review was applied to the essay. */
     Optional<String> studyPointsOf(UUID submissionId);
+
+    /** New outcomes handle question evidence at review completion; older outcomes retain their submission behavior. */
+    void markQuestionPointsApplied(UUID submissionId);
+
+    java.util.Set<UUID> questionPointsApplied(java.util.Collection<UUID> submissionIds);
 }

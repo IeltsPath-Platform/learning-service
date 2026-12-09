@@ -12,11 +12,18 @@ import java.util.UUID;
  * PASS or FAIL for each item. {@code checklist} is null for every other review.
  */
 public record HumanReviewResult(UUID eventId, UUID learnerId, UUID reviewSubmissionId, UUID sourceSubmissionId,
-                                List<Criterion> criteria, List<ErrorCount> errorCodes, List<ChecklistMark> checklist) {
+                                List<Criterion> criteria, List<ErrorCount> errorCodes, List<ChecklistMark> checklist,
+                                List<ChecklistMark> taskPoints) {
     public HumanReviewResult {
         criteria = List.copyOf(criteria);
         errorCodes = List.copyOf(errorCodes);
         checklist = checklist == null ? null : List.copyOf(checklist);
+        taskPoints = taskPoints == null ? null : List.copyOf(taskPoints);
+    }
+
+    public HumanReviewResult(UUID eventId, UUID learnerId, UUID reviewSubmissionId, UUID sourceSubmissionId,
+                             List<Criterion> criteria, List<ErrorCount> errorCodes, List<ChecklistMark> checklist) {
+        this(eventId, learnerId, reviewSubmissionId, sourceSubmissionId, criteria, errorCodes, checklist, null);
     }
 
     /** A review graded on a rubric: no checklist. */

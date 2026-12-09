@@ -109,9 +109,32 @@ class RestHumanReviewClientTest {
         server.expect(requestTo("http://assessment/internal/assessments/human-reviews"))
                 .andExpect(jsonPath("$.rubric.code").value("IELTS_WRITING"))
                 .andExpect(jsonPath("$.promptSnapshot.checklist").doesNotExist())
+                .andExpect(jsonPath("$.promptSnapshot.taskPoints").doesNotExist())
                 .andRespond(withSuccess("{\"reviewSubmissionId\":\"" + review + "\"}", MediaType.APPLICATION_JSON));
 
         client.createReview(request());
+        server.verify();
+    }
+
+    @Test
+    void longQuestionPointsTravelWithTheRubricAndReturnWithTheirFrozenWording() {
+        UUID review = UUID.randomUUID(), point = UUID.randomUUID();
+        server.expect(requestTo("http://assessment/internal/assessments/human-reviews"))
+                .andExpect(jsonPath("$.rubric.code").value("IELTS_WRITING"))
+                .andExpect(jsonPath("$.promptSnapshot.checklist").doesNotExist())
+                .andExpect(jsonPath("$.promptSnapshot.taskPoints[0].code").value(point.toString()))
+                .andExpect(jsonPath("$.promptSnapshot.taskPoints[0].criterion").value("Position: state a clear view"))
+                .andRespond(withSuccess("{\"reviewSubmissionId\":\"" + review + "\"}", MediaType.APPLICATION_JSON));
+        server.expect(requestTo("http://assessment/internal/assessments/human-reviews/" + review))
+                .andRespond(withSuccess("{\"reviewSubmissionId\":\"" + review + "\",\"status\":\"DONE\",\"band\":6.5,"
+                        + "\"taskPoints\":[{\"code\":\"" + point + "\",\"judgment\":\"FAIL\",\"criterion\":\"Position: state a clear view\"}]}", MediaType.APPLICATION_JSON));
+        client.createReview(new CreateReview(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), "LESSON",
+                "TASK_2", "stem", java.util.List.of(), "essay", "IELTS_WRITING", 1, examiner, java.util.List.of(),
+                java.util.List.of(new ChecklistItem(point.toString(), "Position: state a clear view"))));
+        var result = client.fetchReview(review, UUID.randomUUID());
+        assertEquals("FAIL", result.taskPoints().getFirst().judgment());
+        assertEquals("Position: state a clear view", result.taskPoints().getFirst().criterion());
+        assertEquals(new java.math.BigDecimal("6.5"), result.band());
         server.verify();
     }
 

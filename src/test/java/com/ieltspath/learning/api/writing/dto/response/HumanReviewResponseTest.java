@@ -54,6 +54,18 @@ class HumanReviewResponseTest {
         assertNull(response.checklist());
         JsonNode tree = json.valueToTree(response);
         assertFalse(tree.has("checklist"));
+        assertFalse(tree.has("taskPoints"));
         assertTrue(tree.has("studyPoints"));
+    }
+
+    @Test
+    void longQuestionJudgmentsKeepTheWordingSuppliedByAssessment() {
+        var marks = List.of(new HumanReviewClient.TaskPointMark(UUID.randomUUID().toString(), "FAIL", "Frozen wording"));
+        var review = new HumanReviewClient.Review(UUID.randomUUID(), "DONE", new java.math.BigDecimal("6.5"),
+                List.of(), List.of(), "Feedback", List.of(), UUID.randomUUID(), null, null, false, marks);
+        var response = HumanReviewResponse.of(review, List.of(), Map.of(), Set.of());
+        assertEquals(marks, response.taskPoints());
+        assertEquals("Frozen wording", json.valueToTree(response).path("taskPoints").get(0).path("criterion").asText());
+        assertNull(response.checklist());
     }
 }

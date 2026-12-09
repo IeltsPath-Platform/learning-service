@@ -66,6 +66,128 @@ class HumanReviewIntegrationTest {
     private final UUID user = UUID.randomUUID();
     private final UUID examiner = UUID.randomUUID();
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})
+    void judgedPointsCreateReviewsRepeatFailuresBlockAndPassingClosesOnlyOptionalReviews(boolean shortAnswer) throws Exception {
+        UUID repeated = UUID.randomUUID(), optional = UUID.randomUUID();
+        catalogPoint(repeated, null, null);
+        catalogPoint(optional, null, null);
+        when(content.shortWritingAvailability(anyList(), anyList())).thenAnswer(invocation ->
+                invocation.<List<UUID>>getArgument(0).stream().collect(java.util.stream.Collectors.toMap(p -> p, p -> 3)));
+        UUID first = pointEssay(shortAnswer, List.of(repeated, optional));
+        applyPointResult(first, shortAnswer, List.of(repeated, optional), List.of("FAIL", "FAIL"));
+        assertEquals(2, count("SELECT count(*) FROM review_items WHERE blocking=false AND status='PENDING'"));
+        assertEquals(2, count("SELECT jsonb_array_length(study_points) FROM human_review_outcomes WHERE submission_id=?", first));
+        applyPointResult(pointEssay(shortAnswer, List.of(repeated, optional)), shortAnswer,
+                List.of(repeated, optional), List.of("FAIL", "PASS"));
+        assertEquals(1, count("SELECT count(*) FROM review_items WHERE knowledge_point_id=? AND blocking=true AND status='PENDING'", repeated));
+        assertEquals(1, count("SELECT count(*) FROM review_items WHERE knowledge_point_id=? AND status='DONE'", optional));
+        applyPointResult(pointEssay(shortAnswer, List.of(repeated)), shortAnswer, List.of(repeated), List.of("PASS"));
+        assertEquals(1, count("SELECT count(*) FROM review_items WHERE knowledge_point_id=? AND blocking=true AND status='PENDING'", repeated));
+        assertEquals(2, count("SELECT count(*) FROM review_items"));
+    }
+
+    @Test
+    void aShortJudgedFailureWithoutAvailablePracticeKeepsStudyFeedbackButCreatesNoReview() throws Exception {
+        UUID point = UUID.randomUUID();
+        catalogPoint(point, null, null);
+        when(content.shortWritingAvailability(anyList(), anyList())).thenReturn(java.util.Map.of(point, 0));
+        UUID essay = pointEssay(true, List.of(point));
+        applyPointResult(essay, true, List.of(point), List.of("FAIL"));
+        assertEquals(0, count("SELECT count(*) FROM review_items"));
+        assertEquals(1, count("SELECT count(*) FROM kp_evidence WHERE kp_id=? AND correct=false", point));
+        assertEquals(1, count("SELECT jsonb_array_length(study_points) FROM human_review_outcomes WHERE submission_id=?", essay));
+    }
+
+    @Test
+    void taskJudgmentsReplacePersistedQuestionEvidenceAndOldEventsStillUseTheOverallBand() throws Exception {
+        UUID point = UUID.randomUUID();
+        catalogPoint(point, null, null);
+        UUID essay = pointEssay(false, List.of(point));
+        jdbc.update("INSERT INTO writing_counted_prompts (user_id, question_id, source, submission_ref) "
+                + "SELECT user_id,(prompt_snapshot->>'questionId')::uuid,'LESSON',id FROM lesson_writing_submissions WHERE id=?", essay);
+        evidenceRepository.append(user, List.of(KnowledgeEvidence.of(point, true, EvidenceSource.LESSON_WRITING,
+                LessonEvidenceReference.forWriting(essay, point))));
+        applyPointResult(essay, false, List.of(point), List.of("FAIL"));
+        assertEquals(0, count("SELECT count(*) FROM kp_evidence WHERE source='lesson_writing' AND kp_id=?", point));
+        assertEquals(1, count("SELECT count(*) FROM kp_evidence WHERE source='human_review' AND kp_id=? AND correct=false", point));
+        UUID legacy = pointEssay(false, List.of(point));
+        gradeEssay(legacy, "6.5", "6.5");
+        assertEquals(1, count("SELECT count(*) FROM kp_evidence WHERE source='human_review' AND kp_id=? AND correct=true", point));
+        assertEquals(2, count("SELECT count(*) FROM human_review_outcomes WHERE question_points_applied=true"));
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})
+    void taskJudgmentsOnFreeOrNoncountedEssaysKeepFeedbackWithoutProgress(boolean free) throws Exception {
+        UUID point = UUID.randomUUID();
+        catalogPoint(point, null, null);
+        UUID essay = pointEssay(false, List.of(point));
+        if (free) {
+            jdbc.update("UPDATE lesson_writing_submissions SET source='FREE_WRITING',lesson_id=null,block_id=null WHERE id=?", essay);
+        } else {
+            jdbc.update("INSERT INTO writing_counted_prompts (user_id, question_id, source, submission_ref) "
+                    + "SELECT user_id,(prompt_snapshot->>'questionId')::uuid,'LESSON',? FROM lesson_writing_submissions WHERE id=?", UUID.randomUUID(), essay);
+        }
+        applyPointResult(essay, false, List.of(point), List.of("FAIL"));
+        assertEquals(0, count("SELECT count(*) FROM kp_evidence"));
+        assertEquals(0, count("SELECT count(*) FROM review_items"));
+        assertEquals(1, count("SELECT jsonb_array_length(study_points) FROM human_review_outcomes WHERE submission_id=?", essay));
+    }
+
+    private UUID pointEssay(boolean shortAnswer, List<UUID> points) throws Exception {
+        UUID essay = essay(user, "GRADED", false);
+        var mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+        var prompt = (com.fasterxml.jackson.databind.node.ObjectNode) mapper.readTree(jdbc.queryForObject(
+                "SELECT prompt_snapshot::text FROM lesson_writing_submissions WHERE id=?", String.class, essay));
+        prompt.set("knowledgePointIds", mapper.valueToTree(points));
+        prompt.put("task", shortAnswer ? "SHORT" : "TASK_2");
+        if (shortAnswer) {
+            var checklist = prompt.putArray("checklist");
+            for (UUID point : points) checklist.addObject().put("code", point.toString()).put("criterion", "Use the point")
+                    .put("knowledgePointId", point.toString()).put("required", true);
+        } else prompt.put("passBand", 6);
+        jdbc.update("UPDATE lesson_writing_submissions SET prompt_snapshot=CAST(? AS jsonb) WHERE id=?", prompt.toString(), essay);
+        return essay;
+    }
+
+    private void applyPointResult(UUID essay, boolean shortAnswer, List<UUID> points, List<String> judgments) {
+        UUID review = UUID.randomUUID();
+        jdbc.update("INSERT INTO human_review_requests (submission_id,user_id,review_submission_id) VALUES (?,?,?)", essay, user, review);
+        var marks = java.util.stream.IntStream.range(0, points.size()).mapToObj(i ->
+                new HumanReviewResult.ChecklistMark(points.get(i).toString(), judgments.get(i))).toList();
+        var result = new HumanReviewResult(UUID.randomUUID(), user, review, essay,
+                shortAnswer ? List.of() : List.of(criterion("coherence", "6.5")), List.of(),
+                shortAnswer ? marks : null, shortAnswer ? null : marks);
+        applyResult.execute(result);
+        applyResult.execute(result);
+    }
+
+    @Test
+    void sendsTheFirstFourKnownPromptPointsInPromptOrderWithoutRepeats() {
+        var ids = java.util.stream.IntStream.range(0, 6).mapToObj(ignored -> UUID.randomUUID()).toList();
+        UUID missing = UUID.randomUUID();
+        when(content.getTopicSequence()).thenReturn(List.of(new LearningContentClient.Topic(UUID.randomUUID(), "T", "Topic", 1,
+                ids.stream().map(id -> new LearningContentClient.KnowledgePoint(id, "KP_" + id, "Tên KP", "CONCEPT",
+                        "WRITING", "Mô tả KP", true)).toList())));
+        var essay = essay(user, "GRADED", false);
+        var promptIds = List.of(missing, ids.get(2), ids.get(0), ids.get(2), ids.get(4), ids.get(1), ids.get(5));
+        String idsJson = promptIds.stream().map(id -> "\"" + id + "\"").collect(java.util.stream.Collectors.joining(",", "[", "]"));
+        jdbc.update("UPDATE lesson_writing_submissions SET prompt_snapshot=jsonb_set(prompt_snapshot,'{knowledgePointIds}',CAST(? AS jsonb)) WHERE id=?", idsJson, essay);
+        when(client.createReview(any())).thenReturn(UUID.randomUUID());
+        reviews.request(user, essay, examiner);
+        var sent = org.mockito.ArgumentCaptor.forClass(HumanReviewClient.CreateReview.class);
+        verify(client).createReview(sent.capture());
+        var snapshot = new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(sent.getValue());
+        var expected = List.of(ids.get(2), ids.get(0), ids.get(4), ids.get(1));
+        assertEquals(4, snapshot.path("taskPoints").size());
+        for (int index = 0; index < expected.size(); index++) {
+            assertEquals(expected.get(index).toString(), snapshot.path("taskPoints").get(index).path("code").asText());
+            assertTrue(snapshot.path("taskPoints").get(index).path("criterion").asText().contains("Mô tả KP"));
+        }
+        assertEquals(0, snapshot.path("checklist").size());
+    }
+
     @BeforeEach
     void clean() {
         jdbc.execute("TRUNCATE writing_counted_prompts, human_review_outcomes, human_review_requests, "

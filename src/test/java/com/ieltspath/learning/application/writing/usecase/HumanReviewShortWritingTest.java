@@ -43,7 +43,8 @@ class HumanReviewShortWritingTest {
     private final HumanReviewOutcomeRepository outcomes = mock(HumanReviewOutcomeRepository.class);
     private final PracticeAttemptRepository attempts = mock(PracticeAttemptRepository.class);
     private final HumanReviewUseCase useCase = new HumanReviewUseCase(essays, requests, client, content, outcomes,
-            new ObjectMapper(), mock(RevokeExaminerReviewUseCase.class), attempts);
+            new ObjectMapper(), mock(RevokeExaminerReviewUseCase.class), attempts,
+            mock(com.ieltspath.learning.application.shared.port.TopicCatalog.class));
 
     private static EssayPrompt prompt(String task, List<EssayPrompt.ChecklistItem> checklist) {
         return new EssayPrompt(UUID.randomUUID(), "Describe the chart.", task, 20, null, null, null, List.of(),

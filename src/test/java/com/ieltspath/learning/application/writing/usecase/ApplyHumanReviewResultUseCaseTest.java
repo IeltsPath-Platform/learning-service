@@ -316,6 +316,61 @@ class ApplyHumanReviewResultUseCaseTest {
 
     private static final UUID OVERVIEW_KP = id(40), DATA_KP = id(41);
 
+    @Test
+    void longTaskJudgmentsReplacePromptEvidenceAndTheFifthPointUsesTheOverallPass() throws Exception {
+        var points = List.of(OVERVIEW_KP, DATA_KP, TR, id(42), id(43));
+        var prompt = new EssayPrompt(QV, "Discuss both views.", "TASK_2", 250, new BigDecimal("6.0"),
+                null, null, List.of(), points, QUESTION);
+        when(essays.findOwned(ESSAY, LEARNER)).thenReturn(Optional.of(WritingSubmission.start(ESSAY, LEARNER,
+                LESSON, BLOCK, UUID.randomUUID(), "A learner essay.", 60, prompt, 3, NOW)));
+        useCase.execute(taskResult(Map.of(OVERVIEW_KP, "FAIL", DATA_KP, "PASS", TR, "FAIL", id(42), "PASS")));
+
+        ArgumentCaptor<List<KnowledgeEvidence>> written = captorOf(List.class);
+        verify(evidence).append(eq(LEARNER), written.capture());
+        for (UUID point : points) {
+            assertTrue(written.getValue().contains(KnowledgeEvidence.of(point, !point.equals(OVERVIEW_KP),
+                    EvidenceSource.HUMAN_REVIEW, LessonEvidenceReference.forHumanReview(REVIEW, point)).forQuestion(QV)),
+                    "explicit judgment wins over overall pass, but a criterion wins over a task judgment: " + point);
+        }
+        ArgumentCaptor<Collection<UUID>> removed = captorOf(Collection.class);
+        verify(evidence).removeWritingEvidence(eq(LEARNER), removed.capture());
+        assertTrue(points.stream().allMatch(point -> removed.getValue().contains(LessonEvidenceReference.forWriting(ESSAY, point))));
+        ArgumentCaptor<Collection<FailedWritingCriterion>> failed = captorOf(Collection.class);
+        verify(criterionReviews).createWithAvailability(eq(LEARNER), eq(LESSON), failed.capture(), eq(2), any());
+        assertEquals(List.of(OVERVIEW_KP), failed.getValue().stream().map(FailedWritingCriterion::knowledgePointId).toList());
+    }
+
+    @Test
+    void aTaskPointOutsideTheFrozenPromptIsRefusedBeforeAnyWrite() throws Exception {
+        var result = taskResult(Map.of(OVERVIEW_KP, "FAIL"));
+        assertThrows(IllegalArgumentException.class, () -> useCase.execute(result));
+        verify(lock, never()).lock(any());
+        verify(evidence, never()).append(any(), anyList());
+    }
+
+    private HumanReviewResult taskResult(Map<UUID, String> judgments) throws Exception {
+        var event = json.valueToTree(result(List.of(new HumanReviewResult.Criterion("taskResponse", new BigDecimal("6.5")),
+                new HumanReviewResult.Criterion("coherence", new BigDecimal("6.5"))), List.of()));
+        ((com.fasterxml.jackson.databind.node.ObjectNode) event).put("eventType", "assessment.human-review-completed.v1")
+                .set("taskPoints", json.valueToTree(judgments.entrySet().stream()
+                        .map(entry -> Map.of("code", entry.getKey().toString(), "judgment", entry.getValue())).toList()));
+        return new com.ieltspath.learning.infrastructure.messaging.HumanReviewCompletedParser(json)
+                .parse(json.writeValueAsBytes(event));
+    }
+
+    @Test
+    void shortFailedPointsCreateReviewsAndPassedPointsCloseOptionalReviews() {
+        theEssayIsShort(true);
+        useCase.execute(shortResult(marks("PASS", "PASS", "FAIL"), List.of()));
+        ArgumentCaptor<Collection<FailedWritingCriterion>> failed = captorOf(Collection.class);
+        verify(criterionReviews).writingAvailabilityOf(eq(LEARNER), failed.capture());
+        assertEquals(List.of(DATA_KP), failed.getValue().stream().map(FailedWritingCriterion::knowledgePointId).toList());
+        assertEquals(null, failed.getValue().iterator().next().band());
+        verify(reviews).promoteCriterionReviewsToBlocking(LEARNER, Set.of(DATA_KP), ESSAY);
+        verify(reviews).closeOptionalCriterionReviews(LEARNER, List.of(OVERVIEW_KP));
+        verify(criterionReviews).createWithAvailability(eq(LEARNER), eq(LESSON), eq(failed.getValue()), eq(2), any());
+    }
+
     private static EssayPrompt shortPrompt(boolean withPoints) {
         return new EssayPrompt(QV, "Describe the chart.", "SHORT", 20, null, null, null, List.of(),
                 List.of(OVERVIEW_KP, DATA_KP), QUESTION, "PARAGRAPH", 80, List.of(

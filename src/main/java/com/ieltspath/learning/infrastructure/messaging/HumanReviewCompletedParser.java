@@ -51,15 +51,25 @@ public class HumanReviewCompletedParser {
             }
             codes.add(new HumanReviewResult.ErrorCount(text(item, "code"), count.intValue()));
         }
+        var checklist = judgments(root, "checklist");
+        var taskPoints = judgments(root, "taskPoints");
+        if (taskPoints != null && (checklist != null || taskPoints.size() > 4)) {
+            throw new IllegalArgumentException("taskPoints requires a banded review and at most four points");
+        }
+        if (taskPoints != null) taskPoints.forEach(point -> {
+            if (!UUID.fromString(point.code()).toString().equals(point.code())) {
+                throw new IllegalArgumentException("task point code must be a canonical UUID");
+            }
+        });
         return new HumanReviewResult(uuid(root, "eventId"), uuid(root, "learnerId"), uuid(root, "reviewSubmissionId"),
-                uuid(root, "sourceSubmissionId"), criteria, codes, checklist(root));
+                uuid(root, "sourceSubmissionId"), criteria, codes, checklist, taskPoints);
     }
 
-    /** The optional checklist of a short writing review: absent (or null) means a review graded on a rubric. */
-    private static List<HumanReviewResult.ChecklistMark> checklist(JsonNode root) {
-        JsonNode items = root.get("checklist");
+    /** Optional PASS/FAIL judgments: a short checklist or the question points of a long essay. */
+    private static List<HumanReviewResult.ChecklistMark> judgments(JsonNode root, String field) {
+        JsonNode items = root.get(field);
         if (items == null || items.isNull()) return null;
-        if (!items.isArray() || items.isEmpty()) throw new IllegalArgumentException("checklist must be a non-empty array");
+        if (!items.isArray() || items.isEmpty()) throw new IllegalArgumentException(field + " must be a non-empty array");
         List<HumanReviewResult.ChecklistMark> marks = new ArrayList<>();
         Set<String> seen = new HashSet<>();
         for (JsonNode item : items) {
