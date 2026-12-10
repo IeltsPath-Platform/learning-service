@@ -33,16 +33,20 @@ public class ExaminerFallbackQuota {
         catch (AccessUnavailableException unavailable) { return freeLimit; }
     }
     /** Called under the learner's transaction lock. */
-    public void reserve(UUID user, UUID id, String skill, int pointCost, int limit) {
-        if (sends.find(id).isPresent()) return;
+    public ExaminerFallbackRepository.Send reserve(UUID user, UUID id, String skill, int pointCost, int limit) {
+        var previous = sends.find(id);
+        if (previous.filter(ExaminerFallbackRepository.Send::open).isPresent()) return previous.get();
         LocalDate today = LocalDate.now(zone);
         if (sends.count(user, today) >= limit) throw new LearningRequestException(429, "EXAMINER_FALLBACK_LIMIT",
-                "Hôm nay bạn đã gửi hết " + limit + " bài miễn phí cho giáo viên. Bạn thử chấm lại bằng AI hoặc gửi vào ngày mai.");
-        sends.insert(new ExaminerFallbackRepository.Send(id, user, skill, today, pointCost));
+                "Hôm nay bạn đã gửi hết " + limit + " bài cho giáo viên. Bạn thử chấm lại bằng AI hoặc gửi vào ngày mai.");
+        var send = new ExaminerFallbackRepository.Send(id, user, skill, today, pointCost,
+                previous.map(value -> value.generation() + 1).orElse(1), null, null, null, false, null);
+        sends.insert(send);
+        return send;
     }
     public int remaining(UUID user, int limit) { return Math.max(0, limit - sends.count(user, LocalDate.now(zone))); }
     public static LearningRequestException notAllowed() {
-        return new LearningRequestException(409, "EXAMINER_FALLBACK_NOT_ALLOWED", "Bài này không gửi giáo viên chấm miễn phí được.");
+        return new LearningRequestException(409, "EXAMINER_FALLBACK_NOT_ALLOWED", "Bài này không gửi giáo viên chấm được.");
     }
     public static LearningRequestException unavailable() {
         return new LearningRequestException(503, "EXAMINER_FALLBACK_UNAVAILABLE", "Chưa gửi được bài cho giáo viên. Bạn thử lại sau.");

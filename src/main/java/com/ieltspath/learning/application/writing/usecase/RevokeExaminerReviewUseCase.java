@@ -41,6 +41,17 @@ public class RevokeExaminerReviewUseCase {
         transaction.executeWithoutResult(status -> revoke(userId, submissionId));
     }
 
+    /** A later send must never be revoked by the previous send's closure. */
+    public void executeFallback(UUID userId, UUID submissionId) {
+        transaction.executeWithoutResult(status -> {
+            lock.lock(userId);
+            var essay = essays.findOwned(submissionId, userId).orElse(null);
+            if (essay == null || essay.status() != com.ieltspath.learning.domain.writing.vo.WritingSubmissionStatus.FAILED
+                    || requests.findReviewId(submissionId).isPresent() || essay.blockId() == null) return;
+            completion.revokeWriting(userId, essay.lessonId(), essay.blockId());
+        });
+    }
+
     private void revoke(UUID userId, UUID submissionId) {
         lock.lock(userId);
         WritingSubmission essay = essays.findOwned(submissionId, userId).orElse(null);

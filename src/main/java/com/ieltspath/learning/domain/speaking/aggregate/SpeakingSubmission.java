@@ -172,7 +172,7 @@ public class SpeakingSubmission {
     }
 
     public void requestExaminerFallback(Instant now) {
-        if (!canRequestExaminerFallback()) throw new IllegalStateException("Bài này không gửi giáo viên chấm miễn phí được.");
+        if (!canRequestExaminerFallback()) throw new IllegalStateException("Bài này không gửi giáo viên chấm được.");
         gradingMode = SpeakingGradingMode.EXAMINER;
         pointCost = 0;
         status = SpeakingSubmissionStatus.AWAITING_EXAMINER;
@@ -211,10 +211,11 @@ public class SpeakingSubmission {
     }
 
     public boolean hasAllRecordings() {
-        return recordings.stream().allMatch(SpeakingRecording::isUploaded);
+        return !recordings.isEmpty() && recordings.stream().allMatch(SpeakingRecording::isUploaded);
     }
 
     public long missingRecordings() {
+        if (recordings.isEmpty()) return 1;
         return recordings.stream().filter(recording -> !recording.isUploaded()).count();
     }
 

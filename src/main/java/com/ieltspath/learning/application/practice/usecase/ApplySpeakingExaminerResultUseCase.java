@@ -137,13 +137,19 @@ public class ApplySpeakingExaminerResultUseCase {
         if (deletedUsers != null && deletedUsers.isDeleted(learnerId)) return true;
         if (fallbackSends != null && fallbackSends.find(result.sourceSubmissionId())
                 .filter(send -> send.userId().equals(learnerId) && "SPEAKING".equals(send.skill())).isPresent()) {
-            transaction.executeWithoutResult(status -> {
+            boolean accepted = Boolean.TRUE.equals(transaction.execute(status -> {
                 lock.lock(learnerId);
+                var send = fallbackSends.find(result.sourceSubmissionId()).orElseThrow();
+                if (!send.open() || !com.ieltspath.learning.application.shared.service.ExaminerFallbackIdentity.matches(send, result.reviewSubmissionId(), fallbackSends)) return false;
+                fallbackSends.recordReview(result.sourceSubmissionId(), send.generation(), result.reviewSubmissionId());
+                fallbackSends.complete(result.sourceSubmissionId(), send.generation(), java.time.Instant.now());
                 if (requests.findReviewId(result.sourceSubmissionId()).isEmpty()
                         && fallbackSends.find(result.sourceSubmissionId()).isPresent()) {
                     requests.insert(result.sourceSubmissionId(), learnerId, result.reviewSubmissionId());
                 }
-            });
+                return true;
+            }));
+            if (!accepted) return true;
         }
         Optional<UUID> asked = requests.findSubmissionId(result.reviewSubmissionId(), learnerId);
         if (asked.isEmpty()) return false;

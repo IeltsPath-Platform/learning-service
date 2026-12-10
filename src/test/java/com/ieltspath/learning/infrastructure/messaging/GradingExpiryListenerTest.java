@@ -6,6 +6,7 @@ import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import com.ieltspath.events.assessment.AssessmentMessaging;
 import com.ieltspath.events.assessment.GradingExpiryV1;
 import com.ieltspath.events.messaging.MessageRetry;
+import com.ieltspath.learning.application.writing.usecase.CloseExaminerFallbackUseCase;
 import com.ieltspath.learning.application.writing.usecase.RevokeExaminerReviewUseCase;
 import org.junit.jupiter.api.Test;
 import org.springframework.amqp.AmqpRejectAndDontRequeueException;
@@ -30,7 +31,29 @@ class GradingExpiryListenerTest {
             .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
     private final RevokeExaminerReviewUseCase revocation = mock(RevokeExaminerReviewUseCase.class);
     private final MessageRetry retry = mock(MessageRetry.class);
-    private final GradingExpiryListener listener = new GradingExpiryListener(mapper, revocation, retry);
+    private final CloseExaminerFallbackUseCase fallback = mock(CloseExaminerFallbackUseCase.class);
+    private final GradingExpiryListener listener = new GradingExpiryListener(mapper, revocation, fallback, retry);
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"WRITING", "SPEAKING"})
+    void fallbackExpiryUsesItsJobIdentityAndDoesNotRevokeAChosenReview(String skill) throws Exception {
+        var event = event(skill);
+        org.mockito.Mockito.when(fallback.expire(event.learnerId(), event.submissionId(), event.gradingJobId(), skill)).thenReturn(true);
+        listener.onGradingExpiry(message(event, AssessmentMessaging.GRADING_EXPIRY_ROUTING_KEY));
+        verify(fallback).expire(event.learnerId(), event.submissionId(), event.gradingJobId(), skill);
+        verifyNoInteractions(revocation, retry);
+    }
+
+    @Test
+    void anExpiryWithoutJobIdentityIsDeadLettered() throws Exception {
+        var event = mapper.valueToTree(event("WRITING"));
+        ((com.fasterxml.jackson.databind.node.ObjectNode) event).remove("gradingJobId");
+        var properties = new MessageProperties();
+        properties.setReceivedRoutingKey(AssessmentMessaging.GRADING_EXPIRY_ROUTING_KEY);
+        var invalid = new Message(mapper.writeValueAsBytes(event), properties);
+        assertThrows(AmqpRejectAndDontRequeueException.class, () -> listener.onGradingExpiry(invalid));
+        verifyNoInteractions(fallback, revocation, retry);
+    }
 
     private GradingExpiryV1 event(String skill) {
         return new GradingExpiryV1(UUID.randomUUID(), GradingExpiryV1.EVENT_TYPE, Instant.parse("2026-12-07T09:10:00Z"),

@@ -49,6 +49,10 @@ public interface SpeakingSubmissionRepository {
     List<SpeakingSubmission> findExpiredBefore(Instant cutoff, int limit);
 
     boolean deleteExpired(UUID id, Instant cutoff);
+    boolean preparePurge(UUID id, Instant cutoff);
+    List<RecordingPurge> claimRecordingPurges(Instant now, int limit);
+    void finishRecordingPurge(UUID id);
+    record RecordingPurge(UUID submissionId, List<String> objectKeys) { }
 
     /** Inserts a new submission with its empty recordings, or updates an existing one and its recordings. */
     void save(SpeakingSubmission submission);

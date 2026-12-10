@@ -38,28 +38,38 @@ public class SpeakingRecordingRetentionJob {
     @Scheduled(cron = "${learning.speaking.retention-cron:0 30 3 * * *}", zone = "UTC")
     public void purgeBatch() {
         Instant cutoff = Instant.now(clock).minusSeconds(settings.retentionDays() * 86_400L);
+        drainFiles();
         for (int round = 0; round < MAX_ROUNDS; round++) {
             List<SpeakingSubmission> expired = submissions.findExpiredBefore(cutoff, BATCH_SIZE);
             if (expired.isEmpty()) return;
             int purged = 0;
             for (SpeakingSubmission submission : expired) {
-                if (purge(submission, cutoff)) purged++;
+                try {
+                    if (submissions.preparePurge(submission.id(), cutoff)) purged++;
+                } catch (RuntimeException exception) {
+                    log.warn("Expired Speaking data cleanup deferred: submissionId={}, reason={}", submission.id(),
+                            exception.getClass().getSimpleName());
+                }
             }
+            drainFiles();
             // Rows that cannot be purged come back first in the next read; stop instead of reading them again.
             if (purged == 0) return;
         }
     }
 
-    private boolean purge(SpeakingSubmission submission, Instant cutoff) {
-        try {
-            for (var recording : submission.recordings()) {
-                if (recording.objectKey() != null) storage.delete(settings.bucket(), recording.objectKey());
+    private void drainFiles() {
+        for (int round = 0; round < MAX_ROUNDS; round++) {
+            var pending = submissions.claimRecordingPurges(Instant.now(clock), BATCH_SIZE);
+            for (var purge : pending) {
+                try {
+                    for (String key : purge.objectKeys()) storage.delete(settings.bucket(), key);
+                    submissions.finishRecordingPurge(purge.submissionId());
+                } catch (RuntimeException exception) {
+                    log.warn("Expired Speaking data cleanup deferred: submissionId={}, reason={}", purge.submissionId(),
+                            exception.getClass().getSimpleName());
+                }
             }
-            return submissions.deleteExpired(submission.id(), cutoff);
-        } catch (RuntimeException exception) {
-            log.warn("Expired Speaking data cleanup deferred: submissionId={}, reason={}", submission.id(),
-                    exception.getClass().getSimpleName());
-            return false;
+            if (pending.size() < BATCH_SIZE) return;
         }
     }
 }

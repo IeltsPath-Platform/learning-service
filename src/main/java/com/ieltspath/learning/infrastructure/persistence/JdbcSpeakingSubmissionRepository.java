@@ -39,6 +39,10 @@ public class JdbcSpeakingSubmissionRepository implements SpeakingSubmissionRepos
     private static final java.time.Duration EXAMINER_GRACE = java.time.Duration.ofDays(30);
 
     private final JdbcTemplate jdbc;
+    @org.springframework.beans.factory.annotation.Value("${learning.speaking.retention-days:90}")
+    private int retentionDays = 90;
+    @org.springframework.beans.factory.annotation.Value("${learning.speaking.fallback-closed-retention-hours:96}")
+    private int closedRetentionHours = 96;
     private static final ObjectMapper JSON = new ObjectMapper();
 
     public JdbcSpeakingSubmissionRepository(JdbcTemplate jdbc) {
@@ -152,19 +156,61 @@ public class JdbcSpeakingSubmissionRepository implements SpeakingSubmissionRepos
     public List<SpeakingSubmission> findExpiredBefore(Instant cutoff, int limit) {
         // An answer waiting for its examiner is kept longer than the others: the examiner needs the recordings until the
         // review is over.
-        return load("WHERE created_at < ? AND (status <> 'AWAITING_EXAMINER' OR created_at < ?) "
-                        + "AND NOT (status = 'AWAITING_EXAMINER' AND EXISTS (SELECT 1 FROM examiner_fallback_sends f "
-                        + "WHERE f.submission_id = speaking_submissions.id)) ORDER BY created_at LIMIT ?",
-                Timestamp.from(cutoff), Timestamp.from(cutoff.minus(EXAMINER_GRACE)), limit);
+        return load("WHERE " + expiryCondition() + " ORDER BY created_at LIMIT ?",
+                Timestamp.from(cutoff), Timestamp.from(cutoff.minus(EXAMINER_GRACE)),
+                Timestamp.from(closedCutoff(cutoff)), limit);
     }
 
     @Override
     public boolean deleteExpired(UUID id, Instant cutoff) {
-        return jdbc.update("DELETE FROM speaking_submissions WHERE id = ? AND created_at < ? "
-                + "AND NOT (status = 'AWAITING_EXAMINER' AND EXISTS (SELECT 1 FROM examiner_fallback_sends f "
-                + "WHERE f.submission_id = speaking_submissions.id))", id,
-                Timestamp.from(cutoff)) == 1;
+        return jdbc.update("DELETE FROM speaking_submissions WHERE id=? AND " + expiryCondition(), id,
+                Timestamp.from(cutoff), Timestamp.from(cutoff.minus(EXAMINER_GRACE)), Timestamp.from(closedCutoff(cutoff))) == 1;
     }
+
+    private Instant closedCutoff(Instant cutoff) {
+        return cutoff.plusSeconds(retentionDays * 86400L).minusSeconds(closedRetentionHours * 3600L);
+    }
+
+    private static String expiryCondition() {
+        return "created_at < ? AND (status <> 'AWAITING_EXAMINER' OR created_at < ? "
+                + "OR EXISTS (SELECT 1 FROM examiner_fallback_sends f WHERE f.submission_id=speaking_submissions.id "
+                + "AND f.completed_at IS NOT NULL)) "
+                + "AND NOT (status='AWAITING_EXAMINER' AND EXISTS (SELECT 1 FROM examiner_fallback_sends f "
+                + "WHERE f.submission_id=speaking_submissions.id AND f.closed_at IS NULL AND f.completed_at IS NULL)) "
+                + "AND NOT EXISTS (SELECT 1 FROM examiner_fallback_sends f WHERE f.submission_id=speaking_submissions.id "
+                + "AND NOT f.released AND f.closed_at >= ?)";
+    }
+
+    /** Eligibility is rechecked under the learner lock before any file can be removed. */
+    @org.springframework.transaction.annotation.Transactional
+    public boolean preparePurge(UUID id, Instant cutoff) {
+        var users = jdbc.queryForList("SELECT user_id FROM speaking_submissions WHERE id=?", UUID.class, id);
+        if (users.isEmpty()) return false;
+        if (!Boolean.TRUE.equals(jdbc.queryForObject("SELECT pg_try_advisory_xact_lock(hashtext(?))", Boolean.class,
+                users.getFirst().toString()))) return false;
+        var expired = load("WHERE id=? AND " + expiryCondition() + " FOR UPDATE SKIP LOCKED", id,
+                Timestamp.from(cutoff), Timestamp.from(cutoff.minus(EXAMINER_GRACE)), Timestamp.from(closedCutoff(cutoff)));
+        if (expired.isEmpty()) return false;
+        var keys = expired.getFirst().recordings().stream().map(SpeakingRecording::objectKey).filter(java.util.Objects::nonNull).toList();
+        jdbc.update("INSERT INTO speaking_recording_purges(submission_id,object_keys) VALUES (?,CAST(? AS jsonb)) ON CONFLICT DO NOTHING", id, json(keys));
+        return deleteExpired(id, cutoff);
+    }
+
+    @org.springframework.transaction.annotation.Transactional
+    public List<RecordingPurge> claimRecordingPurges(Instant now, int limit) {
+        return jdbc.query("""
+                WITH candidates AS (
+                    SELECT submission_id FROM speaking_recording_purges WHERE available_at<=?
+                    ORDER BY available_at,submission_id LIMIT ? FOR UPDATE SKIP LOCKED
+                ) UPDATE speaking_recording_purges p SET available_at=? FROM candidates c
+                  WHERE p.submission_id=c.submission_id RETURNING p.submission_id,p.object_keys::text
+                """, (rs, row) -> {
+                    try { return new RecordingPurge(rs.getObject(1, UUID.class), JSON.readValue(rs.getString(2), new TypeReference<List<String>>() {})); }
+                    catch (java.io.IOException failure) { throw new IllegalStateException("Danh sách ghi âm cần dọn không hợp lệ.", failure); }
+                }, Timestamp.from(now), limit, Timestamp.from(now.plusSeconds(600)));
+    }
+
+    public void finishRecordingPurge(UUID id) { jdbc.update("DELETE FROM speaking_recording_purges WHERE submission_id=?", id); }
 
     @Override
     public void save(SpeakingSubmission submission) {
@@ -260,7 +306,7 @@ public class JdbcSpeakingSubmissionRepository implements SpeakingSubmissionRepos
         return instant == null ? null : Timestamp.from(instant);
     }
 
-    private static String json(Map<String, Object> value) {
+    private static String json(Object value) {
         if (value == null) return null;
         try { return JSON.writeValueAsString(value); }
         catch (Exception exception) { throw new IllegalArgumentException("Speaking result is not serializable", exception); }

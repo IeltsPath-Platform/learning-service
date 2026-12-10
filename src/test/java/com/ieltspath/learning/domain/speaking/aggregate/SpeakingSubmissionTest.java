@@ -48,6 +48,14 @@ class SpeakingSubmissionTest {
     }
 
     @Test
+    void restoredEmptyRecordingsCannotReportNothingMissing() {
+        var restored = SpeakingSubmission.restore(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
+                SpeakingScope.FULL, SpeakingSubmissionStatus.UPLOADING, 5, NOW, null, NOW, NOW, null, List.of());
+        assertFalse(restored.hasAllRecordings());
+        assertTrue(restored.missingRecordings() > 0);
+    }
+
+    @Test
     void refusesToStartWithoutQuestionsOrCost() {
         assertThrows(IllegalArgumentException.class, () -> SpeakingSubmission.start(UUID.randomUUID(), UUID.randomUUID(),
                 UUID.randomUUID(), UUID.randomUUID(), SpeakingScope.FULL, 5, NOW, List.of(), NOW));

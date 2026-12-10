@@ -213,7 +213,7 @@ public final class WritingSubmission {
     }
 
     public void requestExaminerFallback() {
-        if (!canRequestExaminerFallback()) throw new IllegalStateException("Bài này không gửi giáo viên chấm miễn phí được.");
+        if (!canRequestExaminerFallback()) throw new IllegalStateException("Bài này không gửi giáo viên chấm được.");
         status = AWAITING_EXAMINER;
         pointCost = 0;
     }

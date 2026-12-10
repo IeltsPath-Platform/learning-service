@@ -30,6 +30,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -388,6 +389,20 @@ class SpeakingPracticeUseCasesTest {
     }
 
     @Test
+    void completingWithoutAnyRecordingAsksForANewSubmission() {
+        var id = UUID.randomUUID();
+        submissions.save(SpeakingSubmission.restore(id, USER, UUID.randomUUID(), PACKAGE_VERSION,
+                SpeakingScope.FULL, SpeakingSubmissionStatus.UPLOADING, 5, Instant.now(), null,
+                Instant.now(), Instant.now(), null, List.of()));
+
+        var error = assertThrows(LearningRequestException.class, () -> complete.execute(USER, id));
+
+        assertEquals(422, error.getStatus());
+        assertEquals("SPEAKING_RECORDINGS_MISSING", error.getCode());
+        assertEquals("Bài nộp không còn câu hỏi ghi âm. Vui lòng tạo bài nộp mới và ghi âm lại.", error.getMessage());
+    }
+
+    @Test
     void completingNeedsEveryRecordingThenQueuesTheSubmission() {
         SpeakingSubmissionResult opened = open(UUID.randomUUID());
         record(opened.id(), Q1);
@@ -570,6 +585,16 @@ class SpeakingPracticeUseCasesTest {
         @Override
         public boolean deleteExpired(UUID id, java.time.Instant cutoff) {
             return false;
+        }
+
+        @Override public boolean preparePurge(UUID id, java.time.Instant cutoff) {
+            throw new UnsupportedOperationException("Retention is covered by PostgreSQL integration tests");
+        }
+        @Override public List<RecordingPurge> claimRecordingPurges(Instant now, int limit) {
+            throw new UnsupportedOperationException("Retention is covered by PostgreSQL integration tests");
+        }
+        @Override public void finishRecordingPurge(UUID id) {
+            throw new UnsupportedOperationException("Retention is covered by PostgreSQL integration tests");
         }
 
         @Override

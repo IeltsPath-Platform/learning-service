@@ -20,6 +20,7 @@ import com.ieltspath.learning.domain.writing.repository.HumanReviewOutcomeReposi
 import com.ieltspath.learning.domain.writing.repository.HumanReviewRequestRepository;
 import com.ieltspath.learning.domain.writing.repository.WritingSubmissionRepository;
 import com.ieltspath.learning.domain.writing.vo.WritingSubmissionStatus;
+import com.ieltspath.learning.domain.shared.repository.ExaminerFallbackRepository;
 import org.springframework.stereotype.Service;
 
 import java.nio.charset.StandardCharsets;
@@ -41,6 +42,11 @@ import java.util.function.Supplier;
  */
 @Service
 public class HumanReviewUseCase {
+    private final ExaminerFallbackRepository fallbackSends;
+    private CloseExaminerFallbackUseCase fallbackClosure;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setFallbackClosure(CloseExaminerFallbackUseCase fallbackClosure) { this.fallbackClosure = fallbackClosure; }
     private final WritingSubmissionRepository essays;
     private final HumanReviewRequestRepository requests;
     private final HumanReviewClient client;
@@ -55,7 +61,8 @@ public class HumanReviewUseCase {
                               HumanReviewClient client, GradingContent content,
                               HumanReviewOutcomeRepository outcomes, ObjectMapper json,
                               RevokeExaminerReviewUseCase revocation, PracticeAttemptRepository attempts,
-                              TopicCatalog topicCatalog) {
+                              TopicCatalog topicCatalog, ExaminerFallbackRepository fallbackSends) {
+        this.fallbackSends = fallbackSends;
         this.topicCatalog = topicCatalog;
         this.attempts = attempts;
         this.revocation = revocation;
@@ -146,6 +153,10 @@ public class HumanReviewUseCase {
     }
 
     public CreateReview prepare(WritingSubmission essay, UUID examinerId, boolean fallback) {
+        return prepare(essay, examinerId, fallback, 1);
+    }
+
+    public CreateReview prepare(WritingSubmission essay, UUID examinerId, boolean fallback, int generation) {
         EssayPrompt prompt = essay.prompt();
         // A short answer is judged against its checklist: it has no rubric, so Content is not asked for one.
         String rubricCode = null;
@@ -168,13 +179,18 @@ public class HumanReviewUseCase {
             }
             rubricCode = rubric.code();
             rubricVersion = rubric.version();
-            taskPoints = EssayKnowledgeJudge.taskPoints(prompt, this::knowledgePointCatalog).stream()
+            taskPoints = essay.isFree() ? List.of() : EssayKnowledgeJudge.taskPoints(prompt, this::knowledgePointCatalog).stream()
                     .map(point -> new HumanReviewClient.ChecklistItem(point.id().toString(), point.name()
                             + (point.description() == null || point.description().isBlank() ? "" : ": " + point.description())))
                     .toList();
         }
 
-        return new CreateReview(requestId(essay.id()), essay.userId(), essay.id(),
+        UUID reviewRequestId = requestId(essay.id(), generation);
+        if (!fallback && examinerId != null && fallbackSends.find(essay.id())
+                .filter(send -> send.closedAt() != null).isPresent()) {
+            reviewRequestId = UUID.nameUUIDFromBytes(("human-review-chosen:" + essay.id()).getBytes(StandardCharsets.UTF_8));
+        }
+        return new CreateReview(reviewRequestId, essay.userId(), essay.id(),
                 essay.blockId() != null ? "LESSON" : "PRACTICE", prompt.task(), prompt.stem(),
                 prompt.images().stream().map(image -> new HumanReviewClient.PromptImage(image.mediaUrl(), image.altText())).toList(),
                 essay.essayText(), rubricCode, rubricVersion, examinerId, checklist, taskPoints,
@@ -211,6 +227,14 @@ public class HumanReviewUseCase {
      * other essay keeps it done ({@link RevokeExaminerReviewUseCase}), after the credit has gone back and with no call open.
      */
     public HumanReviewClient.Review cancel(UUID userId, UUID reviewSubmissionId) {
+        var fallback = fallbackClosure == null ? java.util.Optional.<com.ieltspath.learning.domain.shared.repository.ExaminerFallbackRepository.Send>empty()
+                : fallbackClosure.findReview(userId, reviewSubmissionId, "WRITING");
+        if (fallback.isPresent()) {
+            var cancelled = fallback.get().open() ? client.cancelReview(reviewSubmissionId)
+                    : new HumanReviewClient.Review(reviewSubmissionId, "CANCELLED", null, null, null, null, null, null, null, null, true);
+            fallbackClosure.cancel(userId, fallback.get(), reviewSubmissionId);
+            return cancelled;
+        }
         UUID submissionId = requests.findSubmissionId(reviewSubmissionId, userId).orElseThrow(() -> new LearningRequestException(404,
                 "NO_HUMAN_REVIEW", "Bài viết này chưa có yêu cầu chấm bởi giám khảo."));
         HumanReviewClient.Review cancelled = client.cancelReview(reviewSubmissionId);
@@ -268,6 +292,10 @@ public class HumanReviewUseCase {
 
     /** The same essay always makes the same request, so Assessment creates its review once. */
     public static UUID requestId(UUID submissionId) {
-        return UUID.nameUUIDFromBytes(("human-review:" + submissionId).getBytes(StandardCharsets.UTF_8));
+        return requestId(submissionId, 1);
+    }
+
+    public static UUID requestId(UUID submissionId, int generation) {
+        return com.ieltspath.learning.application.shared.service.ExaminerFallbackIdentity.requestId(submissionId, generation);
     }
 }

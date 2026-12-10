@@ -37,6 +37,11 @@ public class JdbcHumanReviewRequestRepository implements HumanReviewRequestRepos
     }
 
     @Override
+    public void delete(UUID submissionId, UUID reviewSubmissionId) {
+        jdbc.update("DELETE FROM human_review_requests WHERE submission_id=? AND review_submission_id=?", submissionId, reviewSubmissionId);
+    }
+
+    @Override
     public boolean close(UUID submissionId) {
         return jdbc.update("UPDATE human_review_requests SET closed_at = clock_timestamp() "
                 + "WHERE submission_id = ? AND closed_at IS NULL", submissionId) == 1;

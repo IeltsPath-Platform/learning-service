@@ -37,6 +37,11 @@ public class JdbcSpeakingHumanReviewRequestRepository implements SpeakingHumanRe
     }
 
     @Override
+    public void delete(UUID submissionId, UUID reviewSubmissionId) {
+        jdbc.update("DELETE FROM speaking_human_review_requests WHERE submission_id=? AND review_submission_id=?", submissionId, reviewSubmissionId);
+    }
+
+    @Override
     public List<Requested> findByUser(UUID userId, int limit, int offset) {
         return jdbc.query("""
                 SELECT r.submission_id, r.review_submission_id, r.requested_at, s.scope,

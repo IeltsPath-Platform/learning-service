@@ -14,6 +14,7 @@ public interface SpeakingHumanReviewRequestRepository {
 
     /** Remembers the request; false when the submission already has one (the first request is kept). */
     boolean insert(UUID submissionId, UUID userId, UUID reviewSubmissionId);
+    void delete(UUID submissionId, UUID reviewSubmissionId);
 
     /** The learner's requests, newest first, one page: {@code offset} rows are skipped and at most {@code limit} returned. */
     List<Requested> findByUser(UUID userId, int limit, int offset);

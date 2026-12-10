@@ -188,6 +188,32 @@ class HumanReviewIntegrationTest {
         assertEquals(0, snapshot.path("checklist").size());
     }
 
+    @Test
+    void aFreeTaskTwoWithPromptPointsNeedsOnlyBandCriteriaAndDoesNotChangeMastery() throws Exception {
+        UUID point = UUID.randomUUID();
+        catalogPoint(point, null, null);
+        UUID essay = pointEssay(false, List.of(point));
+        jdbc.update("UPDATE lesson_writing_submissions SET source='FREE_WRITING',lesson_id=null,block_id=null WHERE id=?", essay);
+        UUID review = UUID.randomUUID();
+        when(client.createReview(any())).thenReturn(review);
+        int profilesBefore = count("SELECT count(*) FROM kp_mastery_profiles");
+
+        reviews.request(user, essay, examiner);
+        var sent = org.mockito.ArgumentCaptor.forClass(HumanReviewClient.CreateReview.class);
+        verify(client).createReview(sent.capture());
+        assertTrue(sent.getValue().taskPoints().isEmpty());
+        verify(content, never()).getTopicSequence();
+        var result = new HumanReviewResult(UUID.randomUUID(), user, review, essay, List.of(
+                criterion("taskResponse", "6.5"), criterion("coherence", "6.5"),
+                criterion("lexical", "6.5"), criterion("grammar", "6.5")), List.of(), null, null);
+        applyResult.execute(result);
+
+        assertEquals(1, count("SELECT count(*) FROM human_review_outcomes WHERE submission_id=?", essay));
+        assertEquals(0, count("SELECT count(*) FROM kp_evidence"));
+        assertEquals(profilesBefore, count("SELECT count(*) FROM kp_mastery_profiles"));
+        assertEquals(0, count("SELECT count(*) FROM review_items"));
+    }
+
     @BeforeEach
     void clean() {
         jdbc.execute("TRUNCATE writing_counted_prompts, human_review_outcomes, human_review_requests, "

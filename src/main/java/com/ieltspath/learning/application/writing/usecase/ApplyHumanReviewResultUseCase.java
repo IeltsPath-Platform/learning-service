@@ -298,6 +298,22 @@ public class ApplyHumanReviewResultUseCase {
         UUID reviewSubmissionId = result.reviewSubmissionId();
         lock.lock(learnerId);
         if (outcomes.studyPointsOf(essayId).isPresent()) return;
+        var fallback = fallbackSends == null ? java.util.Optional.<com.ieltspath.learning.domain.shared.repository.ExaminerFallbackRepository.Send>empty()
+                : fallbackSends.find(essayId).filter(send -> send.userId().equals(learnerId) && "WRITING".equals(send.skill()));
+        if (fallback.isPresent()) {
+            var send = fallback.get();
+            if (send.open()) {
+                if (!com.ieltspath.learning.application.shared.service.ExaminerFallbackIdentity.matches(send, reviewSubmissionId, fallbackSends)) return;
+                fallbackSends.recordReview(essayId, send.generation(), reviewSubmissionId);
+                fallbackSends.complete(essayId, send.generation(), java.time.Instant.now());
+            } else {
+                if (fallbackSends.findByReview(learnerId, reviewSubmissionId).isPresent()) return;
+                // A chosen review can finish before its create response is saved; retry until its mapping is present.
+                if (requests.findReviewId(essayId).filter(reviewSubmissionId::equals).isEmpty()) {
+                    throw new IllegalStateException("the chosen review mapping is not saved yet");
+                }
+            }
+        }
         if (requests.findReviewId(essayId).isEmpty() && fallbackSends != null
                 && fallbackSends.find(essayId).filter(send -> send.userId().equals(learnerId) && "WRITING".equals(send.skill())).isPresent()) {
             requests.insert(essayId, learnerId, reviewSubmissionId);
