@@ -1,5 +1,6 @@
 package com.ieltspath.learning.domain.mastery.service;
 
+import com.ieltspath.learning.domain.mastery.vo.EvidenceSource;
 import com.ieltspath.learning.domain.mastery.vo.KnowledgeEvidence;
 import com.ieltspath.learning.domain.shared.vo.LearningSkill;
 
@@ -10,15 +11,14 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * Writing mastery comes from written work only. A multiple-choice or fill-in answer on a Writing knowledge point is
- * practice: it is still graded and logged, but it is not mastery evidence. Error-trap points are exempt, because the
- * error-pattern reviews are decided from their own mastery profile. A point the catalog does not know is kept.
+ * Objective Writing answers contribute mastery outside lesson exercise blocks. They never raise ordinary weak-point
+ * reviews. Error-trap points are exempt from both restrictions; a point the catalog does not know is kept.
  */
 public final class WritingObjectiveEvidence {
     private WritingObjectiveEvidence() {}
 
-    /** True when an objective answer on this point must not become mastery evidence. */
-    public static boolean drops(UUID knowledgePointId, Map<UUID, LearningSkill> skillByKp, Set<UUID> trapKps) {
+    /** True when an objective answer must not raise an ordinary review, regardless of its evidence source. */
+    public static boolean excludesOrdinaryReview(UUID knowledgePointId, Map<UUID, LearningSkill> skillByKp, Set<UUID> trapKps) {
         return skillByKp.get(knowledgePointId) == LearningSkill.WRITING && !trapKps.contains(knowledgePointId);
     }
 
@@ -27,7 +27,8 @@ public final class WritingObjectiveEvidence {
                                                Set<UUID> trapKps) {
         List<KnowledgeEvidence> kept = new ArrayList<>(objective.size());
         for (KnowledgeEvidence row : objective) {
-            if (!drops(row.knowledgePointId(), skillByKp, trapKps)) kept.add(row);
+            if (row.source() != EvidenceSource.LESSON_EXERCISE
+                    || !excludesOrdinaryReview(row.knowledgePointId(), skillByKp, trapKps)) kept.add(row);
         }
         return kept;
     }

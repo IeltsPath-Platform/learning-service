@@ -30,6 +30,8 @@ import com.ieltspath.learning.domain.review.vo.DiagnosticSession;
 import com.ieltspath.learning.domain.shared.vo.LearningSkill;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InOrder;
 import org.springframework.transaction.PlatformTransactionManager;
 
@@ -122,14 +124,17 @@ class SubmitDiagnosticProbeUseCaseTest {
         verify(errorTrapEvidence, never()).createReviews(any(), any(), any());
     }
 
-    @Test
-    void aWritingPointProbedByChoiceItemsWritesNoEvidenceButEveryAnswerIsLogged() {
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void aWritingPointProbedByChoiceItemsWritesEvidenceAndLogsEveryAnswer(boolean correct) {
         when(catalog.findByIds(any())).thenReturn(List.of(
                 new KnowledgePointCatalogEntry(kp, UUID.randomUUID(), true, LearningSkill.WRITING)));
 
-        useCase.execute(user, sessionId, probeId, answers("B", "B", "B"));
+        String answer = correct ? "A" : "B";
+        useCase.execute(user, sessionId, probeId, answers(answer, answer, answer));
 
-        verify(evidence).append(eq(user), argThat(List::isEmpty));
+        verify(evidence).append(eq(user), argThat(rows -> rows.size() == 3 && rows.stream().allMatch(row ->
+                kp.equals(row.knowledgePointId()) && row.correct() == correct)));
         verify(questionEvents).record(argThat(logged -> logged.size() == 3));
     }
 

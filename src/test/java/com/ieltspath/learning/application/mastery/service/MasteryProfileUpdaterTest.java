@@ -200,6 +200,21 @@ class MasteryProfileUpdaterTest {
     }
 
     @Test
+    void objectiveAndEssayEvidenceOfOnePointProduceOneMilestoneRise() {
+        UUID kp = point(eightyPercent());
+        List<KnowledgeEvidence> mixed = List.of(practice(kp),
+                KnowledgeEvidence.of(kp, true, EvidenceSource.LESSON_WRITING, UUID.randomUUID()));
+
+        updater(true).recordEvidence(user, mixed, Set.of());
+
+        assertThat(upserted()).hasSize(1);
+        assertThat(rises()).singleElement().satisfies(rise -> {
+            assertThat(rise.knowledgePointId()).isEqualTo(kp);
+            assertThat(rise.maintained()).isTrue();
+        });
+    }
+
+    @Test
     void essayCriteriaTestsAndWeakPointsEarnNoMilestoneXp() {
         UUID criterion = deepTutorPoint(List.of(true, true, true, true, true), 5);
         UUID tested = deepTutorPoint(List.of(true, true, true, true, true), 5);

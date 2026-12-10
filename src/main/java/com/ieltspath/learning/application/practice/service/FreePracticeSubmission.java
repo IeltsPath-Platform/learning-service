@@ -148,7 +148,7 @@ public class FreePracticeSubmission {
         attempt.recordResult(command.requestId(), response, clock.instant());
         attempts.saveResult(attempt);
         questionEvents.record(events);
-        // Essays are refused above, so every answer is objective: a Writing point (not a trap point) is practice only.
+        // Essays are refused above; objective Writing answers count with the free-practice weight and window cap.
         List<KnowledgeEvidence> kept = writingFilter.keep(firstAnswers);
         evidence.append(userId, kept);
         masteryProfiles.recordEvidence(userId, kept, withoutMilestone);

@@ -4,6 +4,8 @@ import com.ieltspath.learning.domain.mastery.vo.EvidenceSource;
 import com.ieltspath.learning.domain.mastery.vo.KnowledgeEvidence;
 import com.ieltspath.learning.domain.shared.vo.LearningSkill;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import java.util.List;
 import java.util.Map;
@@ -21,7 +23,7 @@ class WritingObjectiveEvidenceTest {
     private final Set<UUID> traps = Set.of(writingTrap);
 
     @Test
-    void dropsTheEvidenceOfAWritingPoint() {
+    void dropsTheLessonExerciseEvidenceOfAWritingPoint() {
         List<KnowledgeEvidence> kept = WritingObjectiveEvidence.keep(List.of(row(writing, false)), skills, traps);
 
         assertThat(kept).isEmpty();
@@ -66,14 +68,26 @@ class WritingObjectiveEvidenceTest {
     }
 
     @Test
-    void dropsOnlyAWritingPointThatIsNotATrap() {
-        assertThat(WritingObjectiveEvidence.drops(writing, skills, traps)).isTrue();
-        assertThat(WritingObjectiveEvidence.drops(writingTrap, skills, traps)).isFalse();
-        assertThat(WritingObjectiveEvidence.drops(reading, skills, traps)).isFalse();
-        assertThat(WritingObjectiveEvidence.drops(unknown, skills, traps)).isFalse();
+    void excludesOrdinaryReviewsOnlyForAWritingPointThatIsNotATrap() {
+        assertThat(WritingObjectiveEvidence.excludesOrdinaryReview(writing, skills, traps)).isTrue();
+        assertThat(WritingObjectiveEvidence.excludesOrdinaryReview(writingTrap, skills, traps)).isFalse();
+        assertThat(WritingObjectiveEvidence.excludesOrdinaryReview(reading, skills, traps)).isFalse();
+        assertThat(WritingObjectiveEvidence.excludesOrdinaryReview(unknown, skills, traps)).isFalse();
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = EvidenceSource.class, names = {"FREE_PRACTICE", "PRACTICE_SET", "REVIEW_SET",
+            "DIAGNOSTIC_PROBE", "ASSESSMENT"})
+    void keepsCorrectAndIncorrectWritingEvidenceOutsideLessonExercises(EvidenceSource source) {
+        List<KnowledgeEvidence> rows = java.util.stream.Stream.of(true, false).map(correct ->
+                source == EvidenceSource.ASSESSMENT
+                        ? KnowledgeEvidence.assessment(writing, correct, UUID.randomUUID(), UUID.randomUUID(), 1)
+                        : KnowledgeEvidence.of(writing, correct, source, UUID.randomUUID())).toList();
+
+        assertThat(WritingObjectiveEvidence.keep(rows, skills, traps)).containsExactlyElementsOf(rows);
     }
 
     private static KnowledgeEvidence row(UUID knowledgePoint, boolean correct) {
-        return KnowledgeEvidence.of(knowledgePoint, correct, EvidenceSource.PRACTICE_SET, UUID.randomUUID());
+        return KnowledgeEvidence.of(knowledgePoint, correct, EvidenceSource.LESSON_EXERCISE, UUID.randomUUID());
     }
 }

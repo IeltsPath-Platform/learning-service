@@ -54,8 +54,8 @@ class WritingObjectiveFilterTest {
         var scope = filter.scope(List.of(writing, reading, trap, missing));
 
         assertThat(scope.reviewable(List.of(writing, reading, trap, missing))).containsExactly(reading, trap, missing);
-        assertThat(scope.dropsEvidenceOf(writing)).isTrue();
-        assertThat(scope.dropsEvidenceOf(trap)).isFalse();
+        assertThat(scope.excludesOrdinaryReview(writing)).isTrue();
+        assertThat(scope.excludesOrdinaryReview(trap)).isFalse();
     }
 
     private static KnowledgeEvidence row(UUID knowledgePoint) {

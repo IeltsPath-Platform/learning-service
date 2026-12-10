@@ -27,6 +27,8 @@ import com.ieltspath.learning.domain.mastery.repository.KnowledgeEvidenceReposit
 import com.ieltspath.learning.domain.mastery.vo.KnowledgeEvidence;
 import com.ieltspath.learning.domain.writing.vo.CountedPrompt;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 
 import java.math.BigDecimal;
@@ -69,7 +71,7 @@ class ApplyAssessmentEssayCountingTest {
     private final UUID drilledWritingKp = UUID.randomUUID(), trapKp = UUID.randomUUID();
 
     @Test
-    void aChoiceItemOnAWritingPointWritesNoEvidenceAndNoReviewWhileTheEssayAndOtherSkillsStillCount() {
+    void aWrongWritingChoiceWritesEvidenceButOnlyTheEssayAndOtherSkillsAreReviewed() {
         UUID attempt = UUID.randomUUID();
         essaysOf(attempt);
         when(catalog.findByIds(any())).thenReturn(List.of(entry(drilledWritingKp, LearningSkill.WRITING),
@@ -79,13 +81,29 @@ class ApplyAssessmentEssayCountingTest {
 
         List<KnowledgeEvidence> written = appended(1).getFirst();
         assertThat(written).extracting(KnowledgeEvidence::knowledgePointId)
-                .containsExactlyInAnyOrder(writingKp, readingKp);
+                .containsExactlyInAnyOrder(writingKp, readingKp, drilledWritingKp);
+        assertThat(rowOf(written, drilledWritingKp).correct()).isFalse();
         ArgumentCaptor<Set<UUID>> considered = setCaptor();
         ArgumentCaptor<Set<UUID>> wrong = setCaptor();
         verify(reviews).execute(eq(user), considered.capture(), wrong.capture());
-        assertThat(considered.getValue()).as("the dropped point is never re-evaluated as unseen")
+        assertThat(considered.getValue()).as("objective Writing is excluded from ordinary reviews")
                 .containsExactlyInAnyOrder(writingKp, readingKp);
         assertThat(wrong.getValue()).containsExactly(readingKp);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void objectiveWritingEvidenceDoesNotBecomeAnOrdinaryReviewCandidate(boolean correct) {
+        when(catalog.findByIds(any())).thenReturn(List.of(entry(drilledWritingKp, LearningSkill.WRITING)));
+
+        useCase.execute(result(UUID.randomUUID(), 1, choiceItemOn(correct, drilledWritingKp)));
+
+        assertThat(appended(1).getFirst()).singleElement().satisfies(row -> {
+            assertThat(row.knowledgePointId()).isEqualTo(drilledWritingKp);
+            assertThat(row.correct()).isEqualTo(correct);
+            assertThat(row.source()).isEqualTo(com.ieltspath.learning.domain.mastery.vo.EvidenceSource.ASSESSMENT);
+        });
+        verify(reviews).execute(user, Set.of(), Set.of());
     }
 
     @Test

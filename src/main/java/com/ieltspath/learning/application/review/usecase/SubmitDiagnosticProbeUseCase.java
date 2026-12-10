@@ -225,7 +225,7 @@ public class SubmitDiagnosticProbeUseCase {
                     QuestionEventSource.DIAGNOSTIC_PROBE, command.requestId(), true));
         }
         questionEvents.record(events);
-        // Every probe answer is objective: a Writing point (not a trap point) is practice, not evidence.
+        // Probe answers, including Writing objectives, contribute evidence without changing diagnostic traversal.
         List<KnowledgeEvidence> counted = writingFilter.keep(answers);
         evidence.append(userId, counted);
         masteryProfiles.recordEvidence(userId, counted, withoutMilestone);

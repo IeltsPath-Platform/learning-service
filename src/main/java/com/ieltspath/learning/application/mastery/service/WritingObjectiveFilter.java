@@ -57,16 +57,16 @@ public class WritingObjectiveFilter {
             return WritingObjectiveEvidence.keep(objective, skillByKp, trapKps);
         }
 
-        /** True when an objective answer on this point is practice only: no evidence and no ordinary review. */
-        public boolean dropsEvidenceOf(UUID knowledgePointId) {
-            return WritingObjectiveEvidence.drops(knowledgePointId, skillByKp, trapKps);
+        /** Objective Writing answers count outside lessons but never raise ordinary reviews. */
+        public boolean excludesOrdinaryReview(UUID knowledgePointId) {
+            return WritingObjectiveEvidence.excludesOrdinaryReview(knowledgePointId, skillByKp, trapKps);
         }
 
         /** The points of {@code knowledgePointIds} that may still lead to an ordinary weak-point review. */
         public Set<UUID> reviewable(Collection<UUID> knowledgePointIds) {
             Set<UUID> reviewable = new LinkedHashSet<>();
             for (UUID id : knowledgePointIds) {
-                if (!dropsEvidenceOf(id)) reviewable.add(id);
+                if (!excludesOrdinaryReview(id)) reviewable.add(id);
             }
             return reviewable;
         }

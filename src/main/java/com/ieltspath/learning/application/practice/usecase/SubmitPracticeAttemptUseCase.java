@@ -240,7 +240,7 @@ public class SubmitPracticeAttemptUseCase {
         Map<String, com.ieltspath.learning.application.review.service.ErrorTypeTexts.Text> errorTexts =
                 errorTrapEvidence.knownErrorTexts(feedbackCodes);
         Map<LearningSkill, List<PracticeReviewRule.ItemOutcome>> outcomesBySkill = new EnumMap<>(LearningSkill.class);
-        // Multiple-choice and fill-in answers on a Writing point are practice only: no evidence and no ordinary review.
+        // Objective Writing answers contribute mastery evidence but cannot raise ordinary reviews.
         // The catalog is read once for the whole set.
         var objectiveScope = writingFilter.scope(graded.items().stream().filter(item -> !ItemGrading.isOpenAnswer(item))
                 .flatMap(item -> item.knowledgePointMappings().stream()).map(mapping -> mapping.knowledgePointId()).toList());

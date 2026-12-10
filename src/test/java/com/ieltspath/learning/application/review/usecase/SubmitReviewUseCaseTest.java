@@ -31,6 +31,8 @@ import com.ieltspath.learning.domain.review.vo.ReviewStage;
 import com.ieltspath.learning.domain.review.vo.ReviewStatus;
 import com.ieltspath.learning.domain.shared.vo.LearningSkill;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.SimpleTransactionStatus;
 
@@ -209,18 +211,22 @@ class SubmitReviewUseCaseTest {
         verifyNoInteractions(trapReviews, lock);
     }
 
-    @Test
-    void aWritingPointAnsweredInAReviewSetWritesNoEvidenceButTheAnswerIsStillLogged() {
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void aWritingPointAnsweredInAReviewSetWritesEvidenceAndLogsTheAnswer(boolean correct) {
         UUID writingKp = UUID.randomUUID();
         when(content.getPackageVersion(versionId)).thenReturn(versionOn(writingKp));
         when(catalog.findByIds(any())).thenReturn(List.of(
                 new KnowledgePointCatalogEntry(writingKp, UUID.randomUUID(), true, LearningSkill.WRITING)));
 
-        ReviewSubmissionResult result = useCase.execute(user, reviewId, command);
+        var answers = new SubmitReviewCommand(setId, UUID.randomUUID(), List.of(
+                new SubmitExerciseCommand.Answer(questionId, correct ? "A" : "B")));
+        ReviewSubmissionResult result = useCase.execute(user, reviewId, answers);
 
-        assertTrue(result.setPassed());
-        verify(evidence, never()).append(any(), argThat(rows -> !rows.isEmpty()));
-        verify(masteryProfiles, never()).recordEvidence(any(), argThat(rows -> !rows.isEmpty()), anySet());
+        assertEquals(correct, result.setPassed());
+        verify(evidence).append(eq(user), argThat(rows -> rows.size() == 1
+                && writingKp.equals(rows.getFirst().knowledgePointId()) && rows.getFirst().correct() == correct));
+        verify(masteryProfiles).recordEvidence(eq(user), argThat(rows -> rows.size() == 1), anySet());
         verify(questionEvents, atLeastOnce()).record(argThat(logged -> logged.size() == 1));
     }
 

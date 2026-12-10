@@ -7,6 +7,8 @@ import com.ieltspath.learning.domain.review.service.ReviewRule.ReviewCandidate;
 import com.ieltspath.learning.domain.writing.aggregate.WritingSubmission;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -278,7 +280,7 @@ class SubmitPracticeAttemptUseCaseTest {
                 && questionPoint.equals(rows.getFirst().knowledgePointId()) && rows.getFirst().correct()), anySet());
     }
 
-    @Test void wrongChoiceItemsOnAWritingPointWriteNoEvidenceAndRaiseNoOrdinaryReviewWhileAReadingPointDoes() {
+    @Test void wrongWritingChoicesWriteEvidenceButOnlyReadingRaisesAnOrdinaryReview() {
         Item writingOne = choiceItem(UUID.randomUUID(), 0, drilledKp), writingTwo = choiceItem(UUID.randomUUID(), 1, drilledKp);
         Item readingOne = choiceItem(UUID.randomUUID(), 2, readingKp), readingTwo = choiceItem(UUID.randomUUID(), 3, readingKp);
         packageOf(null, writingOne, writingTwo, readingOne, readingTwo);
@@ -289,10 +291,11 @@ class SubmitPracticeAttemptUseCaseTest {
         var result = useCase.execute(userId, attemptId, wrongAnswers(writingOne, writingTwo, readingOne, readingTwo));
 
         assertTrue(result.countedAsEvidence());
-        verify(mastery).recordEvidence(eq(userId), argThat(rows -> rows.size() == 2
-                && rows.stream().allMatch(row -> readingKp.equals(row.knowledgePointId()))), anySet());
-        verify(evidence).append(eq(userId), argThat(rows -> rows.size() == 2
-                && rows.stream().allMatch(row -> readingKp.equals(row.knowledgePointId()))));
+        verify(mastery).recordEvidence(eq(userId), argThat(rows -> rows.size() == 4
+                && rows.stream().allMatch(row -> !row.correct())), anySet());
+        verify(evidence).append(eq(userId), argThat(rows -> rows.size() == 4
+                && rows.stream().filter(row -> drilledKp.equals(row.knowledgePointId())).count() == 2
+                && rows.stream().filter(row -> readingKp.equals(row.knowledgePointId())).count() == 2));
         verify(reviews).insertPracticePending(eq(userId), argThat(candidates -> candidates.size() == 1
                 && readingKp.equals(candidates.getFirst().knowledgePointId())));
         verify(events).record(argThat(logged -> logged.size() == 4));
@@ -300,18 +303,24 @@ class SubmitPracticeAttemptUseCaseTest {
         verify(errorTrapEvidence, atLeastOnce()).append(any(), any(), any(), eq(false), any(), any(), any(), any());
     }
 
-    @Test void aSetOfWrongChoiceItemsOnAWritingPointOnlyWritesNoEvidenceAndNoReview() {
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void aSetOfWritingChoicesWritesEvidenceWithoutAnOrdinaryReview(boolean correct) {
         Item one = choiceItem(UUID.randomUUID(), 0, drilledKp), two = choiceItem(UUID.randomUUID(), 1, drilledKp);
         packageOf("WRITING", one, two);
         catalogKnows(drilledKp, LearningSkill.WRITING, readingKp, LearningSkill.READING);
         when(content.practiceSetAvailability(anyList(), anyList(), eq(3))).thenReturn(Map.of(drilledKp, 3));
         when(hearts.lose(eq(userId), anyInt())).thenReturn(new HeartsService.Snapshot(5, 5, null, 5));
 
-        var result = useCase.execute(userId, attemptId, wrongAnswers(one, two));
+        var command = new SubmitExerciseCommand(UUID.randomUUID(), List.of(one, two).stream().map(item ->
+                new SubmitExerciseCommand.Answer(item.questionVersionId(), correct ? "A" : "B")).toList());
+        var result = useCase.execute(userId, attemptId, command);
 
         assertTrue(result.countedAsEvidence());
-        verify(mastery).recordEvidence(eq(userId), argThat(List::isEmpty), anySet());
-        verify(evidence).append(eq(userId), argThat(List::isEmpty));
+        verify(mastery).recordEvidence(eq(userId), argThat(rows -> rows.size() == 2
+                && rows.stream().allMatch(row -> drilledKp.equals(row.knowledgePointId())
+                        && row.correct() == correct)), anySet());
+        verify(evidence).append(eq(userId), argThat(rows -> rows.size() == 2));
         verify(reviews, never()).insertPracticePending(any(), argThat(candidates -> !candidates.isEmpty()));
         verify(events).record(argThat(logged -> logged.size() == 2));
     }
@@ -328,8 +337,23 @@ class SubmitPracticeAttemptUseCaseTest {
         useCase.execute(userId, attemptId, wrongAnswers(choice));
 
         verify(mastery).recordEvidence(eq(userId), argThat(rows -> rows.stream().map(row -> row.knowledgePointId())
-                        .collect(java.util.stream.Collectors.toSet()).equals(Set.of(questionPoint, ta, cc, lr, gra))),
+                        .collect(java.util.stream.Collectors.toSet()).equals(Set.of(questionPoint, ta, cc, lr, gra, drilledKp))),
                 anySet());
+    }
+
+    @Test void anObjectiveAndAnEssayCriterionOnTheSamePointKeepOneMilestoneCandidate() {
+        Item choice = choiceItem(UUID.randomUUID(), 1, ta);
+        packageOf("WRITING", new Item(essayId, 0, "Prompt", null, Map.of("type", "ESSAY"), null,
+                BigDecimal.ONE, List.of()), choice);
+        catalogKnows(ta, LearningSkill.WRITING, readingKp, LearningSkill.READING);
+        when(hearts.lose(eq(userId), anyInt())).thenReturn(new HeartsService.Snapshot(5, 5, null, 5));
+
+        useCase.execute(userId, attemptId, new SubmitExerciseCommand(UUID.randomUUID(),
+                List.of(new SubmitExerciseCommand.Answer(choice.questionVersionId(), "A"))));
+
+        verify(mastery).recordEvidence(eq(userId), argThat(rows -> rows.stream()
+                        .filter(row -> ta.equals(row.knowledgePointId())).count() == 2),
+                argThat(withoutMilestone -> withoutMilestone.equals(Set.of(cc, lr, gra))));
     }
 
     private Item choiceItem(UUID questionVersion, int sortOrder, UUID knowledgePoint) {

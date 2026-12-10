@@ -21,6 +21,8 @@ import com.ieltspath.learning.domain.practice.aggregate.PracticeAttempt;
 import com.ieltspath.learning.domain.practice.repository.PracticeAttemptRepository;
 import com.ieltspath.learning.domain.shared.vo.LearningSkill;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -39,7 +41,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-/** Free practice grades and logs every answer; a Writing point is practice only, so it never becomes mastery evidence. */
+/** Free practice grades, logs and records mastery evidence for objective Writing answers. */
 class FreePracticeSubmissionWritingTest {
     private final KnowledgeEvidenceRepository evidence = mock(KnowledgeEvidenceRepository.class);
     private final PracticeAttemptRepository attempts = mock(PracticeAttemptRepository.class);
@@ -73,16 +75,21 @@ class FreePracticeSubmissionWritingTest {
         when(hearts.lose(eq(userId), anyInt())).thenReturn(new HeartsService.Snapshot(5, 5, null, 5));
     }
 
-    @Test
-    void wrongChoiceItemsOnAWritingPointWriteNoEvidenceButEveryAnswerIsLogged() {
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void choiceItemsOnAWritingPointWriteEvidenceAndEveryAnswerIsLogged(boolean correct) {
         when(catalog.findByIds(any())).thenReturn(List.of(
                 new KnowledgePointCatalogEntry(kp, UUID.randomUUID(), true, LearningSkill.WRITING)));
 
-        var result = submission.submit(userId, attempt, command, reads);
+        var answers = new SubmitExerciseCommand(UUID.randomUUID(), items.stream().map(item ->
+                new SubmitExerciseCommand.Answer(item.questionVersionId(), correct ? "A" : "B")).toList());
+        var result = submission.submit(userId, attempt, answers, reads);
 
         assertTrue(result.response().countedAsEvidence());
-        verify(evidence).append(eq(userId), argThat(List::isEmpty));
-        verify(masteryProfiles).recordEvidence(eq(userId), argThat(List::isEmpty), anySet());
+        verify(evidence).append(eq(userId), argThat(rows -> rows.size() == 2 && rows.stream().allMatch(row ->
+                kp.equals(row.knowledgePointId()) && row.correct() == correct
+                        && row.source() == com.ieltspath.learning.domain.mastery.vo.EvidenceSource.FREE_PRACTICE)));
+        verify(masteryProfiles).recordEvidence(eq(userId), argThat(rows -> rows.size() == 2), anySet());
         verify(questionEvents).record(argThat(logged -> logged.size() == 2));
     }
 

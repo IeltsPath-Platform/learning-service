@@ -25,6 +25,8 @@ import com.ieltspath.learning.domain.mastery.repository.KnowledgePointCatalogRep
 import com.ieltspath.learning.domain.mastery.vo.KnowledgePointCatalogEntry;
 import com.ieltspath.learning.domain.shared.vo.LearningSkill;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.transaction.PlatformTransactionManager;
 
 import java.util.List;
@@ -68,11 +70,13 @@ class SubmitLessonExerciseWritingEvidenceTest {
     private final UUID userId = UUID.randomUUID(), lessonId = UUID.randomUUID(), blockId = UUID.randomUUID();
     private final UUID questionVersionId = UUID.randomUUID(), kp = UUID.randomUUID();
 
-    @Test
-    void aWrongChoiceAnswerOnAWritingPointWritesNoEvidenceButIsStillLogged() {
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void aChoiceAnswerOnAWritingPointWritesNoEvidenceButIsStillLogged(boolean correct) {
         arrangeLesson(LearningSkill.WRITING);
 
-        useCase.execute(userId, lessonId, blockId, wrongAnswer());
+        useCase.execute(userId, lessonId, blockId, new SubmitExerciseCommand(UUID.randomUUID(),
+                List.of(new SubmitExerciseCommand.Answer(questionVersionId, correct ? "A" : "B"))));
 
         verify(evidence).append(eq(userId), argThat(List::isEmpty));
         verify(masteryProfiles).recordEvidence(eq(userId), argThat(List::isEmpty), anySet());

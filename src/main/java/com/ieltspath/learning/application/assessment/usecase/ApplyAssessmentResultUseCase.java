@@ -174,8 +174,7 @@ public class ApplyAssessmentResultUseCase {
         Set<UUID> newlyConsidered = new LinkedHashSet<>();
         Set<UUID> newlyWrong = new HashSet<>();
         Set<UUID> essayQuestions = essays.essayQuestionVersions(userId, result.attemptId());
-        // Multiple-choice and fill-in items on a Writing point are practice only: no evidence and no review. The catalog
-        // is read once for the whole result.
+        // Objective Writing answers contribute evidence but never raise ordinary reviews. Read the catalog once.
         var objectiveScope = writingFilter.scope(result.items().stream()
                 .filter(item -> !essayQuestions.contains(item.questionVersionId()))
                 .flatMap(item -> item.knowledgePoints().stream()).map(KnowledgePointJudgment::knowledgePointId).toList());
@@ -185,10 +184,11 @@ public class ApplyAssessmentResultUseCase {
             Set<UUID> itemWrong = new HashSet<>();
             for (KnowledgePointJudgment judgment : item.knowledgePoints()) {
                 UUID kpId = judgment.knowledgePointId();
-                if (!essay && objectiveScope.dropsEvidenceOf(kpId)) continue;
+                // An untracked open Writing answer (examiner-only) keeps its existing no-evidence rule.
+                if (!essay && item.isCorrect() == null && objectiveScope.excludesOrdinaryReview(kpId)) continue;
                 Boolean correct = item.correctnessFor(judgment);
                 if (correct == null) continue;
-                if (!correct) itemWrong.add(kpId);
+                if (!correct && (essay || !objectiveScope.excludesOrdinaryReview(kpId))) itemWrong.add(kpId);
                 KnowledgeEvidence entry = KnowledgeEvidence.assessment(kpId, correct, LessonEvidenceReference.forAssessment(
                         result.resultId(), result.resultVersion(), item.itemResultId(), kpId),
                         result.attemptId(), result.resultVersion());
@@ -198,7 +198,7 @@ public class ApplyAssessmentResultUseCase {
             // but writes no evidence. An essay the grader could not judge claims nothing.
             if (essay && !itemEvidence.isEmpty() && !countsForPrompt(result, item)) continue;
             for (KnowledgePointJudgment judgment : item.knowledgePoints()) {
-                if (essay || !objectiveScope.dropsEvidenceOf(judgment.knowledgePointId())) {
+                if (essay || !objectiveScope.excludesOrdinaryReview(judgment.knowledgePointId())) {
                     considered.add(judgment.knowledgePointId());
                     if (!previousQuestions.contains(item.questionVersionId())) newlyConsidered.add(judgment.knowledgePointId());
                 }

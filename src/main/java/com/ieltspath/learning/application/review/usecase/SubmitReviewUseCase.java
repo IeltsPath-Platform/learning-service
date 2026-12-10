@@ -220,7 +220,7 @@ public class SubmitReviewUseCase {
                     errorTrapEvidence.feedback(graded.errorCodes().get(index), errorTexts)));
         }
         questionEvents.record(setEvents);
-        // Every answer of a review set is objective: a Writing point (not a trap point) is practice, not evidence.
+        // Objective Writing answers in review sets contribute evidence with the review source weight.
         List<KnowledgeEvidence> counted = writingFilter.keep(setAnswers);
         evidence.append(userId, counted);
         masteryProfiles.recordEvidence(userId, counted, withoutMilestone);
