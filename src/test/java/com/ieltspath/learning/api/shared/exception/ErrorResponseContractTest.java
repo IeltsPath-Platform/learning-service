@@ -18,6 +18,20 @@ class ErrorResponseContractTest {
     private final ObjectMapper objectMapper = new ObjectMapper().findAndRegisterModules();
 
     @Test
+    void learningGatesExposeTheSameVietnameseTextAsMessageAndDetail() {
+        var lesson = java.util.UUID.randomUUID();
+        var response = new GlobalExceptionHandler().gate(new com.ieltspath.learning.domain.curriculum.exception.LearningGateException(
+                "PRACTICE_REQUIRED", java.util.List.of(), java.util.List.of(lesson)));
+        var json = objectMapper.valueToTree(response.getBody());
+
+        assertThat(response.getStatusCode().value()).isEqualTo(403);
+        assertThat(json.get("message").asText()).isEqualTo("Vui lòng hoàn thành phần luyện tập của các bài học trước.");
+        assertThat(json.get("detail")).isEqualTo(json.get("message"));
+        assertThat(json.get("code").asText()).isEqualTo("PRACTICE_REQUIRED");
+        assertThat(json.get("lessonIds").get(0).asText()).isEqualTo(lesson.toString());
+    }
+
+    @Test
     void badRequestHasTheStandardErrorFieldNames() throws Exception {
         assertFieldNamesForStatus(400);
     }

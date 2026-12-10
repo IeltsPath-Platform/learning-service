@@ -1,6 +1,12 @@
 package com.ieltspath.learning.application.gamification.usecase;
 
 import com.ieltspath.learning.application.shared.exception.AccessUnavailableException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.ieltspath.learning.application.gamification.service.GamificationPurchases;
+import com.ieltspath.learning.domain.gamification.repository.GamificationPurchaseRepository;
+import com.ieltspath.learning.domain.gamification.vo.GamificationPurchase;
+import com.ieltspath.learning.domain.gamification.vo.GamificationPurchase.Kind;
+import com.ieltspath.learning.domain.gamification.vo.GamificationPurchase.Status;
 import com.ieltspath.learning.application.shared.exception.InsufficientPointsException;
 import com.ieltspath.learning.application.shared.exception.LearningRequestException;
 import com.ieltspath.learning.application.shared.port.AccessClient;
@@ -39,13 +45,17 @@ class StreakUseCaseTest {
     private final AccessClient access = mock(AccessClient.class);
     private final LearnerTimezones timezones = mock(LearnerTimezones.class);
     private final MemoryStreaks streaks = new MemoryStreaks();
-    private final StreakUseCase useCase = new StreakUseCase(lock, streaks, access, timezones,
+    private final MemoryPurchases receipts = new MemoryPurchases();
+    private final GamificationPurchases purchases = new GamificationPurchases(receipts, lock, access,
+            new ObjectMapper().findAndRegisterModules(), mock(org.springframework.transaction.PlatformTransactionManager.class));
+    private final StreakUseCase useCase = new StreakUseCase(lock, streaks, purchases, timezones,
             mock(org.springframework.transaction.PlatformTransactionManager.class));
     // The use case reads the real clock in the learner's zone; UTC keeps the test's "today" the same day.
     private final LocalDate today = LocalDate.now(ZoneOffset.UTC);
 
     StreakUseCaseTest() {
         when(timezones.zoneOf(user)).thenReturn(ZoneOffset.UTC);
+        when(access.debit(any(), anyInt(), anyString(), any(), anyString(), anyString())).thenReturn(UUID.randomUUID());
     }
 
     /** A streak of {@code days} days whose last answer is on {@code lastDay}. */
@@ -66,8 +76,9 @@ class StreakUseCaseTest {
         StreakView view = useCase.buyFreeze(user, request);
 
         var order = inOrder(lock, access);
-        order.verify(lock).lock(user);
-        order.verify(access).debit(user, 10, "STREAK_FREEZE", request, request.toString(), "Đóng băng streak");
+        order.verify(lock, times(2)).lock(user);
+        order.verify(access).debit(user, 10, "STREAK_FREEZE", receipts.findByRequestId(request).orElseThrow().id(),
+                request.toString(), "Đóng băng streak");
         order.verify(lock).lock(user);
         assertThat(view.freezeAvailable()).isTrue();
         assertThat(streaks.get(user).freezeAvailable()).isTrue();
@@ -114,7 +125,8 @@ class StreakUseCaseTest {
                 null, today.minusDays(1), 1, 0));
         UUID request = UUID.randomUUID();
         useCase.buyFreeze(user, request);
-        verify(access).debit(user, 20, "STREAK_FREEZE", request, request.toString(), "Đóng băng streak");
+        verify(access).debit(user, 20, "STREAK_FREEZE", receipts.findByRequestId(request).orElseThrow().id(),
+                request.toString(), "Đóng băng streak");
     }
 
     @Test
@@ -133,14 +145,64 @@ class StreakUseCaseTest {
     }
 
     @Test
-    void repeatingThePurchaseChargesOnceAndThenReportsTheFreezeAsOwned() {
+    void repeatingThePurchaseReturnsItsOriginalResultWithoutGrantingAnotherFreeze() {
         streaks.put(user, streak(3, today));
         UUID request = UUID.randomUUID();
-        useCase.buyFreeze(user, request);
+        StreakView original = useCase.buyFreeze(user, request);
 
-        assertThatThrownBy(() -> useCase.buyFreeze(user, request))
-                .satisfies(error -> assertThat(code(error)).isEqualTo("FREEZE_ALREADY_OWNED"));
+        assertThat(useCase.buyFreeze(user, request)).isEqualTo(original);
+        // The owned item has been used, and the next item would now cost twenty points.
+        streaks.put(user, new StreakState(3, 3, today.minusDays(2), today.minusDays(4), today.minusDays(1),
+                false, null, today.minusDays(1), 1, 0));
+        assertThat(useCase.buyFreeze(user, request)).isEqualTo(original);
+        assertThat(streaks.get(user).freezeAvailable()).isFalse();
         verify(access, times(1)).debit(any(), anyInt(), anyString(), any(), anyString(), anyString());
+    }
+
+    @Test
+    void aPendingFreezeKeepsItsPriceAndIsRecoveredByAStateRead() {
+        streaks.put(user, streak(3, today));
+        UUID request = UUID.randomUUID();
+        when(access.debit(any(), anyInt(), anyString(), any(), anyString(), anyString()))
+                .thenThrow(new AccessUnavailableException(503)).thenReturn(UUID.randomUUID());
+        assertThatThrownBy(() -> useCase.buyFreeze(user, request)).isInstanceOf(AccessUnavailableException.class);
+        assertThat(receipts.findByRequestId(request).orElseThrow().status()).isEqualTo(Status.PENDING);
+
+        assertThat(useCase.view(user).freezeAvailable()).isTrue();
+        assertThat(receipts.findByRequestId(request).orElseThrow().status()).isEqualTo(Status.COMPLETED);
+        verify(access, times(2)).debit(user, 10, "STREAK_FREEZE", receipts.findByRequestId(request).orElseThrow().id(),
+                request.toString(), "Đóng băng streak");
+    }
+
+    private static final class MemoryPurchases implements GamificationPurchaseRepository {
+        private final Map<UUID, GamificationPurchase> rows = new HashMap<>();
+        private final Map<UUID, Integer> unresolved = new HashMap<>();
+        @Override public Optional<GamificationPurchase> findByRequestId(UUID request) {
+            return Optional.ofNullable(rows.get(request));
+        }
+        @Override public Optional<GamificationPurchase> findPending(UUID userId, Kind kind) {
+            return rows.values().stream().filter(row -> row.userId().equals(userId) && row.kind() == kind
+                    && row.status() == Status.PENDING).findFirst();
+        }
+        @Override public GamificationPurchase createPending(GamificationPurchase purchase) {
+            rows.putIfAbsent(purchase.requestId(), purchase);
+            return rows.get(purchase.requestId());
+        }
+        @Override public void complete(UUID request, UUID ledger, String result) {
+            var row = rows.get(request);
+            rows.put(request, new GamificationPurchase(row.id(), request, row.userId(), row.kind(), row.pointCost(),
+                    row.maxHearts(), Status.COMPLETED, result, null));
+            unresolved.put(request, 0);
+        }
+        @Override public void beginPayment(UUID request) { unresolved.merge(request, 1, Integer::sum); }
+        @Override public void rejectPayment(UUID request, String code) {
+            var row = rows.get(request);
+            if (row.status() != Status.PENDING) return;
+            int left = unresolved.merge(request, -1, Integer::sum);
+            if (left == 0 || "REQUEST_CONFLICT".equals(code)) rows.put(request,
+                    new GamificationPurchase(row.id(), request, row.userId(), row.kind(), row.pointCost(),
+                            row.maxHearts(), Status.DECLINED, null, code));
+        }
     }
 
     @Test

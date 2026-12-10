@@ -1,6 +1,8 @@
 package com.ieltspath.learning.application.gamification.usecase;
 
 import com.ieltspath.learning.application.gamification.service.HeartsService;
+import com.ieltspath.learning.application.gamification.service.GamificationPurchases;
+import com.ieltspath.learning.domain.gamification.vo.GamificationPurchase.Kind;
 import com.ieltspath.learning.application.shared.port.LearnerLock;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -16,16 +18,21 @@ import java.util.UUID;
 public class HeartsUseCase {
     private final LearnerLock lock;
     private final HeartsService hearts;
+    private final GamificationPurchases purchases;
     private final TransactionTemplate transaction;
 
-    public HeartsUseCase(LearnerLock lock, HeartsService hearts, PlatformTransactionManager transactionManager) {
+    public HeartsUseCase(LearnerLock lock, HeartsService hearts, GamificationPurchases purchases,
+                         PlatformTransactionManager transactionManager) {
         this.lock = lock;
         this.hearts = hearts;
+        this.purchases = purchases;
         this.transaction = new TransactionTemplate(transactionManager);
     }
 
     public HeartsService.Snapshot view(UUID userId) {
         int planMax = hearts.planMax(userId);
+        purchases.reconcile(userId, Kind.HEART_REFILL,
+                purchase -> hearts.completeRefill(userId, purchase.maxHearts()), HeartsService.Snapshot.class);
         return transaction.execute(status -> {
             lock.lock(userId);
             return hearts.snapshot(userId, planMax);
@@ -33,19 +40,13 @@ public class HeartsUseCase {
     }
 
     /**
-     * Checks that a refill is due, takes the points (idempotent by {@code requestId}), then fills the hearts. A failure after
-     * the payment leaves the hearts as they were and the same request can be sent again at no further cost.
+     * Stores a priced refill before payment. Replays return the first result without filling consumed hearts again.
      */
     public HeartsService.Snapshot refill(UUID userId, UUID requestId) {
         int planMax = hearts.planMax(userId);
-        transaction.executeWithoutResult(status -> {
-            lock.lock(userId);
+        return purchases.execute(userId, requestId, Kind.HEART_REFILL, () -> {
             hearts.requireRefillable(userId, planMax);
-        });
-        hearts.chargeRefill(userId, requestId);
-        return transaction.execute(status -> {
-            lock.lock(userId);
-            return hearts.completeRefill(userId, planMax);
-        });
+            return new GamificationPurchases.Quote(hearts.refillCost(), planMax);
+        }, purchase -> hearts.completeRefill(userId, purchase.maxHearts()), HeartsService.Snapshot.class);
     }
 }

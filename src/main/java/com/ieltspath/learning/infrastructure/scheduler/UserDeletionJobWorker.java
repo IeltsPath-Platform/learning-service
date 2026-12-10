@@ -56,6 +56,7 @@ public class UserDeletionJobWorker {
             "learner_xp",
             "learner_hearts",
             "learner_streaks",
+            "gamification_purchases",
             "learner_settings",
             "llm_daily_usage",
             "examiner_fallback_sends",

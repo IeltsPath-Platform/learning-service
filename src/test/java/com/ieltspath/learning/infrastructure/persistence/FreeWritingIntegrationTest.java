@@ -116,6 +116,12 @@ class FreeWritingIntegrationTest {
                 essay.submissionId()));
 
         assertEquals(essay.submissionId(), sendEssay(USER, VERSION, ESSAY, request, TEXT).submissionId());
+        var conflict = assertThrows(LearningRequestException.class,
+                () -> sendEssay(USER, VERSION, ESSAY, request, TEXT + " A different conclusion."));
+        assertEquals(409, conflict.getStatus());
+        assertEquals("REQUEST_CONFLICT", conflict.getCode());
+        assertEquals(TEXT, jdbc.queryForObject("SELECT essay_text FROM lesson_writing_submissions WHERE id = ?",
+                String.class, essay.submissionId()));
         verify(llm, times(1)).completeJson(any(), any());
         verify(access, times(1)).debit(eq(USER), eq(3), eq(essay.submissionId()),
                 eq("free-writing:" + USER + ":" + request), any());
@@ -166,6 +172,11 @@ class FreeWritingIntegrationTest {
         UUID request = UUID.randomUUID();
         // Graded, but the learner's read cannot pay: the grade stays withheld until a resend pays.
         assertEquals("INSUFFICIENT_POINTS", sendEssay(USER, VERSION, ESSAY, request, TEXT).code());
+        clearInvocations(access, llm);
+        assertEquals("REQUEST_CONFLICT", assertThrows(LearningRequestException.class,
+                () -> submitFree.execute(USER, VERSION, ESSAY, request, TEXT + " New content.")).getCode());
+        verify(access, never()).debit(any(), anyInt(), any(), anyString(), any());
+        verifyNoInteractions(llm);
 
         reset(access);
         when(access.debit(any(), anyInt(), any(), anyString(), any())).thenAnswer(invocation -> UUID.randomUUID());
@@ -173,7 +184,7 @@ class FreeWritingIntegrationTest {
 
         assertEquals("GRADED", essay.status());
         assertFalse(essay.passed());
-        verify(llm, times(1)).completeJson(any(), any());
+        verifyNoInteractions(llm);
     }
 
     /** The question's knowledge points are judged and shown, but a free essay never counts toward mastery. */

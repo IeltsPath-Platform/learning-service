@@ -121,15 +121,22 @@ class StreakIntegrationTest {
     }
 
     @Test
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.NOT_SUPPORTED)
     void aFreezeIsChargedAtTheCurrentPriceAndOnlyOneIsOwnedAtATime() {
         UUID user = UUID.randomUUID();
         UUID request = UUID.randomUUID();
         seedStreak(user, 3, yesterday());
+        org.mockito.Mockito.when(access.debit(any(), eq(10), anyString(), any(), anyString(), anyString()))
+                .thenAnswer(invocation -> {
+                    assertFalse(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive());
+                    return UUID.randomUUID();
+                });
 
         StreakView bought = streak.buyFreeze(user, request);
 
         assertTrue(bought.freezeAvailable());
-        verify(access).debit(eq(user), eq(10), eq("STREAK_FREEZE"), eq(request), eq(request.toString()), anyString());
+        UUID purchase = jdbc.queryForObject("SELECT id FROM gamification_purchases WHERE request_id = ?", UUID.class, request);
+        verify(access).debit(eq(user), eq(10), eq("STREAK_FREEZE"), eq(purchase), eq(request.toString()), anyString());
         LearningRequestException again = assertThrows(LearningRequestException.class,
                 () -> streak.buyFreeze(user, UUID.randomUUID()));
         assertEquals(409, again.getStatus());

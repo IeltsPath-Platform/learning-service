@@ -144,6 +144,14 @@ class SubmissionHistoryControllerTest {
     }
 
     @Test
+    void aMissingScopeIsRejectedAsInvalidWithAVietnameseMessage() throws Exception {
+        mvc.perform(get("/api/learning/submission-history").with(user("learner").roles("CUSTOMER")))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.message").value("Dữ liệu gửi lên không hợp lệ."))
+                .andExpect(jsonPath("$.detail").value("Dữ liệu gửi lên không hợp lệ."));
+    }
+
+    @Test
     void anUnknownScopeIsRejectedAsInvalid() throws Exception {
         mvc.perform(get("/api/learning/submission-history").param("scope", "ALL").with(user("learner").roles("CUSTOMER")))
                 .andExpect(status().isUnprocessableEntity());
