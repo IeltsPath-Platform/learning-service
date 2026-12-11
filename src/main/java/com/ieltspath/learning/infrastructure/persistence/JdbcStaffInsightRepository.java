@@ -25,7 +25,7 @@ import java.util.UUID;
 public class JdbcStaffInsightRepository implements StaffInsightRepository {
     private static final String FLAG_COLUMNS = """
             id, user_id, kind, evidence::text AS evidence, status, reviewed_by, note, created_at, reviewed_at""";
-    private static final String ITEM_COLUMNS = """
+    static final String ITEM_COLUMNS = """
             id, queue, kind, subject_user_id, subject_ref, detail::text AS detail, status, assignee_id, action, result,
             note, note_visible_to_learner, created_at, updated_at""";
 
@@ -34,7 +34,7 @@ public class JdbcStaffInsightRepository implements StaffInsightRepository {
             FlagStatus.valueOf(row.getString("status")), row.getObject("reviewed_by", UUID.class),
             row.getString("note"), row.getTimestamp("created_at").toInstant(), instant(row.getTimestamp("reviewed_at")));
 
-    private static final RowMapper<WorkItem> ITEM = (row, index) -> new WorkItem(row.getObject("id", UUID.class),
+    static final RowMapper<WorkItem> ITEM = (row, index) -> new WorkItem(row.getObject("id", UUID.class),
             Queue.valueOf(row.getString("queue")), WorkKind.valueOf(row.getString("kind")),
             row.getObject("subject_user_id", UUID.class), row.getObject("subject_ref", UUID.class),
             row.getString("detail"), WorkStatus.valueOf(row.getString("status")),
@@ -190,23 +190,37 @@ public class JdbcStaffInsightRepository implements StaffInsightRepository {
 
     @Override
     public long countWorkItems(Collection<Queue> queues, WorkStatus status, WorkKind kind, boolean activeOnly) {
+        return countWorkItems(queues, status, kind, activeOnly, "");
+    }
+
+    @Override
+    public long countWorkItems(Collection<Queue> queues, WorkStatus status, WorkKind kind, boolean activeOnly, String query) {
         if (queues.isEmpty()) return 0;
         return jdbc.queryForObject("SELECT count(*) FROM work_items WHERE queue IN (:queues) "
                         + "AND (CAST(:status AS varchar) IS NULL OR status = :status) "
                         + "AND (CAST(:kind AS varchar) IS NULL OR kind = :kind) "
-                        + "AND (:activeOnly = false OR status <> 'DONE')",
-                workItemParams(queues, status, kind).addValue("activeOnly", activeOnly), Long.class);
+                        + "AND (:activeOnly = false OR status <> 'DONE') AND strpos(lower(concat_ws(' ', id::text, subject_ref::text)), lower(:query)) > 0",
+                workItemParams(queues, status, kind).addValue("activeOnly", activeOnly)
+                        .addValue("query", query == null ? "" : query.trim()), Long.class);
     }
 
     @Override
     public List<WorkItem> workItems(Collection<Queue> queues, WorkStatus status, WorkKind kind, boolean activeOnly,
                                     int offset, int limit) {
+        return workItems(queues, status, kind, activeOnly, offset, limit, "");
+    }
+
+    @Override
+    public List<WorkItem> workItems(Collection<Queue> queues, WorkStatus status, WorkKind kind, boolean activeOnly,
+                                    int offset, int limit, String query) {
         if (queues.isEmpty()) return List.of();
         return jdbc.query("SELECT " + ITEM_COLUMNS + " FROM work_items WHERE queue IN (:queues) "
                         + "AND (CAST(:status AS varchar) IS NULL OR status = :status) "
                         + "AND (CAST(:kind AS varchar) IS NULL OR kind = :kind) "
-                        + "AND (:activeOnly = false OR status <> 'DONE') ORDER BY created_at, id OFFSET :offset LIMIT :limit",
+                        + "AND (:activeOnly = false OR status <> 'DONE') AND strpos(lower(concat_ws(' ', id::text, subject_ref::text)), lower(:query)) > 0"
+                        + " ORDER BY created_at, id OFFSET :offset LIMIT :limit",
                 workItemParams(queues, status, kind).addValue("activeOnly", activeOnly)
+                        .addValue("query", query == null ? "" : query.trim())
                         .addValue("offset", offset).addValue("limit", limit), ITEM);
     }
 

@@ -45,13 +45,15 @@ public class StaffAdminController {
     public WorkItemPageResponse workItems(@RequestParam(name = "queue", required = false) Queue queue,
                                           @RequestParam(name = "status", required = false) String status,
                                           @RequestParam(name = "kind", required = false) String kind,
+                                          @RequestParam(name = "q", required = false) String query,
                                           @RequestParam(name = "page", defaultValue = "0") int page,
                                           @RequestParam(name = "size", defaultValue = "25") int size,
                                           Authentication authentication) {
         WorkStatus parsedStatus = parseStatus(status);
         WorkKind parsedKind = parseKind(kind);
-        WorkItemPage result = work.listPageWithSubjects(queues(authentication), queue, parsedStatus,
-                parsedKind, "ACTIVE".equals(status), page, size);
+        WorkItemPage result = query == null || query.isBlank()
+                ? work.listPageWithSubjects(queues(authentication), queue, parsedStatus, parsedKind, "ACTIVE".equals(status), page, size)
+                : work.listPageWithSubjects(queues(authentication), queue, parsedStatus, parsedKind, "ACTIVE".equals(status), page, size, query.trim());
         return new WorkItemPageResponse(result.content().stream().map(WorkItemResponse::from).toList(),
                 result.page(), result.size(), result.totalElements(), result.totalPages());
     }

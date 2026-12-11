@@ -66,6 +66,15 @@ public interface StaffInsightRepository {
     List<WorkItem> workItems(Collection<Queue> queues, WorkStatus status, WorkKind kind, boolean activeOnly,
                              int offset, int limit);
 
+    default long countWorkItems(Collection<Queue> queues, WorkStatus status, WorkKind kind, boolean activeOnly, String query) {
+        throw new UnsupportedOperationException("Work item search is not supported by this repository");
+    }
+
+    default List<WorkItem> workItems(Collection<Queue> queues, WorkStatus status, WorkKind kind, boolean activeOnly,
+                                    int offset, int limit, String query) {
+        throw new UnsupportedOperationException("Work item search is not supported by this repository");
+    }
+
     List<WorkItem> openWorkItemsOf(UUID userId);
 
     List<WorkItem> visibleNotes(UUID userId);

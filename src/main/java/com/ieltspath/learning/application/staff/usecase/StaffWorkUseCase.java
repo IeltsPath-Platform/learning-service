@@ -52,14 +52,23 @@ public class StaffWorkUseCase {
     @Transactional
     public WorkItemPage listPageWithSubjects(Set<Queue> allowed, Queue requested, WorkStatus status, WorkKind kind,
                                              boolean activeOnly, int page, int size) {
+        return listPageWithSubjects(allowed, requested, status, kind, activeOnly, page, size, null);
+    }
+
+    @Transactional
+    public WorkItemPage listPageWithSubjects(Set<Queue> allowed, Queue requested, WorkStatus status, WorkKind kind,
+                                             boolean activeOnly, int page, int size, String query) {
         if (page < 0 || size < 1 || size > 100 || page > Integer.MAX_VALUE / size) {
             throw new LearningRequestException(400, "INVALID_PAGE", "Thông số phân trang không hợp lệ.");
         }
         Set<Queue> queues = queues(allowed, requested);
         sync.sync();
         int offset = page * size;
-        long total = insight.countWorkItems(queues, status, kind, activeOnly);
-        List<WorkItem> items = insight.workItems(queues, status, kind, activeOnly, offset, size);
+        boolean searching = query != null && !query.isBlank();
+        long total = searching ? insight.countWorkItems(queues, status, kind, activeOnly, query.trim())
+                : insight.countWorkItems(queues, status, kind, activeOnly);
+        List<WorkItem> items = searching ? insight.workItems(queues, status, kind, activeOnly, offset, size, query.trim())
+                : insight.workItems(queues, status, kind, activeOnly, offset, size);
         Map<UUID, Map<String, Object>> named = subjects.resolve(items);
         List<WorkItemView> content = items.stream().map(item -> new WorkItemView(item, named.get(item.id()))).toList();
         return new WorkItemPage(content, page, size, total, (int) ((total + size - 1) / size));

@@ -91,6 +91,28 @@ class StaffAreaIntegrationTest {
     }
 
     @Test
+    void workItemSearchUsesTheSamePredicateForRowsAndTotalsBeforePaging() {
+        UUID matching = new UUID(0xABCDEF1200000000L, 1L);
+        UUID otherMatching = new UUID(0xABCDEF1200000000L, 2L);
+        for (UUID ref : List.of(matching, otherMatching, UUID.randomUUID())) {
+            jdbc.update("INSERT INTO work_items (id, queue, kind, subject_ref, status) VALUES (?, 'EXAMINER', 'LEARNER_FLAG', ?, 'OPEN')",
+                    UUID.randomUUID(), ref);
+        }
+        var first = staffRepository.workItems(EXAMINER, null, WorkKind.LEARNER_FLAG, true, 0, 1, "  ABCDEF12  ");
+        var second = staffRepository.workItems(EXAMINER, null, WorkKind.LEARNER_FLAG, true, 1, 1, "abcdef12");
+        assertEquals(1, first.size());
+        assertEquals(1, second.size());
+        assertNotEquals(first.getFirst().id(), second.getFirst().id());
+        assertEquals(2, staffRepository.countWorkItems(EXAMINER, null, WorkKind.LEARNER_FLAG, true, "abcdef12"));
+        assertEquals(2, work.listPageWithSubjects(EXAMINER, null, null, WorkKind.LEARNER_FLAG, true, 0, 1, "abcdef12").totalElements());
+        assertEquals(0, staffRepository.countWorkItems(EXAMINER, WorkStatus.DONE, null, false, "abcdef12"));
+        assertEquals(0, staffRepository.countWorkItems(EXAMINER, null, null, false, "%_"));
+        assertEquals(0, staffRepository.countWorkItems(Set.of(), null, null, false, "abcdef12"));
+        assertEquals(3, staffRepository.countWorkItems(EXAMINER, null, null, false, " "));
+        assertEquals(1, staffRepository.countWorkItems(EXAMINER, null, null, false, first.getFirst().id().toString()));
+    }
+
+    @Test
     void aFastAndAccurateDayRaisesOneFlagAndIsNotRaisedAgainWhileItIsRecent() {
         UUID user = UUID.randomUUID();
         List<QuestionAttemptEvent> batch = new ArrayList<>();

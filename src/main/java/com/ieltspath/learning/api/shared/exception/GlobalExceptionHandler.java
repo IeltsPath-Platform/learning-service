@@ -200,6 +200,11 @@ public class GlobalExceptionHandler {
         return build(HttpStatus.METHOD_NOT_ALLOWED, "Phương thức yêu cầu không được hỗ trợ.", request, null);
     }
 
+    @ExceptionHandler(com.ieltspath.search.InvalidSearchException.class)
+    public ResponseEntity<ErrorResponse> invalidSearch(com.ieltspath.search.InvalidSearchException e, HttpServletRequest r) {
+        return build(HttpStatus.BAD_REQUEST, e.getMessage(), r, Map.of("code", e.code()));
+    }
+
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ErrorResponse> unexpected(Exception exception, HttpServletRequest request) {
         String path = request.getRequestURI();
