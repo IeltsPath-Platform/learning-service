@@ -182,7 +182,7 @@ public class RestHumanReviewClient implements HumanReviewClient {
             int status = exception.getStatusCode().value();
             if (status == 402) {
                 throw new LearningRequestException(402, "HUMAN_GRADING_CREDIT_REQUIRED",
-                        "Bạn đã hết lượt chấm bài bởi giáo viên.");
+                        "Hôm nay bạn đã dùng hết lượt chấm bài bởi giáo viên. Lượt mới có lại vào ngày mai.");
             }
             if (status == 409) {
                 if ("GRADING_CANCEL_NOT_ALLOWED".equals(errorCode(exception))) {
