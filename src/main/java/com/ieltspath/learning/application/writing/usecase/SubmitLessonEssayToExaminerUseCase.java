@@ -66,7 +66,7 @@ public class SubmitLessonEssayToExaminerUseCase {
     public WritingSubmissionResult execute(UUID userId, UUID lessonId, UUID blockId, UUID requestId, String essayText,
                                            UUID examinerId) {
         if (examinerId == null) {
-            throw new LearningRequestException(400, "EXAMINER_REQUIRED", "Vui lòng chọn giám khảo chấm bài.");
+            throw new LearningRequestException(400, "EXAMINER_REQUIRED", "Vui lòng chọn giáo viên chấm bài.");
         }
         flow.requireText(essayText);
         WritingSubmission submission = examiners.send(userId, requestId, examinerId,

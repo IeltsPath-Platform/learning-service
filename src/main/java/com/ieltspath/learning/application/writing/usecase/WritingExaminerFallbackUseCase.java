@@ -46,7 +46,7 @@ public class WritingExaminerFallbackUseCase {
             lock.lock(user);
             WritingSubmission found = essays.findForUpdate(id).filter(value -> value.userId().equals(user)).orElseThrow();
             if (availability.reviewEssay(found)) throw new LearningRequestException(409, "REVIEW_ESSAY_AI_ONLY",
-                    "Bài viết của bài ôn tập chỉ do AI chấm, không gửi giám khảo được.");
+                    "Bài viết của bài ôn tập chỉ do AI chấm, không gửi giáo viên được.");
             var existing = sends.find(id).filter(ExaminerFallbackRepository.Send::open);
             if (existing.isPresent()) return new Reserved(found, existing.get());
             if (!found.canRequestExaminerFallback() || requests.findReviewId(id).isPresent()) throw ExaminerFallbackQuota.notAllowed();

@@ -117,14 +117,14 @@ public class HumanReviewUseCase {
      */
     public UUID request(UUID userId, UUID submissionId, UUID examinerId) {
         if (examinerId == null) {
-            throw new LearningRequestException(400, "EXAMINER_REQUIRED", "Vui lòng chọn giám khảo chấm bài.");
+            throw new LearningRequestException(400, "EXAMINER_REQUIRED", "Vui lòng chọn giáo viên chấm bài.");
         }
         WritingSubmission essay = owned(userId, submissionId);
         // The essay of a Writing review is practice inside the review: the AI alone grades it, so no credit is spent.
         if (essay.practiceAttemptId() != null && attempts.findOwned(userId, essay.practiceAttemptId())
                 .map(attempt -> attempt.origin() == PracticeOrigin.FREE).orElse(false)) {
             throw new LearningRequestException(409, "REVIEW_ESSAY_AI_ONLY",
-                    "Bài viết của bài ôn tập chỉ do AI chấm, không gửi giám khảo được.");
+                    "Bài viết của bài ôn tập chỉ do AI chấm, không gửi giáo viên được.");
         }
         var existing = requests.findReviewId(submissionId);
         if (existing.isPresent()) {
@@ -133,7 +133,7 @@ public class HumanReviewUseCase {
         }
         if (essay.status() != WritingSubmissionStatus.GRADED && essay.status() != WritingSubmissionStatus.AWAITING_EXAMINER) {
             throw new LearningRequestException(409, "NOT_REVIEWABLE",
-                    "Chỉ bài viết đã chấm hoặc đang chờ giám khảo mới có thể gửi chấm bởi giám khảo.");
+                    "Chỉ bài viết đã chấm hoặc đang chờ giáo viên mới có thể gửi chấm bởi giáo viên.");
         }
         CreateReview request = prepare(essay, examinerId, false);
 
@@ -166,7 +166,7 @@ public class HumanReviewUseCase {
         if (prompt.shortPrompt()) {
             if (prompt.checklist().isEmpty()) {
                 throw new LearningRequestException(409, "NOT_REVIEWABLE",
-                        "Bài viết ngắn này không có danh sách kiểm tra để giám khảo chấm.");
+                        "Bài viết ngắn này không có danh sách kiểm tra để giáo viên chấm.");
             }
             checklist = prompt.checklist().stream()
                     .map(item -> new HumanReviewClient.ChecklistItem(item.code(), item.criterion())).toList();
@@ -216,7 +216,7 @@ public class HumanReviewUseCase {
     public HumanReviewClient.Review review(UUID userId, UUID submissionId) {
         owned(userId, submissionId);
         UUID reviewId = requests.findReviewId(submissionId).orElseThrow(() -> new LearningRequestException(404,
-                "NO_HUMAN_REVIEW", "Bài viết này chưa có yêu cầu chấm bởi giám khảo."));
+                "NO_HUMAN_REVIEW", "Bài viết này chưa có yêu cầu chấm bởi giáo viên."));
         return client.fetchReview(reviewId, userId);
     }
 
@@ -236,7 +236,7 @@ public class HumanReviewUseCase {
             return cancelled;
         }
         UUID submissionId = requests.findSubmissionId(reviewSubmissionId, userId).orElseThrow(() -> new LearningRequestException(404,
-                "NO_HUMAN_REVIEW", "Bài viết này chưa có yêu cầu chấm bởi giám khảo."));
+                "NO_HUMAN_REVIEW", "Bài viết này chưa có yêu cầu chấm bởi giáo viên."));
         HumanReviewClient.Review cancelled = client.cancelReview(reviewSubmissionId);
         client.refundCredit(submissionId);
         revocation.execute(userId, submissionId);

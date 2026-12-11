@@ -61,7 +61,7 @@ public class SpeakingExaminerReviewUseCase {
 
     public SpeakingSubmissionResult send(UUID userId, UUID submissionId, UUID examinerId) {
         if (examinerId == null) {
-            throw new LearningRequestException(400, "EXAMINER_REQUIRED", "Vui lòng chọn giám khảo chấm bài.");
+            throw new LearningRequestException(400, "EXAMINER_REQUIRED", "Vui lòng chọn giáo viên chấm bài.");
         }
         SpeakingSubmission submission = owned(userId, submissionId);
         Optional<UUID> existing = requests.findReviewId(submissionId);
@@ -71,7 +71,7 @@ public class SpeakingExaminerReviewUseCase {
         }
         if (!submission.isForExaminer()) {
             throw new LearningRequestException(409, "NOT_EXAMINER_SUBMISSION",
-                    "Bài này được chấm bằng AI, không thể gửi cho giám khảo.", submissionId);
+                    "Bài này được chấm bằng AI, không thể gửi cho giáo viên.", submissionId);
         }
         if (submission.status() != SpeakingSubmissionStatus.UPLOADING
                 && submission.status() != SpeakingSubmissionStatus.AWAITING_EXAMINER) {
@@ -114,7 +114,7 @@ public class SpeakingExaminerReviewUseCase {
     public HumanReviewClient.Review review(UUID userId, UUID submissionId) {
         owned(userId, submissionId);
         UUID reviewId = requests.findReviewId(submissionId).orElseThrow(() -> new LearningRequestException(404,
-                "NO_HUMAN_REVIEW", "Bài nói này chưa được gửi cho giám khảo."));
+                "NO_HUMAN_REVIEW", "Bài nói này chưa được gửi cho giáo viên."));
         return client.fetchReview(reviewId, userId);
     }
 
@@ -122,7 +122,7 @@ public class SpeakingExaminerReviewUseCase {
     public HumanReviewClient.AudioUrl modelAnswerUrl(UUID userId, UUID submissionId, int index) {
         owned(userId, submissionId);
         UUID reviewId = requests.findReviewId(submissionId).orElseThrow(() -> new LearningRequestException(404,
-                "NO_HUMAN_REVIEW", "Bài nói này chưa được gửi cho giám khảo."));
+                "NO_HUMAN_REVIEW", "Bài nói này chưa được gửi cho giáo viên."));
         return client.modelAnswerUrl(reviewId, index);
     }
 
@@ -141,7 +141,7 @@ public class SpeakingExaminerReviewUseCase {
             return cancelled;
         }
         UUID submissionId = requests.findSubmissionId(reviewSubmissionId, userId).orElseThrow(() -> new LearningRequestException(
-                404, "NO_HUMAN_REVIEW", "Bài nói này chưa được gửi cho giám khảo."));
+                404, "NO_HUMAN_REVIEW", "Bài nói này chưa được gửi cho giáo viên."));
         HumanReviewClient.Review cancelled = client.cancelReview(reviewSubmissionId);
         client.refundCredit(submissionId);
         return cancelled;
@@ -161,7 +161,7 @@ public class SpeakingExaminerReviewUseCase {
             String status = client.fetchReview(reviewId.get(), userId).status();
             if (!Set.of("DONE", "CANCELLED").contains(status)) {
                 throw new LearningRequestException(409, "EXAMINER_REVIEW_PENDING",
-                        "Bài nói này đã được gửi đến giám khảo và đang chờ chấm.", waiting.id());
+                        "Bài nói này đã được gửi đến giáo viên và đang chờ chấm.", waiting.id());
             }
         }
     }

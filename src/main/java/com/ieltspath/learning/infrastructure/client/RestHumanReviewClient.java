@@ -99,7 +99,7 @@ public class RestHumanReviewClient implements HumanReviewClient {
                         .headers(this::forward).retrieve().body(AudioUrl.class);
             } catch (HttpClientErrorException.NotFound none) {
                 // Nothing recorded for this question, or the file is past its retention: the learner simply has nothing to play.
-                throw new LearningRequestException(404, "MODEL_ANSWER_NOT_FOUND", "Giám khảo chưa thu giọng mẫu cho câu này, hoặc giọng mẫu đã hết thời gian lưu.");
+                throw new LearningRequestException(404, "MODEL_ANSWER_NOT_FOUND", "Giáo viên chưa thu giọng mẫu cho câu này, hoặc giọng mẫu đã hết thời gian lưu.");
             }
         }, "assessment", CallKind.READ, false);
     }
@@ -182,21 +182,21 @@ public class RestHumanReviewClient implements HumanReviewClient {
             int status = exception.getStatusCode().value();
             if (status == 402) {
                 throw new LearningRequestException(402, "HUMAN_GRADING_CREDIT_REQUIRED",
-                        "Bạn đã hết lượt chấm bài bởi giám khảo.");
+                        "Bạn đã hết lượt chấm bài bởi giáo viên.");
             }
             if (status == 409) {
                 if ("GRADING_CANCEL_NOT_ALLOWED".equals(errorCode(exception))) {
                     throw new LearningRequestException(409, "REVIEW_CANCEL_NOT_ALLOWED",
-                            "Chỉ có thể hủy yêu cầu khi đã quá hạn chấm và không còn lượt đổi giám khảo.");
+                            "Chỉ có thể hủy yêu cầu khi đã quá hạn chấm và không còn lượt đổi giáo viên.");
                 }
                 if (refusalIsDefinite && "EXAMINER_UNAVAILABLE".equals(errorCode(exception))) {
                     throw new LearningRequestException(409, "EXAMINER_UNAVAILABLE",
-                            "Giám khảo đã chọn hiện không thể nhận bài viết này; vui lòng chọn giám khảo khác.");
+                            "Giáo viên đã chọn hiện không thể nhận bài viết này; vui lòng chọn giáo viên khác.");
                 }
                 throw new LearningRequestException(409, "HUMAN_GRADING_CONFLICT", "Yêu cầu chấm bài bị xung đột.");
             }
             if (refusalIsDefinite && status >= 400 && status < 500 && status != 401) {
-                throw new LearningRequestException(502, "HUMAN_REVIEW_REJECTED", "Yêu cầu chấm bài bởi giám khảo đã bị từ chối.");
+                throw new LearningRequestException(502, "HUMAN_REVIEW_REJECTED", "Yêu cầu chấm bài bởi giáo viên đã bị từ chối.");
             }
             throw unavailable();
         } catch (RestClientException exception) {
@@ -220,7 +220,7 @@ public class RestHumanReviewClient implements HumanReviewClient {
     }
 
     private static LearningRequestException unavailable() {
-        return new LearningRequestException(503, "HUMAN_REVIEW_UNAVAILABLE", "Dịch vụ chấm bài bởi giám khảo tạm thời không khả dụng.");
+        return new LearningRequestException(503, "HUMAN_REVIEW_UNAVAILABLE", "Dịch vụ chấm bài bởi giáo viên tạm thời không khả dụng.");
     }
 
     private static ResilientCall defaultResilientCall() {

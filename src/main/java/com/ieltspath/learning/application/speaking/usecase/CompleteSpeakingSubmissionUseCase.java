@@ -61,7 +61,7 @@ public class CompleteSpeakingSubmissionUseCase {
                         "Không tìm thấy bài nộp Speaking."));
         if (existing.isForExaminer()) {
             throw new LearningRequestException(409, "NOT_AI_SUBMISSION",
-                    "Bài này được gửi cho giám khảo chấm, không chấm bằng AI.", submissionId);
+                    "Bài này được gửi cho giáo viên chấm, không chấm bằng AI.", submissionId);
         }
         Map<String, Object> rubricSnapshot = null;
         String gradingContext = null;

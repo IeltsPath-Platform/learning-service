@@ -96,7 +96,7 @@ public class SubmitFreeWritingToExaminerUseCase {
 
     private static LearningRequestException reviewPending(UUID submissionId) {
         return new LearningRequestException(409, "EXAMINER_REVIEW_PENDING",
-                "Bài viết này đã được gửi đến giám khảo và đang chờ chấm.", submissionId);
+                "Bài viết này đã được gửi đến giáo viên và đang chờ chấm.", submissionId);
     }
 
     private static LearningRequestException premiumRequired() {

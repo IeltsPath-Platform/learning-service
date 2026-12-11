@@ -142,7 +142,7 @@ public class CreateSpeakingSubmissionUseCase {
         }
         if (!premium) {
             throw new LearningRequestException(403, "PREMIUM_REQUIRED",
-                    "Chấm bài bởi giám khảo dành cho tài khoản Premium. Nâng cấp để gửi bài cho giám khảo.");
+                    "Chấm bài bởi giáo viên dành cho tài khoản Premium. Nâng cấp để gửi bài cho giáo viên.");
         }
     }
 

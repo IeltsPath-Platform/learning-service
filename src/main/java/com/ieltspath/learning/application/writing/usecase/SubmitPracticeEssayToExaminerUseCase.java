@@ -66,7 +66,7 @@ public class SubmitPracticeEssayToExaminerUseCase {
     public WritingSubmissionResult execute(UUID userId, UUID attemptId, UUID questionVersionId, UUID requestId,
                                            String essayText, UUID examinerId) {
         if (examinerId == null) {
-            throw new LearningRequestException(400, "EXAMINER_REQUIRED", "Vui lòng chọn giám khảo chấm bài.");
+            throw new LearningRequestException(400, "EXAMINER_REQUIRED", "Vui lòng chọn giáo viên chấm bài.");
         }
         flow.requireText(essayText);
         WritingSubmission submission = examiners.send(userId, requestId, examinerId,
@@ -132,7 +132,7 @@ public class SubmitPracticeEssayToExaminerUseCase {
         if (latest == null) return;
         switch (latest.status()) {
             case GRADED -> throw new LearningRequestException(409, "ESSAY_ALREADY_GRADED",
-                    "Bài viết này đã được AI chấm; vui lòng gửi yêu cầu giám khảo từ màn hình kết quả.");
+                    "Bài viết này đã được AI chấm; vui lòng gửi yêu cầu cho giáo viên từ màn hình kết quả.");
             case GRADING, PAYMENT_PENDING -> throw EssaySubmissionFlow.gradingInProgress();
             case AWAITING_EXAMINER -> {
                 if (requests.findReviewId(latest.id()).isPresent()) throw examinerPending(latest.id());
@@ -143,7 +143,7 @@ public class SubmitPracticeEssayToExaminerUseCase {
 
     static LearningRequestException examinerPending(UUID submissionId) {
         return new LearningRequestException(409, "EXAMINER_REVIEW_PENDING",
-                "Bài viết này đã được gửi đến giám khảo và đang chờ chấm.", submissionId);
+                "Bài viết này đã được gửi đến giáo viên và đang chờ chấm.", submissionId);
     }
 
     private static boolean sameEssay(WritingSubmission submission, UUID userId, UUID attemptId, UUID questionVersionId) {
