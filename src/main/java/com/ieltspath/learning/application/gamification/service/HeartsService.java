@@ -79,14 +79,7 @@ public class HeartsService {
                 "Tim của bạn đang đầy, chưa cần nạp thêm.");
     }
 
-    /**
-     * Takes {@code refillCost} points for a full refill, under {@code requestId}, which Access treats as idempotent: a repeat
-     * of the same request costs nothing more, so a failed save can be retried safely. Calls Access, so call it with no
-     * transaction open.
-     */
-    public void chargeRefill(UUID userId, UUID requestId) {
-        access.debit(userId, refillCost, "HEART_REFILL", requestId, requestId.toString(), "Hồi tim");
-    }
+    public int refillCost() { return refillCost; }
 
     /** Fills the hearts once the refill has been paid. */
     public Snapshot completeRefill(UUID userId, int planMax) {

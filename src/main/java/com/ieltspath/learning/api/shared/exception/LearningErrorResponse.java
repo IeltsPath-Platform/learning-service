@@ -1,6 +1,7 @@
 package com.ieltspath.learning.api.shared.exception;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -11,6 +12,10 @@ import com.ieltspath.learning.domain.shared.vo.LearningSkill;
 public record LearningErrorResponse(String detail, String code, List<Review> reviews, UUID submissionId,
                                     List<UUID> lessonIds, Instant nextHeartAt, Integer refillCost,
                                     Map<String, String> details) {
+    /** Standard error text, alongside the detail field retained for existing clients. */
+    @JsonProperty("message")
+    public String message() { return detail; }
+
     public LearningErrorResponse(String detail, String code, List<Review> reviews, UUID submissionId,
                                  List<UUID> lessonIds, Instant nextHeartAt, Integer refillCost) {
         this(detail, code, reviews, submissionId, lessonIds, nextHeartAt, refillCost, null);

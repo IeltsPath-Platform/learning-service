@@ -86,7 +86,7 @@ class HeartsIntegrationTest {
     }
 
     @Test
-    void aRefillChargesPointsOnceUnderItsRequestIdAndAFullLearnerCannotRefillAgain() {
+    void aRefillReplaysItsOriginalResponseAndANewPurchaseNeedsMissingHearts() {
         UUID user = UUID.randomUUID();
         UUID request = UUID.randomUUID();
         hearts.lose(user, 2);
@@ -94,11 +94,17 @@ class HeartsIntegrationTest {
         HeartsService.Snapshot after = heartsUseCase.refill(user, request);
 
         assertEquals(5, after.hearts());
-        verify(access, times(1)).debit(eq(user), eq(5), eq("HEART_REFILL"), eq(request), eq(request.toString()),
+        UUID purchase = jdbc.queryForObject("SELECT id FROM gamification_purchases WHERE request_id = ?", UUID.class, request);
+        assertNotEquals(request, purchase);
+        verify(access, times(1)).debit(eq(user), eq(5), eq("HEART_REFILL"), eq(purchase), eq(request.toString()),
                 anyString());
+        assertEquals(after, heartsUseCase.refill(user, request));
         LearningRequestException again = assertThrows(LearningRequestException.class,
-                () -> heartsUseCase.refill(user, request));
+                () -> heartsUseCase.refill(user, UUID.randomUUID()));
         assertEquals("HEARTS_FULL", again.getCode());
+        hearts.lose(user, 2);
+        assertEquals(after, heartsUseCase.refill(user, request));
+        assertEquals(3, heartsUseCase.view(user).hearts(), "replay cannot restore hearts already consumed");
         verify(access, times(1)).debit(any(), anyInt(), anyString(), any(), anyString(), anyString());
     }
 

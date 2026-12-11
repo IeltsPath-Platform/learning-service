@@ -1,13 +1,14 @@
 package com.ieltspath.learning.application.gamification.usecase;
 
 import com.ieltspath.learning.application.shared.exception.LearningRequestException;
-import com.ieltspath.learning.application.shared.port.AccessClient;
+import com.ieltspath.learning.application.gamification.service.GamificationPurchases;
 import com.ieltspath.learning.application.shared.port.LearnerLock;
 import com.ieltspath.learning.application.study.service.LearnerTimezones;
 import com.ieltspath.learning.domain.gamification.repository.StreakRepository;
 import com.ieltspath.learning.domain.gamification.service.StreakRules;
 import com.ieltspath.learning.domain.gamification.vo.StreakState;
 import com.ieltspath.learning.domain.gamification.vo.StreakView;
+import com.ieltspath.learning.domain.gamification.vo.GamificationPurchase.Kind;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -21,17 +22,17 @@ import java.util.UUID;
 public class StreakUseCase {
     private final LearnerLock lock;
     private final StreakRepository streaks;
-    private final AccessClient access;
+    private final GamificationPurchases purchases;
     private final LearnerTimezones timezones;
     private final TransactionTemplate transaction;
     private final Clock clock = Clock.systemUTC();
 
-    public StreakUseCase(LearnerLock lock, StreakRepository streaks, AccessClient access, LearnerTimezones timezones,
+    public StreakUseCase(LearnerLock lock, StreakRepository streaks, GamificationPurchases purchases, LearnerTimezones timezones,
                          PlatformTransactionManager transactionManager) {
         this.transaction = new TransactionTemplate(transactionManager);
         this.lock = lock;
         this.streaks = streaks;
-        this.access = access;
+        this.purchases = purchases;
         this.timezones = timezones;
     }
 
@@ -41,6 +42,7 @@ public class StreakUseCase {
      */
     public StreakView view(UUID userId) {
         LocalDate today = today(userId);
+        purchases.reconcile(userId, Kind.STREAK_FREEZE, purchase -> completeFreeze(userId, today), StreakView.class);
         return transaction.execute(status -> {
             lock.lock(userId);
             StreakState stored = streaks.find(userId).orElse(StreakState.empty());
@@ -51,15 +53,11 @@ public class StreakUseCase {
     }
 
     /**
-     * Buys a freeze with points at the current price. The freeze covers the next empty day. Access is asked with no
-     * transaction or lock held: one transaction checks the purchase and prices it, Access is debited (a repeat of the same
-     * {@code requestId} is charged once by Access), and a second transaction stores the freeze. A repeat after that reports
-     * the freeze as already owned.
+     * Freezes the price before payment and records the benefit with its original response. Replays never grant a new item.
      */
     public StreakView buyFreeze(UUID userId, UUID requestId) {
         LocalDate today = today(userId);
-        int cost = transaction.execute(status -> {
-            lock.lock(userId);
+        return purchases.execute(userId, requestId, Kind.STREAK_FREEZE, () -> {
             StreakState state = StreakRules.forRead(streaks.find(userId).orElse(StreakState.empty()), today);
             if (state.freezeAvailable()) {
                 throw new LearningRequestException(409, "FREEZE_ALREADY_OWNED", "Bạn đã có sẵn vật phẩm bảo vệ chuỗi ngày học.");
@@ -70,16 +68,15 @@ public class StreakUseCase {
             if (StreakRules.overLimit(state, today)) {
                 throw new LearningRequestException(409, "FREEZE_LIMIT", "Bạn đã dùng bảo vệ chuỗi đạt giới hạn liên tiếp cho phép.");
             }
-            return StreakRules.freezeCost(state, today);
-        });
-        access.debit(userId, cost, "STREAK_FREEZE", requestId, requestId.toString(), "Đóng băng streak");
-        return transaction.execute(status -> {
-            lock.lock(userId);
-            StreakState state = StreakRules.forRead(streaks.find(userId).orElse(StreakState.empty()), today);
-            StreakState bought = StreakRules.buyFreeze(state, today);
-            streaks.save(userId, bought);
-            return StreakView.of(bought, today);
-        });
+            return new GamificationPurchases.Quote(StreakRules.freezeCost(state, today), 0);
+        }, purchase -> completeFreeze(userId, today), StreakView.class);
+    }
+
+    private StreakView completeFreeze(UUID userId, LocalDate today) {
+        StreakState state = StreakRules.forRead(streaks.find(userId).orElse(StreakState.empty()), today);
+        StreakState bought = StreakRules.buyFreeze(state, today);
+        streaks.save(userId, bought);
+        return StreakView.of(bought, today);
     }
 
     private LocalDate today(UUID userId) {

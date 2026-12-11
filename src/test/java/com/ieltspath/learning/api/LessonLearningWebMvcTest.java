@@ -475,7 +475,7 @@ class LessonLearningWebMvcTest {
 
         JsonNode response = body(mvc.perform(authenticated(lessonAction(action)))
                 .andExpect(status().isForbidden()).andReturn());
-        assertEquals(Set.of("detail", "code", "reviews"), keys(response));
+        assertEquals(Set.of("message", "detail", "code", "reviews"), keys(response));
         assertEquals("REVIEW_REQUIRED", response.path("code").asText());
         assertFalse(response.path("detail").asText().isBlank());
         JsonNode review = response.path("reviews").get(0);
@@ -491,7 +491,7 @@ class LessonLearningWebMvcTest {
         when(getLessonUseCase.execute(USER, LESSON)).thenThrow(new LearningGateException(code, List.of()));
         JsonNode response = body(mvc.perform(authenticated(get("/api/learning/lessons/{id}", LESSON)))
                 .andExpect(status().isForbidden()).andReturn());
-        assertEquals(Set.of("detail", "code"), keys(response));
+        assertEquals(Set.of("message", "detail", "code"), keys(response));
         assertEquals(code, response.path("code").asText());
     }
 
@@ -506,7 +506,7 @@ class LessonLearningWebMvcTest {
 
         JsonNode response = body(mvc.perform(authenticated(lessonAction(action)))
                 .andExpect(status().isForbidden()).andReturn());
-        assertEquals(Set.of("detail", "code", "lessonIds"), keys(response));
+        assertEquals(Set.of("message", "detail", "code", "lessonIds"), keys(response));
         assertEquals("PRACTICE_REQUIRED", response.path("code").asText());
         assertEquals(earlier.toString(), response.path("lessonIds").get(0).asText());
         assertEquals(1, response.path("lessonIds").size());
@@ -526,7 +526,7 @@ class LessonLearningWebMvcTest {
     void malformedRequestsReturn422WithoutCallingUseCase(String request) throws Exception {
         JsonNode response = body(mvc.perform(authenticated(submission(request)))
                 .andExpect(status().isUnprocessableEntity()).andReturn());
-        assertEquals(Set.of("detail"), keys(response));
+        assertEquals(Set.of("message", "detail"), keys(response));
         assertEquals("Dữ liệu gửi lên không hợp lệ.", response.path("detail").asText());
         verifyNoInteractions(getTopicLessonsUseCase, getLessonUseCase, submitLessonExerciseUseCase, completeLessonUseCase);
     }
@@ -546,7 +546,7 @@ class LessonLearningWebMvcTest {
         String request = json.writeValueAsString(Map.of("requestId", REQUEST, "answers", answers));
         JsonNode response = body(mvc.perform(authenticated(submission(request)))
                 .andExpect(status().isUnprocessableEntity()).andReturn());
-        assertEquals(Set.of("detail", "code"), keys(response));
+        assertEquals(Set.of("message", "detail", "code"), keys(response));
         assertEquals("INVALID_ANSWERS", response.path("code").asText());
         verify(submitLessonExerciseUseCase).execute(eq(USER), eq(LESSON), eq(BLOCK), any());
     }
@@ -557,7 +557,7 @@ class LessonLearningWebMvcTest {
                 409, "REQUEST_CONFLICT", "requestId belongs to another submission"));
         JsonNode response = body(mvc.perform(authenticated(submission(validBody())))
                 .andExpect(status().isConflict()).andReturn());
-        assertEquals(Set.of("detail", "code"), keys(response));
+        assertEquals(Set.of("message", "detail", "code"), keys(response));
         assertEquals("REQUEST_CONFLICT", response.path("code").asText());
     }
 
@@ -663,7 +663,12 @@ class LessonLearningWebMvcTest {
     }
 
     private JsonNode body(MvcResult result) throws Exception {
-        return json.readTree(result.getResponse().getContentAsString());
+        JsonNode response = json.readTree(result.getResponse().getContentAsString());
+        if (result.getResponse().getStatus() >= 400 && response.has("detail")) {
+            assertEquals(response.get("detail"), response.get("message"));
+            assertTrue(com.ieltspath.commonsecurity.error.VietnameseErrorMessages.isVietnamese(response.path("message").asText()));
+        }
+        return response;
     }
 
     private Set<String> keys(JsonNode node) {

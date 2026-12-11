@@ -73,26 +73,29 @@ class PointsPurchaseErrorsTest {
     }
 
     @Test
-    void whenAccessIsDownThePurchaseIsServiceUnavailableAndSaysNothingWasCharged() throws Exception {
+    void whenAccessIsDownThePurchaseIsServiceUnavailable() throws Exception {
         when(currentUser.requireUserId()).thenReturn(learner);
         when(hearts.refill(any(), any())).thenThrow(new AccessUnavailableException(503));
 
         mvc.perform(post("/api/learning/me/hearts/refill").contentType(MediaType.APPLICATION_JSON).content(body)
                         .with(user("learner").roles("CUSTOMER")))
                 .andExpect(status().isServiceUnavailable())
-                .andExpect(jsonPath("$.code").value("ACCESS_UNAVAILABLE"));
+                .andExpect(jsonPath("$.code").value("ACCESS_UNAVAILABLE"))
+                .andExpect(jsonPath("$.message").value("Dịch vụ điểm thưởng tạm thời không khả dụng. Vui lòng thử lại sau."));
     }
 
     @Test
     void theStreakRulesErrorsKeepTheirCodes() throws Exception {
         when(currentUser.requireUserId()).thenReturn(learner);
         when(streak.buyFreeze(any(), any())).thenThrow(
-                new LearningRequestException(409, "FREEZE_ALREADY_OWNED", "A freeze is already owned"));
+                new LearningRequestException(409, "FREEZE_ALREADY_OWNED", "Bạn đã có sẵn vật phẩm bảo vệ chuỗi ngày học."));
 
         mvc.perform(post("/api/learning/me/streak/freeze").contentType(MediaType.APPLICATION_JSON).content(body)
                         .with(user("learner").roles("CUSTOMER")))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.code").value("FREEZE_ALREADY_OWNED"));
+                .andExpect(jsonPath("$.code").value("FREEZE_ALREADY_OWNED"))
+                .andExpect(jsonPath("$.message").value("Bạn đã có sẵn vật phẩm bảo vệ chuỗi ngày học."))
+                .andExpect(jsonPath("$.detail").value("Bạn đã có sẵn vật phẩm bảo vệ chuỗi ngày học."));
     }
 
     @Test

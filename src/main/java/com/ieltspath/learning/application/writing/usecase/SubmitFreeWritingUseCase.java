@@ -54,10 +54,7 @@ public class SubmitFreeWritingUseCase {
         Optional<WritingSubmission> existing = essays.findByRequestId(requestId);
         if (existing.isPresent()) {
             WritingSubmission submission = existing.get();
-            if (!submission.userId().equals(userId) || !submission.isFree()
-                    || !questionVersionId.equals(submission.prompt().questionVersionId())) {
-                throw EssaySubmissionFlow.requestConflict();
-            }
+            requireSameRequest(submission, userId, questionVersionId, essayText);
             if (submission.status() == WritingSubmissionStatus.GRADED
                     || submission.status() == WritingSubmissionStatus.GRADING) return view.assemble(submission);
             if (submission.status() == WritingSubmissionStatus.PAYMENT_PENDING) return settle(submission);
@@ -69,13 +66,15 @@ public class SubmitFreeWritingUseCase {
         Item item = prompt.item();
         if (!unavailable) flow.requireBalance(premium);
 
-        WritingSubmission grading = transaction.execute(status -> {
-            WritingSubmission saved = startGrading(userId, item, requestId, essayText,
+        Started started = transaction.execute(status -> {
+            Started saved = startGrading(userId, item, requestId, essayText,
                 words, premium);
-            if (unavailable) flow.preserveUnavailable(saved, true);
+            if (unavailable && saved.started()) flow.preserveUnavailable(saved.submission(), true);
             return saved;
         });
-        if (unavailable) throw EssaySubmissionFlow.gradingUnavailable(grading.id());
+        WritingSubmission grading = started.submission();
+        if (unavailable && started.started()) throw EssaySubmissionFlow.gradingUnavailable(grading.id());
+        if (grading.status() == WritingSubmissionStatus.PAYMENT_PENDING) return settle(grading);
         return view.assemble(grading);
     }
 
@@ -108,9 +107,20 @@ public class SubmitFreeWritingUseCase {
                         status -> finish(charged, ledgerEntryId)));
     }
 
-    private WritingSubmission startGrading(UUID userId, Item item, UUID requestId, String essayText, int words,
+    private record Started(WritingSubmission submission, boolean started) {}
+
+    private Started startGrading(UUID userId, Item item, UUID requestId, String essayText, int words,
                                            boolean premium) {
         lock.lock(userId);
+        Optional<WritingSubmission> existing = essays.findByRequestId(requestId);
+        if (existing.isPresent()) {
+            WritingSubmission submission = existing.get();
+            requireSameRequest(submission, userId, item.questionVersionId(), essayText);
+            if (submission.status() == WritingSubmissionStatus.GRADED
+                    || submission.status() == WritingSubmissionStatus.GRADING
+                    || submission.status() == WritingSubmissionStatus.PAYMENT_PENDING) return new Started(submission, false);
+            if (submission.status() != WritingSubmissionStatus.FAILED) throw EssaySubmissionFlow.gradingInProgress();
+        }
         Instant now = clock.instant();
         boolean gradingInProgress = false;
         for (WritingSubmission grading : essays.findGradingFree(userId, item.questionVersionId())) {
@@ -122,18 +132,24 @@ public class SubmitFreeWritingUseCase {
             }
         }
         if (gradingInProgress) throw EssaySubmissionFlow.gradingInProgress();
-        Optional<WritingSubmission> existing = essays.findByRequestId(requestId);
         if (existing.isEmpty()) {
             WritingSubmission submission = WritingSubmission.startFree(UUID.randomUUID(), userId, requestId,
                     essayText, words, EssayPrompts.of(item), flow.pointCost(premium), now);
             essays.save(submission);
-            return submission;
+            return new Started(submission, true);
         }
         WritingSubmission submission = existing.get();
         if (submission.status() != WritingSubmissionStatus.FAILED) throw EssaySubmissionFlow.gradingInProgress();
         submission.restart(now);
         if (!essays.save(submission)) throw EssaySubmissionFlow.gradingInProgress();
-        return submission;
+        return new Started(submission, true);
+    }
+
+    private static void requireSameRequest(WritingSubmission submission, UUID userId, UUID questionVersionId,
+                                           String essayText) {
+        if (!submission.userId().equals(userId) || !submission.isFree()
+                || !questionVersionId.equals(submission.prompt().questionVersionId())
+                || !submission.essayText().equals(essayText)) throw EssaySubmissionFlow.requestConflict();
     }
 
     private WritingSubmissionResult finish(WritingSubmission charged, UUID ledgerEntryId) {
