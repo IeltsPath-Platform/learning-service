@@ -21,9 +21,15 @@ public class PlacementAssignmentCompleter {
         this.assignments = assignments;
     }
 
+    /**
+     * Only an assignment made before the attempt was handed in can be the attempt's, so a result graded late never
+     * finishes a newer one; a later version of an attempt already matched changes nothing.
+     */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public void complete(UUID userId, UUID packageVersionId, UUID attemptId, Instant completedAt) {
-        assignments.findOpenForResult(userId, packageVersionId, completedAt).ifPresent(assignment -> {
+    public void complete(UUID userId, UUID packageVersionId, UUID attemptId, Instant submittedAt, Instant completedAt) {
+        if (assignments.findByUser(userId).stream().anyMatch(done -> attemptId.equals(done.attemptId()))) return;
+        Instant handedIn = submittedAt != null ? submittedAt : completedAt;
+        assignments.findOpenForResult(userId, packageVersionId, handedIn).ifPresent(assignment -> {
             if (assignment.complete(attemptId, completedAt)) {
                 assignments.save(assignment);
             }

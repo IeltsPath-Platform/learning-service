@@ -265,19 +265,23 @@ public class ApplyAssessmentResultUseCase {
     }
 
     private void applyPlacement(AssessmentResult result) {
-        if (result.overallBand() != null) {
+        // A partial placement result still waits for an examiner: its band is not the learner's estimate yet, and the
+        // complete version that follows writes it. The assignment below is finished either way.
+        if (result.overallBand() != null && !result.partial()) {
             BandLevel band = new BandLevel(result.overallBand());
             var existing = placements.find(result.userId());
             if (existing.isEmpty()) {
-                placements.save(LearnerPlacement.create(result.userId(), band, result.attemptId(), result.completedAt()));
-            } else if (existing.get().record(band, result.attemptId(), result.completedAt())) {
+                placements.save(LearnerPlacement.create(result.userId(), band, result.attemptId(),
+                        result.submittedAt(), result.completedAt()));
+            } else if (existing.get().record(band, result.attemptId(), result.submittedAt(), result.completedAt())) {
                 placements.save(existing.get());
             }
         }
         // After the band is written, and in a transaction of its own: a failure of the match must not cost the band.
         if (result.packageVersionId() != null) {
             try {
-                assignmentCompleter.complete(result.userId(), result.packageVersionId(), result.attemptId(), result.completedAt());
+                assignmentCompleter.complete(result.userId(), result.packageVersionId(), result.attemptId(),
+                        result.submittedAt(), result.completedAt());
             } catch (RuntimeException exception) {
                 log.warn("Could not match completed placement assignment: eventId={}, attemptId={}",
                         result.eventId(), result.attemptId(), exception);

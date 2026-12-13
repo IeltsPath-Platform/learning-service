@@ -75,7 +75,7 @@ class ApplyPlacementResultUseCaseTest {
     void oldAttemptDoesNotSaveAndCurrentAttemptRegradeSavesNewBand() {
         UUID current = UUID.randomUUID();
         LearnerPlacement placement = LearnerPlacement.create(user, new BandLevel(new BigDecimal("6.5")),
-                current, completed);
+                current, null, completed);
         when(placements.find(user)).thenReturn(Optional.of(placement));
         useCase.execute(event(UUID.randomUUID(), 1, "4.0", completed.minusSeconds(1)));
         verify(placements, never()).save(any());
@@ -144,5 +144,68 @@ class ApplyPlacementResultUseCaseTest {
     private AssessmentResult event(UUID attempt, int version, String band, Instant completedAt, UUID packageVersionId) {
         return new AssessmentResult(UUID.randomUUID(), user, packageVersionId, attempt, UUID.randomUUID(), version,
                 "PLACEMENT", completedAt, List.of(), band == null ? null : new BigDecimal(band));
+    }
+
+    @Test
+    void aResultWaitingForAnExaminerWritesNoBandButStillFinishesItsAssignment() {
+        UUID packageVersionId = UUID.randomUUID();
+        UUID attemptId = UUID.randomUUID();
+        var assignment = com.ieltspath.learning.domain.assessment.aggregate.PlacementAssignment.assign(UUID.randomUUID(),
+                user, UUID.randomUUID(), packageVersionId,
+                com.ieltspath.learning.domain.assessment.vo.PlacementPool.BAND_3_5, completed.minusSeconds(30));
+        when(placementAssignments.findOpenForResult(user, packageVersionId, completed))
+                .thenReturn(Optional.of(assignment));
+
+        useCase.execute(new AssessmentResult(UUID.randomUUID(), user, packageVersionId, attemptId, UUID.randomUUID(), 1,
+                "PLACEMENT", completed, List.of(), new BigDecimal("4.0"), true));
+
+        verifyNoInteractions(placements);
+        assertThat(assignment.attemptId()).isEqualTo(attemptId);
+
+        when(results.appliedVersion(user, attemptId)).thenReturn(Optional.of(1));
+        useCase.execute(event(attemptId, 2, "4.5", completed, packageVersionId));
+
+        verify(placements).save(any(LearnerPlacement.class));
+    }
+
+    @Test
+    void anOlderAttemptGradedLaterKeepsTheBandOfTheNewerOne() {
+        LearnerPlacement newer = LearnerPlacement.create(user, new BandLevel(new BigDecimal("6.5")),
+                UUID.randomUUID(), completed, completed.plusSeconds(60));
+        when(placements.find(user)).thenReturn(Optional.of(newer));
+
+        useCase.execute(new AssessmentResult(UUID.randomUUID(), user, null, UUID.randomUUID(), UUID.randomUUID(), 2,
+                "PLACEMENT", completed.plusSeconds(3600), List.of(), new BigDecimal("4.0"), false,
+                completed.minusSeconds(3600)));
+
+        verify(placements, never()).save(any());
+        assertThat(newer.band().value()).isEqualTo(new BigDecimal("6.5"));
+    }
+
+    @Test
+    void aLateResultMatchesOnlyAnAssignmentMadeBeforeItsAttemptWasHandedIn() {
+        UUID packageVersionId = UUID.randomUUID();
+        Instant submitted = completed.minusSeconds(3600);
+
+        useCase.execute(new AssessmentResult(UUID.randomUUID(), user, packageVersionId, UUID.randomUUID(),
+                UUID.randomUUID(), 1, "PLACEMENT", completed, List.of(), new BigDecimal("4.0"), false, submitted));
+
+        verify(placementAssignments).findOpenForResult(user, packageVersionId, submitted);
+    }
+
+    @Test
+    void aLaterVersionOfAMatchedAttemptTouchesNoOtherAssignment() {
+        UUID packageVersionId = UUID.randomUUID();
+        UUID attemptId = UUID.randomUUID();
+        var done = com.ieltspath.learning.domain.assessment.aggregate.PlacementAssignment.assign(UUID.randomUUID(), user,
+                UUID.randomUUID(), packageVersionId,
+                com.ieltspath.learning.domain.assessment.vo.PlacementPool.BAND_3_5, completed.minusSeconds(30));
+        done.complete(attemptId, completed);
+        when(placementAssignments.findByUser(user)).thenReturn(List.of(done));
+
+        useCase.execute(event(attemptId, 2, "4.5", completed, packageVersionId));
+
+        verify(placementAssignments, never()).findOpenForResult(any(), any(), any());
+        verify(placementAssignments, never()).save(any());
     }
 }

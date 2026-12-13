@@ -30,6 +30,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Supplier;
 import com.ieltspath.learning.application.mastery.service.QuestionEventsAppended;
 import com.ieltspath.learning.application.study.service.LearnerTimezones;
 
@@ -38,7 +39,9 @@ import com.ieltspath.learning.application.study.service.LearnerTimezones;
  * once when completed. Callers hold the learner lock and run in the submission transaction, so progress and reward commit
  * with the answers that earned them. Quests are only made inside a learner's own request: choosing the weakness target
  * reads Content with that request's bearer token, which a message consumer does not have, so a result applied by the
- * consumer never reaches this service (see {@link QuestionEventsAppended#submittedAnswers()}).
+ * consumer never reaches this service (see {@link QuestionEventsAppended#submittedAnswers()}). Content is never called
+ * here inside the transaction: the caller reading the quests asks {@link #practicablePoints()} outside it, and a
+ * submission uses only what the topic cache already holds.
  */
 @Component
 public class QuestService {
@@ -80,11 +83,28 @@ public class QuestService {
         return LocalDate.now(clock.withZone(timezones.zoneOf(userId)));
     }
 
-    /** Today's quests, made now if the day has none yet. */
-    public List<Quest> ensureToday(UUID userId, LocalDate today) {
+    /**
+     * The points that have a practice set, asked from Content: call it outside any transaction. Empty when Content cannot
+     * answer, so the learner gets the longer practice quest instead of an error.
+     */
+    public Set<UUID> practicablePoints() {
+        try {
+            return withPractice(topicCatalog.topics(false));
+        } catch (RuntimeException failure) {
+            log.warn("Quest target unavailable, using the longer practice quest: errorType={}",
+                    failure.getClass().getSimpleName());
+            return Set.of();
+        }
+    }
+
+    /**
+     * Today's quests, made now if the day has none yet. {@code practicable} is asked only when they are made, and must not
+     * call another service from within the transaction.
+     */
+    public List<Quest> ensureToday(UUID userId, LocalDate today, Supplier<Set<UUID>> practicable) {
         List<Quest> found = quests.find(userId, today);
         if (!found.isEmpty()) return found;
-        Optional<UUID> target = weaknessTarget(userId);
+        Optional<UUID> target = weaknessTarget(userId, practicable.get());
         List<NewQuest> made = new ArrayList<>();
         for (Spec spec : QuestRules.dailySet(params, target.isPresent())) {
             made.add(new NewQuest(spec.type().name(), spec.type() == Type.WEAKNESS ? target.orElseThrow() : null,
@@ -103,7 +123,8 @@ public class QuestService {
         Instant answeredAt = events.stream().map(QuestionAttemptEvent::answeredAt).max(Instant::compareTo)
                 .orElseThrow(() -> new IllegalArgumentException("Quest progress needs submitted answers"));
         LocalDate today = LocalDate.ofInstant(answeredAt, timezones.zoneOf(userId));
-        List<Quest> todays = ensureToday(userId, today);
+        List<Quest> todays = ensureToday(userId, today,
+                () -> withPractice(topicCatalog.cached(false).orElse(List.of())));
         UUID target = todays.stream().filter(quest -> quest.type().equals(Type.WEAKNESS.name())).findFirst()
                 .map(Quest::targetKnowledgePointId).orElse(null);
         int practice = 0;
@@ -132,34 +153,29 @@ public class QuestService {
         badges.onQuestCompleted(userId);
     }
 
-    /**
-     * The point to work on: a point still being built that has a practice set or a blocking review. Choosing needs the
-     * content service; if it cannot answer, the learner gets the longer practice quest instead of an error.
-     */
-    private Optional<UUID> weaknessTarget(UUID userId) {
-        try {
-            Set<UUID> blocking = new HashSet<>();
-            for (PendingReview review : reviews.findPending(userId)) {
-                if (review.blocking()) blocking.add(review.knowledgePointId());
+    private static Set<UUID> withPractice(List<LearningContentClient.Topic> topics) {
+        Set<UUID> points = new HashSet<>();
+        for (LearningContentClient.Topic topic : topics) {
+            for (LearningContentClient.KnowledgePoint point : topic.knowledgePoints()) {
+                if (point.hasPracticeSet()) points.add(point.id());
             }
-            Set<UUID> withPractice = new HashSet<>();
-            for (LearningContentClient.Topic topic : topicCatalog.topics(false)) {
-                for (LearningContentClient.KnowledgePoint point : topic.knowledgePoints()) {
-                    if (point.hasPracticeSet()) withPractice.add(point.id());
-                }
-            }
-            List<Candidate> candidates = new ArrayList<>();
-            for (MasteryProfile profile : profiles.findAll(userId)) {
-                if (profile.tier() != MasteryTier.PRIORITY && profile.tier() != MasteryTier.CONSOLIDATE) continue;
-                UUID point = profile.knowledgePointId();
-                candidates.add(new Candidate(point, profile.mastery(), blocking.contains(point),
-                        blocking.contains(point) || withPractice.contains(point)));
-            }
-            return QuestRules.pickWeakness(candidates);
-        } catch (RuntimeException failure) {
-            log.warn("Quest target unavailable, using the longer practice quest: userId={}, errorType={}", userId,
-                    failure.getClass().getSimpleName());
-            return Optional.empty();
         }
+        return points;
+    }
+
+    /** The point to work on: a point still being built that has a practice set or a blocking review. */
+    private Optional<UUID> weaknessTarget(UUID userId, Set<UUID> withPractice) {
+        Set<UUID> blocking = new HashSet<>();
+        for (PendingReview review : reviews.findPending(userId)) {
+            if (review.blocking()) blocking.add(review.knowledgePointId());
+        }
+        List<Candidate> candidates = new ArrayList<>();
+        for (MasteryProfile profile : profiles.findAll(userId)) {
+            if (profile.tier() != MasteryTier.PRIORITY && profile.tier() != MasteryTier.CONSOLIDATE) continue;
+            UUID point = profile.knowledgePointId();
+            candidates.add(new Candidate(point, profile.mastery(), blocking.contains(point),
+                    blocking.contains(point) || withPractice.contains(point)));
+        }
+        return QuestRules.pickWeakness(candidates);
     }
 }

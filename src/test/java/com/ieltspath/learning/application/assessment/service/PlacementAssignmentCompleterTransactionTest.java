@@ -82,7 +82,7 @@ class PlacementAssignmentCompleterTransactionTest {
 
         new TransactionTemplate(context.getBean(PlatformTransactionManager.class)).executeWithoutResult(status -> {
             jdbc.update("INSERT INTO band_writes VALUES (1)");
-            assertThatThrownBy(() -> completer.complete(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), Instant.now()))
+            assertThatThrownBy(() -> completer.complete(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), null, Instant.now()))
                     .isInstanceOf(DataAccessException.class);
             // The consumer's transaction is still usable.
             jdbc.update("INSERT INTO band_writes VALUES (2)");

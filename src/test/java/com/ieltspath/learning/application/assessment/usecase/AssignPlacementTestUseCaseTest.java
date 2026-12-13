@@ -115,7 +115,7 @@ class AssignPlacementTestUseCaseTest {
     void anExistingPlacementDoesNotPreventAnotherAssignment() {
         when(placements.find(userId)).thenReturn(Optional.of(com.ieltspath.learning.domain.assessment.aggregate.LearnerPlacement
                 .create(userId, new com.ieltspath.learning.domain.shared.vo.BandLevel(new java.math.BigDecimal("5.5")),
-                        UUID.randomUUID(), NOW)));
+                        UUID.randomUUID(), null, NOW)));
         when(content.getPlacementPackages()).thenReturn(List.of(packageIn(PlacementPool.BAND_3_5)));
 
         assertThat(useCase.execute(userId, PlacementPool.BAND_3_5).pool()).isEqualTo(PlacementPool.BAND_3_5);

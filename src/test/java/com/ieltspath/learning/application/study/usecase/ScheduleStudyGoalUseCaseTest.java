@@ -41,7 +41,7 @@ class ScheduleStudyGoalUseCaseTest {
     void changedTimezoneCannotRewriteRecordedDayAndPauseSchedulesNull() {
         when(sessions.latestRecordedDate(user, now)).thenReturn(LocalDate.parse("2026-10-15"));
 
-        useCase().execute(goal(GoalStatus.PAUSED));
+        useCase().execute(goal(GoalStatus.PAUSED), timezones.zoneOf(user));
 
         verify(sessions).supersedePendingGoals(user, now);
         verify(sessions).scheduleGoal(user, id, null, LocalDate.parse("2026-10-16"), "America/Los_Angeles",
@@ -53,7 +53,7 @@ class ScheduleStudyGoalUseCaseTest {
         when(goals.findActiveByUserId(user)).thenReturn(Optional.of(goal(GoalStatus.ACTIVE)));
         when(sessions.latestGoalTimezone(user)).thenReturn(Optional.of("Asia/Ho_Chi_Minh"));
 
-        useCase().rescheduleIfTimezoneChanged(user);
+        useCase().rescheduleIfTimezoneChanged(user, timezones.zoneOf(user));
 
         verify(sessions).scheduleGoal(user, id, 60, LocalDate.parse("2026-10-15"), "America/Los_Angeles",
                 Instant.parse("2026-10-15T07:00:00Z"));
@@ -64,7 +64,7 @@ class ScheduleStudyGoalUseCaseTest {
         when(goals.findActiveByUserId(user)).thenReturn(Optional.of(goal(GoalStatus.ACTIVE)));
         when(sessions.latestGoalTimezone(user)).thenReturn(Optional.of("America/Los_Angeles"));
 
-        useCase().rescheduleIfTimezoneChanged(user);
+        useCase().rescheduleIfTimezoneChanged(user, timezones.zoneOf(user));
 
         verify(sessions, never()).scheduleGoal(any(), any(), any(), any(), any(), any());
     }
@@ -72,11 +72,11 @@ class ScheduleStudyGoalUseCaseTest {
     @Test
     void aLearnerWithoutAnActiveGoalOrWithoutAScheduleIsLeftAlone() {
         when(goals.findActiveByUserId(user)).thenReturn(Optional.empty());
-        useCase().rescheduleIfTimezoneChanged(user);
+        useCase().rescheduleIfTimezoneChanged(user, timezones.zoneOf(user));
 
         when(goals.findActiveByUserId(user)).thenReturn(Optional.of(goal(GoalStatus.ACTIVE)));
         when(sessions.latestGoalTimezone(user)).thenReturn(Optional.empty());
-        useCase().rescheduleIfTimezoneChanged(user);
+        useCase().rescheduleIfTimezoneChanged(user, timezones.zoneOf(user));
 
         verify(sessions, never()).scheduleGoal(any(), any(), any(), any(), any(), any());
     }

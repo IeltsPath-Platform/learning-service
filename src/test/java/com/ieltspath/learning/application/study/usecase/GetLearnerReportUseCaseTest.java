@@ -91,7 +91,7 @@ class GetLearnerReportUseCaseTest {
         when(placements.find(user)).thenReturn(Optional.of(
                 com.ieltspath.learning.domain.assessment.aggregate.LearnerPlacement.create(user,
                         new com.ieltspath.learning.domain.shared.vo.BandLevel(new BigDecimal("4.5")),
-                        UUID.randomUUID(), Instant.parse("2026-10-01T00:00:00Z"))));
+                        UUID.randomUUID(), null, Instant.parse("2026-10-01T00:00:00Z"))));
 
         var report = useCase.execute(user);
 
@@ -111,7 +111,7 @@ class GetLearnerReportUseCaseTest {
         when(placements.find(user)).thenReturn(Optional.of(
                 com.ieltspath.learning.domain.assessment.aggregate.LearnerPlacement.create(user,
                         new com.ieltspath.learning.domain.shared.vo.BandLevel(new BigDecimal("5.5")),
-                        UUID.randomUUID(), Instant.parse("2026-10-01T00:00:00Z"))));
+                        UUID.randomUUID(), null, Instant.parse("2026-10-01T00:00:00Z"))));
 
         var report = useCase.execute(user);
 

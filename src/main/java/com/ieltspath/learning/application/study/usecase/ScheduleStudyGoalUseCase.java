@@ -6,6 +6,7 @@ import com.ieltspath.learning.domain.study.vo.GoalStatus;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import java.time.Clock;
+import java.time.ZoneId;
 import java.util.UUID;
 import com.ieltspath.learning.domain.study.repository.LearningGoalRepository;
 import com.ieltspath.learning.domain.study.repository.StudySessionRepository;
@@ -19,16 +20,20 @@ public class ScheduleStudyGoalUseCase {
     private final Clock clock;
     public void lock(UUID userId) { sessions.lockUser(userId); }
     /**
+     * The learner's timezone, asked from the User Service. Read it before the transaction and pass it to the methods
+     * below: they run under the learner's lock, where no other service may be called.
+     */
+    public ZoneId zoneOf(UUID userId) { return timezones.zoneOf(userId); }
+    /**
      * The learner may have changed the timezone on their profile, which the User Service keeps. When the goal was last
      * scheduled in another timezone it is scheduled again, from the next local day. Callers hold the learner's lock.
      */
-    public void rescheduleIfTimezoneChanged(UUID userId) {
+    public void rescheduleIfTimezoneChanged(UUID userId, ZoneId zone) {
         goals.findActiveByUserId(userId).ifPresent(goal -> sessions.latestGoalTimezone(userId)
-                .filter(scheduled -> !scheduled.equals(timezones.zoneOf(userId).getId()))
-                .ifPresent(scheduled -> execute(goal)));
+                .filter(scheduled -> !scheduled.equals(zone.getId()))
+                .ifPresent(scheduled -> execute(goal, zone)));
     }
-    public void execute(LearningGoal goal) {
-        var zone=timezones.zoneOf(goal.getUserId());
+    public void execute(LearningGoal goal, ZoneId zone) {
         var now=clock.instant();
         var date=now.atZone(zone).toLocalDate().plusDays(1);
         // Moving west must not replace a target for a previously recorded local day.

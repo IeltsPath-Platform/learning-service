@@ -16,6 +16,9 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.transaction.support.SimpleTransactionStatus;
+import org.springframework.transaction.support.TransactionCallback;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -36,6 +39,11 @@ import static org.mockito.Mockito.when;
 class LearningGoalUseCaseTest {
     @Mock private LearningGoalRepository learningGoalRepository;
     @Mock private ScheduleStudyGoalUseCase studyGoals;
+    private final TransactionTemplate transactions = new TransactionTemplate() {
+        @Override public <T> T execute(TransactionCallback<T> action) {
+            return action.doInTransaction(new SimpleTransactionStatus());
+        }
+    };
 
     private GetActiveLearningGoalUseCase getActiveLearningGoalUseCase;
     private GetLearningGoalsByUserIdUseCase getLearningGoalsByUserIdUseCase;
@@ -46,8 +54,8 @@ class LearningGoalUseCaseTest {
     void setUp() {
         getActiveLearningGoalUseCase = new GetActiveLearningGoalUseCase(learningGoalRepository);
         getLearningGoalsByUserIdUseCase = new GetLearningGoalsByUserIdUseCase(learningGoalRepository);
-        createLearningGoalUseCase = new CreateLearningGoalUseCase(learningGoalRepository, studyGoals);
-        changeLearningGoalStatusUseCase = new ChangeLearningGoalStatusUseCase(learningGoalRepository, studyGoals);
+        createLearningGoalUseCase = new CreateLearningGoalUseCase(learningGoalRepository, studyGoals, transactions);
+        changeLearningGoalStatusUseCase = new ChangeLearningGoalStatusUseCase(learningGoalRepository, studyGoals, transactions);
     }
 
     @Test
@@ -168,7 +176,7 @@ class LearningGoalUseCaseTest {
         assertEquals("ACTIVE", result.status());
         assertEquals(BigDecimal.valueOf(6.5), result.targetBand());
         ArgumentCaptor<LearningGoal> scheduled = ArgumentCaptor.forClass(LearningGoal.class);
-        verify(studyGoals).execute(scheduled.capture());
+        verify(studyGoals).execute(scheduled.capture(), any());
         assertEquals(60, scheduled.getValue().getAvailableMinutesPerDay());
     }
 
@@ -252,7 +260,7 @@ class LearningGoalUseCaseTest {
         var conflict = assertThrows(LearningGoalConflictException.class, () -> createLearningGoalUseCase.execute(
                 new CreateLearningGoalCommand(userId, BigDecimal.valueOf(7.0), null, 60)));
         assertEquals("Bạn đã có một mục tiêu học tập đang hoạt động.", conflict.getMessage());
-        verify(studyGoals, never()).execute(any());
+        verify(studyGoals, never()).execute(any(), any());
     }
 }
 

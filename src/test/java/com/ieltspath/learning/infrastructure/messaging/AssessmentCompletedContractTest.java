@@ -58,4 +58,24 @@ class AssessmentCompletedContractTest {
         // The field is left out of the payload unless it is true, so other consumers see the payload they always did.
         assertEquals(false, json.readTree(json.writeValueAsBytes(whole)).get("data").has("partial"));
     }
+
+    @Test
+    void theSubmissionTimeIsReadWhenSentAndAbsentOnOlderPayloads() throws Exception {
+        ObjectMapper json = new ObjectMapper().registerModule(new JavaTimeModule())
+                .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
+        Instant at = Instant.parse("2026-12-14T09:10:00Z");
+        Instant submitted = at.minusSeconds(900);
+        var sent = new AssessmentCompletedV2(UUID.randomUUID(), AssessmentCompletedV2.EVENT_TYPE, at,
+                AssessmentCompletedV2.SOURCE, new AssessmentCompletedV2.Data(UUID.randomUUID(), null, UUID.randomUUID(),
+                UUID.randomUUID(), UUID.randomUUID(), 1, "PLACEMENT", "COMPLETED", at, new BigDecimal("4.5"), List.of(),
+                null, submitted));
+        var older = new AssessmentCompletedV2(UUID.randomUUID(), AssessmentCompletedV2.EVENT_TYPE, at,
+                AssessmentCompletedV2.SOURCE, new AssessmentCompletedV2.Data(UUID.randomUUID(), null, UUID.randomUUID(),
+                UUID.randomUUID(), UUID.randomUUID(), 1, "PLACEMENT", "COMPLETED", at, new BigDecimal("4.5"), List.of()));
+        var parser = new AssessmentCompletedParser(json);
+
+        assertEquals(submitted, parser.parse(json.writeValueAsBytes(sent)).submittedAt());
+        assertEquals(null, parser.parse(json.writeValueAsBytes(older)).submittedAt());
+        assertEquals(false, json.readTree(json.writeValueAsBytes(older)).get("data").has("submitted_at"));
+    }
 }

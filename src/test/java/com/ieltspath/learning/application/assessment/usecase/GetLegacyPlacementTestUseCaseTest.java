@@ -47,7 +47,7 @@ class GetLegacyPlacementTestUseCaseTest {
     @Test
     void aLearnerWhoAlreadyHasAPlacementGetsTheOldConflict() {
         when(placements.find(user)).thenReturn(Optional.of(LearnerPlacement.create(user,
-                new BandLevel(new BigDecimal("5.5")), UUID.randomUUID(), Instant.now())));
+                new BandLevel(new BigDecimal("5.5")), UUID.randomUUID(), null, Instant.now())));
 
         assertThatThrownBy(() -> new GetLegacyPlacementTestUseCase(placements, catalog, bound -> 0).execute(user))
                 .isInstanceOfSatisfying(LearningRequestException.class, error -> {

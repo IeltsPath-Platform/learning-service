@@ -37,7 +37,7 @@ class GetPlacementTestOptionsUseCaseTest {
         when(assignments.oldestSince(eq(user), any())).thenReturn(Optional.empty());
         when(assignments.findOpen(user)).thenReturn(Optional.of(open));
         when(placements.find(user)).thenReturn(Optional.of(LearnerPlacement.create(user,
-                new BandLevel(new BigDecimal("5.5")), UUID.randomUUID(), now.minusSeconds(300))));
+                new BandLevel(new BigDecimal("5.5")), UUID.randomUUID(), null, now.minusSeconds(300))));
         when(content.getPlacementPackages()).thenReturn(List.of(new LearningContentClient.PlacementPackage(
                 UUID.randomUUID(), UUID.randomUUID(), "test", PlacementPool.BAND_3_5)));
         var catalog = new PlacementCatalog(content, Clock.fixed(now, ZoneOffset.UTC), 30);

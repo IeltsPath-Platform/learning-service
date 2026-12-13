@@ -40,12 +40,14 @@ class LearningGoalCreationPersistenceTest {
 
     @Autowired LearningGoalRepositoryAdapter goals;
     @Autowired JdbcTemplate jdbc;
+    @Autowired org.springframework.transaction.PlatformTransactionManager transactionManager;
 
     @Test
     void newGoalIsInsertedAndReplacesTheActiveOne() {
         UUID userId = UUID.randomUUID();
         CreateLearningGoalUseCase useCase = new CreateLearningGoalUseCase(goals,
-                mock(com.ieltspath.learning.application.study.usecase.ScheduleStudyGoalUseCase.class));
+                mock(com.ieltspath.learning.application.study.usecase.ScheduleStudyGoalUseCase.class),
+                new org.springframework.transaction.support.TransactionTemplate(transactionManager));
 
         var first = useCase.execute(new CreateLearningGoalCommand(userId, new BigDecimal("6.5"), null, 30));
         var second = useCase.execute(new CreateLearningGoalCommand(userId, new BigDecimal("7.0"), null, 45));

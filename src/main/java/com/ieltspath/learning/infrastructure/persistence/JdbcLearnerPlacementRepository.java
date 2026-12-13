@@ -19,10 +19,11 @@ public class JdbcLearnerPlacementRepository implements LearnerPlacementRepositor
     @Override
     public Optional<LearnerPlacement> find(UUID userId) {
         return jdbc.query("""
-                SELECT user_id, band, attempt_id, completed_at, updated_at
+                SELECT user_id, band, attempt_id, submitted_at, completed_at, updated_at
                 FROM learner_placements WHERE user_id = ?
                 """, (row, index) -> LearnerPlacement.restore(row.getObject("user_id", UUID.class),
                 new BandLevel(row.getBigDecimal("band")), row.getObject("attempt_id", UUID.class),
+                row.getTimestamp("submitted_at") == null ? null : row.getTimestamp("submitted_at").toInstant(),
                 row.getTimestamp("completed_at").toInstant(), row.getTimestamp("updated_at").toInstant()),
                 userId).stream().findFirst();
     }
@@ -30,11 +31,12 @@ public class JdbcLearnerPlacementRepository implements LearnerPlacementRepositor
     @Override
     public void save(LearnerPlacement placement) {
         jdbc.update("""
-                INSERT INTO learner_placements (user_id, band, attempt_id, completed_at, updated_at)
-                VALUES (?, ?, ?, ?, ?)
+                INSERT INTO learner_placements (user_id, band, attempt_id, submitted_at, completed_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?)
                 ON CONFLICT (user_id) DO UPDATE SET band = EXCLUDED.band, attempt_id = EXCLUDED.attempt_id,
-                completed_at = EXCLUDED.completed_at, updated_at = EXCLUDED.updated_at
+                submitted_at = EXCLUDED.submitted_at, completed_at = EXCLUDED.completed_at, updated_at = EXCLUDED.updated_at
                 """, placement.userId(), placement.band().value(), placement.attemptId(),
+                placement.submittedAt() == null ? null : Timestamp.from(placement.submittedAt()),
                 Timestamp.from(placement.completedAt()), Timestamp.from(placement.updatedAt()));
     }
 }

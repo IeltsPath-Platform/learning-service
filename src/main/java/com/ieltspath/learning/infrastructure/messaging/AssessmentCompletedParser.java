@@ -58,7 +58,14 @@ public class AssessmentCompletedParser {
         optionalUuid(data, "learning_goal_id");
         return new AssessmentResult(uuid(root, "event_id"), uuid(data, "user_id"),
                 optionalUuid(data, "package_version_id"), uuid(data, "attempt_id"), uuid(data, "result_id"),
-                version.intValue(), type, instant(data, "completed_at"), parsed, optionalBand(data), partial(data));
+                version.intValue(), type, instant(data, "completed_at"), parsed, optionalBand(data), partial(data),
+                optionalInstant(data, "submitted_at"));
+    }
+
+    /** Optional: older producers never sent it. */
+    private static Instant optionalInstant(JsonNode node, String field) {
+        JsonNode value = node.get(field);
+        return value == null || value.isNull() ? null : instant(node, field);
     }
 
     /** Optional: only a mock exam that could not be fully graded sends it, as true. */

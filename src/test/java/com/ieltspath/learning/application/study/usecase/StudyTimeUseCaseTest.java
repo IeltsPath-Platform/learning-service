@@ -46,7 +46,7 @@ class StudyTimeUseCaseTest {
         assertEquals(now,result.serverStartedAt());
         var order=inOrder(sessions,goalSchedule);
         order.verify(sessions).lockUser(user);
-        order.verify(goalSchedule).rescheduleIfTimezoneChanged(user);
+        order.verify(goalSchedule).rescheduleIfTimezoneChanged(user,ZoneId.of("Asia/Ho_Chi_Minh"));
         verify(sessions).save(active.closeAt(now));
     }
     @Test void startReplayNeverReopensClosedSessionOrCallsOwner() {

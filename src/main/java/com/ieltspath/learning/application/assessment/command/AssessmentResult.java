@@ -11,7 +11,14 @@ import java.util.UUID;
  */
 public record AssessmentResult(UUID eventId, UUID userId, UUID packageVersionId, UUID attemptId, UUID resultId,
                                int resultVersion, String assessmentType, Instant completedAt,
-                               List<ItemResult> items, BigDecimal overallBand, boolean partial) {
+                               List<ItemResult> items, BigDecimal overallBand, boolean partial, Instant submittedAt) {
+    public AssessmentResult(UUID eventId, UUID userId, UUID packageVersionId, UUID attemptId, UUID resultId,
+                            int resultVersion, String assessmentType, Instant completedAt, List<ItemResult> items,
+                            BigDecimal overallBand, boolean partial) {
+        this(eventId, userId, packageVersionId, attemptId, resultId, resultVersion, assessmentType, completedAt,
+                items, overallBand, partial, null);
+    }
+
     public AssessmentResult(UUID eventId, UUID userId, UUID packageVersionId, UUID attemptId, UUID resultId,
                             int resultVersion, String assessmentType, Instant completedAt, List<ItemResult> items,
                             BigDecimal overallBand) {

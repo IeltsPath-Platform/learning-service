@@ -29,18 +29,19 @@ public class StartStudySessionUseCase {
         if(replay.isPresent()) return replay(replay.get(),type,source);
         var context=verifier.verify(user,type,source);
         if(!source.equals(context.sourceId())) throw new StudyTrackingException("SOURCE_UNAVAILABLE");
-        // Network validation is deliberately complete before acquiring any database lock.
+        var zone=timezones.zoneOf(user);
+        // Both calls to other services are complete before any database lock is acquired.
         return transactions.execute(tx -> {
             sessions.lockUser(user);
             var concurrentReplay=sessions.findByClient(user,client);
             if(concurrentReplay.isPresent()) return replay(concurrentReplay.get(),type,source);
-            goalSchedule.rescheduleIfTimezoneChanged(user);
+            goalSchedule.rescheduleIfTimezoneChanged(user,zone);
             var now=StudySession.databasePrecision(clock.instant());
             sessions.findOpen(user).ifPresent(previous -> {
                 if(now.isBefore(previous.leaseExpiresAt()) && !takeover) throw new StudyTrackingException("SESSION_IN_USE");
                 sessions.save(previous.closeAt(now));
             });
-            var session=StudySession.start(user,client,type,source,context.courseId(),timezones.zoneOf(user).getId(),now);
+            var session=StudySession.start(user,client,type,source,context.courseId(),zone.getId(),now);
             sessions.save(session);
             return StudySessionResult.from(session,now);
         });

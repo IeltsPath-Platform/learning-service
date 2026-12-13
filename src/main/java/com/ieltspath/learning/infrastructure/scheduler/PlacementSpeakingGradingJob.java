@@ -4,6 +4,7 @@ import com.ieltspath.learning.application.shared.port.GradingContent;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ieltspath.commonstorage.ObjectStorage;
+import com.ieltspath.commonstorage.StorageException;
 import com.ieltspath.events.assessment.SpeakingGradingCompletedV1;
 import com.ieltspath.events.assessment.SpeakingGradingRequestedV1;
 import com.ieltspath.learning.application.assessment.port.PlacementSpeakingJobStore;
@@ -78,7 +79,7 @@ public class PlacementSpeakingGradingJob {
             List<SpeechAnalysis> analyses=new ArrayList<>();
             List<SpeakingGradingInput.Answer> answers=new ArrayList<>();
             for(var item:request.data().items()) {
-                byte[] wav=storage.download(settings.bucket(),item.objectKey());
+                byte[] wav=download(item.objectKey());
                 SpeechAnalysis analysis=speech.analyze(wav,null);
                 analyses.add(analysis);
                 answers.add(new SpeakingGradingInput.Answer(item.partNo(),item.questionNo(),item.question(),analysis));
@@ -103,6 +104,26 @@ public class PlacementSpeakingGradingJob {
                 publish(job,"FAILED",code,null,null,null);
             }
         }
+    }
+
+    /**
+     * A recording that is really gone ends without a Speaking score. Any other storage failure stays a
+     * {@link StorageException}, retried and then handed to an examiner. A wrong key or bucket also answers 404, so a
+     * missing object is only believed once the storage confirms it.
+     */
+    private byte[] download(String key) {
+        try {
+            return storage.download(settings.bucket(),key);
+        } catch(StorageException failure) {
+            if(failure.reason()==StorageException.Reason.NOT_FOUND && !storage.exists(settings.bucket(),key)) {
+                throw new RecordingMissingException();
+            }
+            throw failure;
+        }
+    }
+
+    private static final class RecordingMissingException extends RuntimeException {
+        private static final long serialVersionUID=1L;
     }
 
     private void publish(PlacementSpeakingJobStore.Job job,String status,String failureCode,
@@ -166,7 +187,9 @@ public class PlacementSpeakingGradingJob {
         if("NOT_CONFIGURED".equals(failure.getMessage()))return "NOT_CONFIGURED";
         String name=failure.getClass().getSimpleName();
         if(name.contains("Speech"))return "SPEECH_FAILED";
-        if(name.contains("Storage"))return "RECORDING_UNAVAILABLE";
+        if(failure instanceof RecordingMissingException)return "RECORDING_UNAVAILABLE";
+        // The examiner hears the recordings once storage is back; RECORDING_UNAVAILABLE would drop the Speaking score.
+        if(failure instanceof StorageException)return "GRADING_FAILED";
         if(name.contains("Rubric"))return "RUBRIC_UNAVAILABLE";
         if(name.contains("Transcript"))return "TRANSCRIPT_TOO_LONG";
         if(name.contains("Llm")||name.contains("LLM"))return "LLM_FAILED";

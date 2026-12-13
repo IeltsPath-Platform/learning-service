@@ -10,17 +10,28 @@ import com.ieltspath.learning.domain.study.vo.GoalStatus;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.dao.DataIntegrityViolationException;
+
+import java.time.ZoneId;
 
 @Service
 @RequiredArgsConstructor
 public class ChangeLearningGoalStatusUseCase {
     private final LearningGoalRepository learningGoalRepository;
     private final ScheduleStudyGoalUseCase studyGoals;
+    private final TransactionTemplate transactions;
 
-    @Transactional
     public LearningGoalResult execute(ChangeLearningGoalStatusCommand command) {
+        ZoneId zone = studyGoals.zoneOf(command.userId());
+        try {
+            return transactions.execute(status -> change(command, zone));
+        } catch (DataIntegrityViolationException exception) {
+            throw new LearningGoalConflictException("Bạn đã có một mục tiêu học tập đang hoạt động.");
+        }
+    }
+
+    private LearningGoalResult change(ChangeLearningGoalStatusCommand command, ZoneId zone) {
         studyGoals.lock(command.userId());
         LearningGoal goal = learningGoalRepository.findById(command.goalId())
                 .orElseThrow(() -> new LearningGoalNotFoundException("Không tìm thấy mục tiêu học tập với id: " + command.goalId()));
@@ -40,28 +51,24 @@ public class ChangeLearningGoalStatusUseCase {
             throw new IllegalArgumentException("Trạng thái không hợp lệ: " + command.status());
         }
 
-        try {
-            switch (targetStatus) {
-                case ACHIEVED -> goal.complete();
-                case ABANDONED -> goal.abandon();
-                case PAUSED -> goal.pause();
-                case ACTIVE -> {
-                    learningGoalRepository.findActiveByUserId(goal.getUserId())
-                            .filter(other -> !other.getId().equals(goal.getId()))
-                            .ifPresent(other -> {
-                                other.pause();
-                                learningGoalRepository.save(other);
-                            });
-                    goal.resume();
-                }
+        switch (targetStatus) {
+            case ACHIEVED -> goal.complete();
+            case ABANDONED -> goal.abandon();
+            case PAUSED -> goal.pause();
+            case ACTIVE -> {
+                learningGoalRepository.findActiveByUserId(goal.getUserId())
+                        .filter(other -> !other.getId().equals(goal.getId()))
+                        .ifPresent(other -> {
+                            other.pause();
+                            learningGoalRepository.save(other);
+                        });
+                goal.resume();
             }
-
-            LearningGoal saved = learningGoalRepository.save(goal);
-            studyGoals.execute(learningGoalRepository.findActiveByUserId(goal.getUserId()).orElse(saved));
-            return toResult(saved);
-        } catch (DataIntegrityViolationException exception) {
-            throw new LearningGoalConflictException("Bạn đã có một mục tiêu học tập đang hoạt động.");
         }
+
+        LearningGoal saved = learningGoalRepository.save(goal);
+        studyGoals.execute(learningGoalRepository.findActiveByUserId(goal.getUserId()).orElse(saved), zone);
+        return toResult(saved);
     }
 
     private LearningGoalResult toResult(LearningGoal goal) {
