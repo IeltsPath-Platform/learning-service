@@ -14,6 +14,9 @@ public interface TopicTestAssignmentRepository {
     /** The newest unconsumed assignment of this package version given before the attempt completed, row-locked. */
     Optional<TopicTestAssignment> findOpenForAttempt(UUID userId, UUID packageVersionId, Instant completedAt);
 
+    /** Saves the new package of an unconsumed assignment and keeps the version it held before. */
+    void repoint(TopicTestAssignment assignment);
+
     /** Latest consumption time of each package the learner has used for the topic. */
     Map<UUID, Instant> lastConsumedAt(UUID userId, UUID topicId);
 

@@ -40,10 +40,22 @@ public class JdbcCourseTestAssignmentRepository implements CourseTestAssignmentR
     @Override
     public Optional<CourseTestAssignment> findOpenForAttempt(UUID userId, UUID packageVersionId, Instant completedAt) {
         return jdbc.query("SELECT " + COLUMNS + " FROM course_test_assignments "
-                        + "WHERE user_id = :userId AND package_version_id = :versionId AND consumed_at IS NULL "
+                        + "WHERE user_id = :userId AND consumed_at IS NULL "
+                        + "AND (package_version_id = :versionId OR :versionId = ANY(previous_version_ids)) "
                         + "AND assigned_at <= :completedAt ORDER BY assigned_at DESC LIMIT 1 FOR UPDATE",
                 Map.of("userId", userId, "versionId", packageVersionId,
                         "completedAt", Timestamp.from(completedAt)), ASSIGNMENT).stream().findFirst();
+    }
+
+    @Override
+    public void repoint(CourseTestAssignment assignment) {
+        jdbc.update("""
+                UPDATE course_test_assignments
+                SET previous_version_ids = array_append(previous_version_ids, package_version_id),
+                    package_id = :packageId, package_version_id = :versionId
+                WHERE id = :id AND consumed_at IS NULL
+                """, Map.of("id", assignment.id(), "packageId", assignment.packageId(),
+                "versionId", assignment.packageVersionId()));
     }
 
     @Override

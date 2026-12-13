@@ -35,7 +35,8 @@ import java.util.UUID;
 
 /**
  * Gives the learner one final-test code for the current topic. A code is used once: after its attempt is consumed
- * the next assignment takes a package not used yet, or the one used longest ago when all have been used.
+ * the next assignment takes a package not used yet, or the one used longest ago when all have been used. An open
+ * code moves with its package: to the new version when it is published again, to another package when it is withdrawn.
  */
 @Service
 public class AssignTopicTestUseCase {
@@ -69,8 +70,8 @@ public class AssignTopicTestUseCase {
 
     /**
      * Content is read before the learner's lock and transaction open: the topic order when the topic is not yet in the
-     * curriculum, the topic's lessons and practice sets, and (only once the gates let the learner through and no code is
-     * open) the test packages. The rules then run under the lock. A request error still commits what the gate stored.
+     * curriculum, the topic's lessons and practice sets, and (only once the gates let the learner through) the test
+     * packages. The rules then run under the lock. A request error still commits what the gate stored.
      */
     public TestAssignmentResult execute(UUID userId, UUID topicId) {
         var known = curricula.find(userId).topic(topicId);
@@ -130,18 +131,31 @@ public class AssignTopicTestUseCase {
             throw new LearningRequestException(403, "TEST_LOCKED", "Vui lòng hoàn thành các bài học trong chủ đề trước.");
         }
         var open = assignments.findOpen(userId, topicId);
-        if (open.isPresent()) return new Step(result(open.get()));
         if (packages == null) return new Step(null);
+        if (open.isPresent()) return new Step(result(current(open.get(), packages)));
+        TestPackage chosen = choose(userId, topicId, packages);
+        TopicTestAssignment assignment = TopicTestAssignment.assign(UUID.randomUUID(), userId, topicId,
+                chosen.packageId(), chosen.packageVersionId());
+        assignments.save(assignment);
+        return new Step(result(assignment));
+    }
+
+    private TopicTestAssignment current(TopicTestAssignment open, List<TestPackage> packages) {
+        var same = packages.stream().filter(p -> p.packageId().equals(open.packageId())).findFirst();
+        if (same.isPresent() && same.get().packageVersionId().equals(open.packageVersionId())) return open;
+        TestPackage next = same.orElseGet(() -> choose(open.userId(), open.topicId(), packages));
+        open.repoint(next.packageId(), next.packageVersionId());
+        assignments.repoint(open);
+        return open;
+    }
+
+    private TestPackage choose(UUID userId, UUID topicId, List<TestPackage> packages) {
         UUID chosenId = PackageRotation.leastRecentlyUsed(packages.stream()
                         .map(p -> new PackageRotation.Candidate(p.packageId(), p.code())).toList(),
                         assignments.lastConsumedAt(userId, topicId))
                 .orElseThrow(() -> new LearningRequestException(409, "TEST_UNAVAILABLE",
                         "Hiện chưa có đề kiểm tra chủ đề nào được xuất bản."));
-        TestPackage chosen = packages.stream().filter(p -> p.packageId().equals(chosenId)).findFirst().orElseThrow();
-        TopicTestAssignment assignment = TopicTestAssignment.assign(UUID.randomUUID(), userId, topicId,
-                chosen.packageId(), chosen.packageVersionId());
-        assignments.save(assignment);
-        return new Step(result(assignment));
+        return packages.stream().filter(p -> p.packageId().equals(chosenId)).findFirst().orElseThrow();
     }
 
     private static TestAssignmentResult result(TopicTestAssignment assignment) {

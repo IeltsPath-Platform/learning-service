@@ -8,8 +8,11 @@ import com.ieltspath.learning.application.shared.port.LearningContentClient.Sect
 import com.ieltspath.learning.application.shared.port.LearningContentClient;
 import com.ieltspath.learning.application.shared.port.LlmClient;
 import com.ieltspath.learning.application.writing.port.HumanReviewClient;
+import com.ieltspath.learning.application.writing.service.EssayPrompts;
 import com.ieltspath.learning.application.writing.usecase.GetWritingSubmissionUseCase;
 import com.ieltspath.learning.application.writing.usecase.SubmitFreeWritingToExaminerUseCase;
+import com.ieltspath.learning.domain.writing.aggregate.WritingSubmission;
+import com.ieltspath.learning.domain.writing.repository.WritingSubmissionRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -25,6 +28,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 
 import java.math.BigDecimal;
 import java.security.SecureRandom;
+import java.time.Instant;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
@@ -87,6 +91,7 @@ class FreeWritingToExaminerIntegrationTest {
     @Autowired JdbcTemplate jdbc;
     @Autowired SubmitFreeWritingToExaminerUseCase sendToExaminer;
     @Autowired GetWritingSubmissionUseCase getSubmission;
+    @Autowired WritingSubmissionRepository essays;
     @MockitoBean LearningContentClient content;
     @MockitoBean AccessClient access;
     @MockitoBean LlmClient llm;
@@ -191,6 +196,22 @@ class FreeWritingToExaminerIntegrationTest {
         assertEquals(java.util.Optional.empty(), sendToExaminer.pending(OTHER_USER, ESSAY));
         sendToExaminer.execute(OTHER_USER, VERSION, ESSAY, UUID.randomUUID(), TEXT, EXAMINER);
         assertEquals(2, count("SELECT count(*) FROM lesson_writing_submissions"));
+    }
+
+    @Test
+    void anEssayTheAiIsStillGradingCannotAlsoBeSentToAnExaminer() {
+        var item = content.getPackageVersion(VERSION).sections().get(0).items().get(0);
+        essays.save(WritingSubmission.startFree(UUID.randomUUID(), USER, UUID.randomUUID(), TEXT, 90,
+                EssayPrompts.of(item), 3, Instant.now()));
+
+        var refused = assertThrows(LearningRequestException.class,
+                () -> sendToExaminer.execute(USER, VERSION, ESSAY, UUID.randomUUID(), TEXT, EXAMINER));
+
+        assertEquals(409, refused.getStatus());
+        assertEquals("GRADING_IN_PROGRESS", refused.getCode());
+        assertEquals(1, count("SELECT count(*) FROM lesson_writing_submissions"));
+        verify(client, never()).consumeCredit(any());
+        verify(client, never()).createReview(any());
     }
 
     @Test

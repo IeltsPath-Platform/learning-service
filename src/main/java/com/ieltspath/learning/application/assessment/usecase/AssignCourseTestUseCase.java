@@ -50,8 +50,8 @@ public class AssignCourseTestUseCase {
 
     /**
      * Content is read before the learner's lock and transaction open: the topic order first, then, only when the gates
-     * let the learner through, the milestone count (when none is kept yet) and the test packages (when no code is open).
-     * Each read runs between two passes of the rules, so a gate error still comes before any read it did not need.
+     * let the learner through, the milestone count (when none is kept yet) and the test packages, which also move an
+     * open code to the version published now. Each read runs between two passes of the rules, so a gate error still comes before any read it did not need.
      */
     public TestAssignmentResult execute(UUID userId, UUID courseId) {
         var sequence = refreshTopics.fetchSequence();
@@ -106,18 +106,31 @@ public class AssignCourseTestUseCase {
             milestones.remember(courseId, milestoneCount);
         }
         var open = assignments.findOpen(userId, courseId);
-        if (open.isPresent()) return new Step(result(open.get()), false, false);
         if (packages == null) return new Step(null, false, true);
+        if (open.isPresent()) return new Step(result(current(open.get(), packages)), false, false);
+        TestPackage chosen = choose(userId, courseId, packages);
+        CourseTestAssignment assignment = CourseTestAssignment.assign(UUID.randomUUID(), userId, courseId,
+                chosen.packageId(), chosen.packageVersionId());
+        assignments.save(assignment);
+        return new Step(result(assignment), false, false);
+    }
+
+    private CourseTestAssignment current(CourseTestAssignment open, List<TestPackage> packages) {
+        var same = packages.stream().filter(pkg -> pkg.packageId().equals(open.packageId())).findFirst();
+        if (same.isPresent() && same.get().packageVersionId().equals(open.packageVersionId())) return open;
+        TestPackage next = same.orElseGet(() -> choose(open.userId(), open.courseId(), packages));
+        open.repoint(next.packageId(), next.packageVersionId());
+        assignments.repoint(open);
+        return open;
+    }
+
+    private TestPackage choose(UUID userId, UUID courseId, List<TestPackage> packages) {
         UUID chosenId = PackageRotation.leastRecentlyUsed(packages.stream()
                         .map(pkg -> new PackageRotation.Candidate(pkg.packageId(), pkg.code())).toList(),
                         assignments.lastConsumedAt(userId, courseId))
                 .orElseThrow(() -> new LearningRequestException(409, "TEST_UNAVAILABLE",
                         "Hiện chưa có đề kiểm tra cuối khóa nào được xuất bản."));
-        TestPackage chosen = packages.stream().filter(pkg -> pkg.packageId().equals(chosenId)).findFirst().orElseThrow();
-        CourseTestAssignment assignment = CourseTestAssignment.assign(UUID.randomUUID(), userId, courseId,
-                chosen.packageId(), chosen.packageVersionId());
-        assignments.save(assignment);
-        return new Step(result(assignment), false, false);
+        return packages.stream().filter(pkg -> pkg.packageId().equals(chosenId)).findFirst().orElseThrow();
     }
 
     private static TestAssignmentResult result(CourseTestAssignment assignment) {
