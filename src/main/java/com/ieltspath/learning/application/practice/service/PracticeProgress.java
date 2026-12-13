@@ -92,10 +92,7 @@ public class PracticeProgress {
     public void persistPassed(UUID userId, Map<UUID, Clearance> states) {
         Map<UUID, PracticePassReason> newlyPassed = new HashMap<>();
         states.forEach((id, state) -> {
-            // The soft reason is derived on every read: storing it would make it sticky and break a rollback.
-            if (state.status() == PracticeStatus.PASSED && state.reason() != PracticePassReason.ATTEMPT_NOT_BLOCKED) {
-                newlyPassed.put(id, state.reason());
-            }
+            if (state.status() == PracticeStatus.PASSED) newlyPassed.put(id, state.reason());
         });
         passes.insertIfAbsent(userId, newlyPassed);
     }
@@ -108,7 +105,8 @@ public class PracticeProgress {
         Map<UUID, List<PracticeClearance.AttemptFact>> attemptFacts = new HashMap<>();
         for (var pass : firstPasses) {
             attemptFacts.computeIfAbsent(pass.lessonId(), ignored -> new ArrayList<>())
-                    .add(new PracticeClearance.AttemptFact(pass.packageId(), pass.passed(), true, pass.passedSkills()));
+                    .add(new PracticeClearance.AttemptFact(pass.packageId(), pass.passed(), pass.counted(),
+                            pass.passedSkills()));
         }
         Map<UUID, List<PracticeClearance.ReviewFact>> reviewFacts = new HashMap<>();
         for (PracticeReviewState review : allReviews) {

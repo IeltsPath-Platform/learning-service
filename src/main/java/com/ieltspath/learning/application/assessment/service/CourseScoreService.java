@@ -7,8 +7,10 @@ import com.ieltspath.learning.domain.assessment.service.CourseScoreCalculator;
 import com.ieltspath.learning.domain.assessment.vo.CourseScoreConfig;
 import com.ieltspath.learning.domain.curriculum.entity.TopicProgress;
 import com.ieltspath.learning.domain.curriculum.repository.LearnerCurriculumRepository;
+import com.ieltspath.learning.domain.practice.service.PassMark;
 import org.springframework.stereotype.Service;
 
+import java.math.BigDecimal;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -60,8 +62,13 @@ public class CourseScoreService {
         return new Evaluation(components, calculator.calculate(config, components), latest);
     }
 
-    public boolean passes(CourseScoreConfig config, double total) {
-        return calculator.passes(config, total);
+    /**
+     * Whether the course is passed: the course test works as a topic test does and passes at 70%. The weighted total is
+     * still computed and stored with the outcome as its component scores, but it does not decide the course.
+     */
+    public boolean passes(Evaluation evaluation) {
+        Double finalTest = evaluation.components().finalTest();
+        return finalTest != null && PassMark.passesPercent(BigDecimal.valueOf(finalTest).movePointRight(2));
     }
 
     public boolean awaitingExaminer(UUID userId, UUID courseId) {

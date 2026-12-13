@@ -395,15 +395,17 @@ class LessonLearningWebMvcTest {
     }
 
     @Test
-    void failedSubmissionReturnsCorrectnessWithoutAnswerOrExplanation() throws Exception {
+    void failedSubmissionReturnsTheAnswerAndExplanation() throws Exception {
         when(submitLessonExerciseUseCase.execute(eq(USER), eq(LESSON), eq(BLOCK), any())).thenReturn(new SubmissionResult(
                 false, false, List.of(new SubmissionResult.AnswerResult(QUESTION, false,
                 "A", "The main idea"))));
         JsonNode response = body(mvc.perform(authenticated(submission(validBody())))
                 .andExpect(status().isOk()).andReturn());
         assertEquals(Set.of("blockPassed", "lessonCompleted", "results"), keys(response));
-        assertEquals(Set.of("questionVersionId", "correct", "hint"), keys(response.path("results").get(0)));
+        assertEquals(Set.of("questionVersionId", "correct", "hint", "correctAnswer", "explanation"), keys(response.path("results").get(0)));
         assertTrue(response.path("results").get(0).path("hint").isNull());
+        assertEquals("A", response.path("results").get(0).path("correctAnswer").asText());
+        assertEquals("The main idea", response.path("results").get(0).path("explanation").asText());
         assertFalse(response.path("results").get(0).path("correct").asBoolean());
         verify(submitLessonExerciseUseCase).execute(USER, LESSON, BLOCK,
                 new SubmitExerciseCommand(REQUEST, List.of(new SubmitExerciseCommand.Answer(QUESTION, "A"))));
@@ -416,7 +418,7 @@ class LessonLearningWebMvcTest {
                 false, false, List.of(new SubmissionResult.AnswerResult(QUESTION, false, "A", "Explanation", hint))));
         JsonNode answer = body(mvc.perform(authenticated(submission(validBody())))
                 .andExpect(status().isOk()).andReturn()).path("results").get(0);
-        assertEquals(Set.of("questionVersionId", "correct", "hint"), keys(answer));
+        assertEquals(Set.of("questionVersionId", "correct", "hint", "correctAnswer", "explanation"), keys(answer));
         assertEquals(hint, answer.path("hint").asText());
 
         var exercise = new LessonResult.Block(BLOCK, "EXERCISE", "EXERCISE", 1, null, null, null,

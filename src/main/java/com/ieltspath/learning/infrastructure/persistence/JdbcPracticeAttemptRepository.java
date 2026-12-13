@@ -66,10 +66,10 @@ public class JdbcPracticeAttemptRepository implements PracticeAttemptRepository 
         List<FirstPass> firstPasses = new ArrayList<>();
         Set<UUID> revealed = new HashSet<>();
         String sql = """
-                SELECT 'PASS' AS row_kind, lesson_id, package_id, passed, passed_skills
+                SELECT 'PASS' AS row_kind, lesson_id, package_id, passed, passed_skills, counted_as_evidence
                 FROM practice_attempts
                 WHERE user_id = :userId AND lesson_id IN (:lessonIds)
-                  AND submitted_at IS NOT NULL AND counted_as_evidence = TRUE
+                  AND submitted_at IS NOT NULL
                 """;
         Map<String, Object> params = new HashMap<>();
         params.put("userId", userId);
@@ -78,7 +78,7 @@ public class JdbcPracticeAttemptRepository implements PracticeAttemptRepository 
             params.put("packageIds", packageIds);
             sql += """
                     UNION ALL
-                    SELECT 'REVEALED', NULL::uuid, package_id, NULL::boolean, NULL::varchar[] FROM (
+                    SELECT 'REVEALED', NULL::uuid, package_id, NULL::boolean, NULL::varchar[], NULL::boolean FROM (
                         SELECT package_id FROM practice_attempts
                         WHERE user_id = :userId AND package_id IN (:packageIds) AND submitted_at IS NOT NULL
                         UNION
@@ -91,7 +91,7 @@ public class JdbcPracticeAttemptRepository implements PracticeAttemptRepository 
             if ("PASS".equals(row.getString("row_kind"))) {
                 firstPasses.add(new FirstPass(row.getObject("lesson_id", UUID.class),
                         row.getObject("package_id", UUID.class), row.getBoolean("passed"),
-                        skills(row.getArray("passed_skills"))));
+                        skills(row.getArray("passed_skills")), row.getBoolean("counted_as_evidence")));
             } else revealed.add(row.getObject("package_id", UUID.class));
         });
         return new TopicAttempts(List.copyOf(firstPasses), Set.copyOf(revealed));

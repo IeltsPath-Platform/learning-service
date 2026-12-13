@@ -183,8 +183,9 @@ class MultiSkillLessonIntegrationTest {
                 + "AND knowledge_point_id = ?", String.class, USER, KP_LISTENING));
         assertFalse(result.reviewsCreated().getFirst().blocking());
         var catalog = practiceSets.execute(USER, MIXED);
-        assertEquals(PracticeStatus.PASSED, catalog.practiceStatus());
-        assertEquals(PracticePassReason.ATTEMPT_NOT_BLOCKED, catalog.practicePassReason());
+        // The failed Listening part keeps the practice open until a set passes it or its review is finished.
+        assertEquals(PracticeStatus.REQUIRED, catalog.practiceStatus());
+        assertNull(catalog.practicePassReason());
     }
 
     @Test

@@ -41,7 +41,10 @@ public record SubmissionResponse(boolean blockPassed, boolean lessonCompleted, L
     }
 
     public static SubmissionResponse from(SubmissionResult result) {
+        // A replayed response stored before answers were shown on every submission has no answer for a failed block:
+        // it keeps the correctness-only shape.
         List<Result> answers = result.results().stream().<Result>map(answer -> result.blockPassed()
+                || answer.correctAnswer() != null || answer.explanation() != null
                 ? new SolvedAnswer(answer.questionVersionId(), answer.correct(), answer.correctAnswer(),
                         answer.explanation(), answer.hint(), answer.error())
                 : new Correctness(answer.questionVersionId(), answer.correct(), answer.hint(), answer.error())).toList();

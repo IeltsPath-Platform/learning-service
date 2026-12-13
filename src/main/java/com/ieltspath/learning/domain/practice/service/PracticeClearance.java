@@ -19,16 +19,16 @@ import java.util.stream.Collectors;
  * (Reading, Listening) is cleared on its own and the Practice passes once every one of them is; Writing sets are
  * optional. Sets without skills (older Content) are judged together as before.
  *
- * <p>A skill (or the whole lesson) cleared through reviews needs at least one review of it and none still PENDING:
- * a finished review next to an open one does not clear the Practice. A DONE and a SKIPPED review (no package left)
- * both count as finished. A counted failed attempt with no pending blocking review clears softly as
- * {@code ATTEMPT_NOT_BLOCKED}; that reason is derived on each read and is never stored.
+ * <p>A practice set counts at the pass mark (70%): a skill is cleared by a submission that reached it, the first one or
+ * a later retry ({@code FIRST_SUBMISSION}), or through reviews. Cleared through reviews needs at least one review of
+ * it and none still PENDING: a finished review next to an open one does not clear the Practice. A DONE and a SKIPPED
+ * review (no package left) both count as finished. A submission below the pass mark never clears the Practice, even
+ * when every set has been tried: the learner retries a set or finishes the review it raised.
  */
 public final class PracticeClearance {
     private static final Set<LearningSkill> OPTIONAL = EnumSet.of(LearningSkill.WRITING);
     private static final List<PracticePassReason> STRENGTH = List.of(PracticePassReason.FIRST_SUBMISSION,
-            PracticePassReason.REVIEW_FINISHED, PracticePassReason.ALL_SETS_ATTEMPTED,
-            PracticePassReason.ATTEMPT_NOT_BLOCKED);
+            PracticePassReason.REVIEW_FINISHED);
 
     public Clearance derive(boolean lessonCompleted, Set<UUID> publishedPackages, List<AttemptFact> attempts,
                             Set<UUID> revealedPackages, List<ReviewFact> reviews, PracticePassReason stored) {
@@ -44,7 +44,7 @@ public final class PracticeClearance {
         if (stored != null) return new Clearance(PracticeStatus.PASSED, stored);
         if (!lessonCompleted) return new Clearance(PracticeStatus.LOCKED, null);
         if (publishedSets.values().stream().allMatch(Set::isEmpty)) {
-            return wholeLesson(publishedSets.keySet(), attempts, revealedPackages, reviews);
+            return wholeLesson(publishedSets.keySet(), attempts, reviews);
         }
         Map<LearningSkill, Set<UUID>> setsBySkill = new HashMap<>();
         publishedSets.forEach((packageId, skills) -> skills.stream().filter(skill -> !OPTIONAL.contains(skill))
@@ -53,8 +53,7 @@ public final class PracticeClearance {
         if (setsBySkill.isEmpty()) return new Clearance(PracticeStatus.PASSED, PracticePassReason.NO_PRACTICE);
         PracticePassReason weakest = null;
         for (var entry : setsBySkill.entrySet()) {
-            PracticePassReason reason = skillReason(entry.getKey(), entry.getValue(), attempts, revealedPackages,
-                    reviews);
+            PracticePassReason reason = skillReason(entry.getKey(), entry.getValue(), attempts, reviews);
             if (reason == null) return new Clearance(PracticeStatus.REQUIRED, null);
             if (weakest == null || STRENGTH.indexOf(reason) > STRENGTH.indexOf(weakest)) weakest = reason;
         }
@@ -63,45 +62,30 @@ public final class PracticeClearance {
 
     /** The reason one skill is cleared, or null when it is not yet. */
     private static PracticePassReason skillReason(LearningSkill skill, Set<UUID> sets, List<AttemptFact> attempts,
-                                                  Set<UUID> revealed, List<ReviewFact> reviews) {
-        if (attempts.stream().anyMatch(attempt -> attempt.countedAsEvidence() && attempt.passedSkills().contains(skill))) {
+                                                  List<ReviewFact> reviews) {
+        if (attempts.stream().anyMatch(attempt -> sets.contains(attempt.packageId())
+                && attempt.passedSkills().contains(skill))) {
             return PracticePassReason.FIRST_SUBMISSION;
         }
         List<ReviewFact> ofSkill = reviews.stream()
                 .filter(review -> review.skill() == null || review.skill() == skill).toList();
-        boolean nonePending = ofSkill.stream().noneMatch(review -> review.status() == ReviewStatus.PENDING
-                && !review.unblocked());
-        if (!ofSkill.isEmpty() && nonePending) return PracticePassReason.REVIEW_FINISHED;
-        if (revealed.containsAll(sets) && nonePending) return PracticePassReason.ALL_SETS_ATTEMPTED;
-        boolean noBlockingPending = ofSkill.stream()
-                .noneMatch(review -> review.status() == ReviewStatus.PENDING && review.blocking());
-        boolean failedHere = attempts.stream().anyMatch(attempt -> attempt.countedAsEvidence()
-                && sets.contains(attempt.packageId()) && !attempt.passedSkills().contains(skill));
-        // A failed first try with nothing blocking lets the learner go on; suggested reviews do not hold it back.
-        if (failedHere && noBlockingPending) return PracticePassReason.ATTEMPT_NOT_BLOCKED;
-        return null;
+        return reviewsFinished(ofSkill) ? PracticePassReason.REVIEW_FINISHED : null;
     }
 
     private static Clearance wholeLesson(Set<UUID> publishedPackages, List<AttemptFact> attempts,
-                                         Set<UUID> revealedPackages, List<ReviewFact> reviews) {
-        if (attempts.stream().anyMatch(attempt -> attempt.passed() && attempt.countedAsEvidence())) {
+                                         List<ReviewFact> reviews) {
+        if (publishedPackages.isEmpty()) return new Clearance(PracticeStatus.PASSED, PracticePassReason.NO_PRACTICE);
+        if (attempts.stream().anyMatch(attempt -> attempt.passed() && publishedPackages.contains(attempt.packageId()))) {
             return new Clearance(PracticeStatus.PASSED, PracticePassReason.FIRST_SUBMISSION);
         }
-        boolean nonePending = reviews.stream().noneMatch(review -> review.status() == ReviewStatus.PENDING
-                && !review.unblocked());
-        if (!reviews.isEmpty() && nonePending) {
-            return new Clearance(PracticeStatus.PASSED, PracticePassReason.REVIEW_FINISHED);
-        }
-        if (!publishedPackages.isEmpty() && revealedPackages.containsAll(publishedPackages) && nonePending) {
-            return new Clearance(PracticeStatus.PASSED, PracticePassReason.ALL_SETS_ATTEMPTED);
-        }
-        if (publishedPackages.isEmpty()) return new Clearance(PracticeStatus.PASSED, PracticePassReason.NO_PRACTICE);
-        boolean noBlockingPending = reviews.stream()
-                .noneMatch(review -> review.status() == ReviewStatus.PENDING && review.blocking());
-        if (noBlockingPending && attempts.stream().anyMatch(attempt -> attempt.countedAsEvidence() && !attempt.passed())) {
-            return new Clearance(PracticeStatus.PASSED, PracticePassReason.ATTEMPT_NOT_BLOCKED);
-        }
+        if (reviewsFinished(reviews)) return new Clearance(PracticeStatus.PASSED, PracticePassReason.REVIEW_FINISHED);
         return new Clearance(PracticeStatus.REQUIRED, null);
+    }
+
+    /** At least one review, and none still waiting (a review left PENDING after it stopped blocking counts as done). */
+    private static boolean reviewsFinished(List<ReviewFact> reviews) {
+        return !reviews.isEmpty() && reviews.stream().noneMatch(review -> review.status() == ReviewStatus.PENDING
+                && !review.unblocked());
     }
 
     /** {@code passedSkills} are the skills that reached the pass mark in that submission. */

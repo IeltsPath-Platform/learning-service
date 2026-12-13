@@ -22,17 +22,19 @@ public class GetPlacementTestOptionsUseCase {
     private final PlacementCatalog catalog;
     private final Clock clock;
     private final int limit;
+    private final java.time.Duration reuseWindow;
 
     @Autowired
     public GetPlacementTestOptionsUseCase(PlacementAssignmentRepository assignments,
                                           LearnerPlacementRepository placements, PlacementCatalog catalog,
-                                          @Value("${learning.placement.limit-per-24h:3}") int limit) {
-        this(assignments, placements, catalog, Clock.systemUTC(), limit);
+                                          @Value("${learning.placement.limit-per-24h:3}") int limit,
+                                          @Value("${learning.placement.reuse-window-minutes:15}") long reuseMinutes) {
+        this(assignments, placements, catalog, Clock.systemUTC(), limit, reuseMinutes);
     }
     GetPlacementTestOptionsUseCase(PlacementAssignmentRepository assignments, LearnerPlacementRepository placements,
-                                   PlacementCatalog catalog, Clock clock, int limit) {
+                                   PlacementCatalog catalog, Clock clock, int limit, long reuseMinutes) {
         this.assignments = assignments; this.placements = placements; this.catalog = catalog; this.clock = clock;
-        this.limit = limit;
+        this.limit = limit; this.reuseWindow = java.time.Duration.ofMinutes(reuseMinutes);
     }
 
     public PlacementTestOptionsResult execute(UUID userId) {
@@ -43,7 +45,10 @@ public class GetPlacementTestOptionsUseCase {
                 .map(t -> t.plus(java.time.Duration.ofHours(24)))
                 .orElse(null) : null;
         var current = placements.find(userId);
+        // Only a test started within the reuse window is handed back when its level is picked again; an older one is
+        // not offered, so picking its level gives a new test (the same window as AssignPlacementTestUseCase).
         var open = assignments.findOpen(userId)
+                .filter(a -> !a.assignedAt().isBefore(now.minus(reuseWindow)))
                 .map(a -> new PlacementAssignmentResult(a.id(), a.pool(), a.packageId(), a.packageVersionId(),
                         Math.max(0, limit - used), next)).orElse(null);
         return new PlacementTestOptionsResult(Arrays.stream(PlacementPool.values())

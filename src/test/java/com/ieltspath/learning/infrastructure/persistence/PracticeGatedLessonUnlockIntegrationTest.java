@@ -260,7 +260,7 @@ class PracticeGatedLessonUnlockIntegrationTest {
     }
 
     @Test
-    void aFailedFirstPracticeSuggestsAReviewAndKeepsTheSecondLessonOpen() {
+    void aFailedFirstPracticeSuggestsAReviewAndOpensTheSecondLessonOnlyAfterThatReview() {
         UUID user = UUID.randomUUID();
         PackageVersion first = practiceSet(kpA, kpA, kpA, kpA);
         PackageVersion second = practiceSet(kpA, kpA);
@@ -274,9 +274,10 @@ class PracticeGatedLessonUnlockIntegrationTest {
         assertEquals("PRACTICE", created.stage());
         assertEquals(Boolean.FALSE, jdbc.queryForObject("SELECT blocking FROM review_items WHERE id = ?",
                 Boolean.class, created.reviewId()));
-        assertEquals(List.of("COMPLETED", "AVAILABLE"), statuses(user));
-        assertDoesNotThrow(() -> getLesson.execute(user, lesson2));
-        assertEquals(PracticePassReason.ATTEMPT_NOT_BLOCKED, practiceSets.execute(user, lesson1).practicePassReason());
+        assertEquals(List.of("COMPLETED", "LOCKED"), statuses(user));
+        assertEquals("PRACTICE_REQUIRED", assertThrows(LearningGateException.class,
+                () -> getLesson.execute(user, lesson2)).getCode());
+        assertNull(practiceSets.execute(user, lesson1).practicePassReason());
         assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM lesson_practice_passes WHERE user_id = ?",
                 Integer.class, user));
 
@@ -287,6 +288,7 @@ class PracticeGatedLessonUnlockIntegrationTest {
         assertEquals("DONE", done.reviewStatus());
         assertEquals(List.of("COMPLETED", "AVAILABLE"), statuses(user));
         assertDoesNotThrow(() -> getLesson.execute(user, lesson2));
+        assertEquals(PracticePassReason.REVIEW_FINISHED, practiceSets.execute(user, lesson1).practicePassReason());
     }
 
     @Test
@@ -340,7 +342,7 @@ class PracticeGatedLessonUnlockIntegrationTest {
     }
 
     @Test
-    void aFailedPracticeWithoutTwoWrongAnswersOnAPointCreatesNoReviewAndOpensTheSecondLesson() {
+    void aFailedPracticeWithoutTwoWrongAnswersOnAPointCreatesNoReviewAndKeepsTheSecondLessonLocked() {
         UUID user = UUID.randomUUID();
         PackageVersion first = practiceSet(kpA, kpA);
         practiceSet(kpB, kpB);
@@ -351,8 +353,8 @@ class PracticeGatedLessonUnlockIntegrationTest {
 
         assertFalse(submitted.passed());
         assertTrue(submitted.reviewsCreated().isEmpty());
-        assertEquals(List.of("COMPLETED", "AVAILABLE"), statuses(user));
-        assertEquals(PracticePassReason.ATTEMPT_NOT_BLOCKED, practiceSets.execute(user, lesson1).practicePassReason());
+        assertEquals(List.of("COMPLETED", "LOCKED"), statuses(user));
+        assertNull(practiceSets.execute(user, lesson1).practicePassReason());
     }
 
     @Test
@@ -387,7 +389,7 @@ class PracticeGatedLessonUnlockIntegrationTest {
     }
 
     @Test
-    void aSuggestedReviewThatRunsOutOfPackagesEndsWithoutHoldingTheSecondLesson() {
+    void aReviewThatRunsOutOfPackagesEndsAndThenOpensTheSecondLesson() {
         UUID user = UUID.randomUUID();
         PackageVersion only = practiceSet(kpA, kpA, kpA, kpA);
         topics.execute(user);
@@ -396,7 +398,9 @@ class PracticeGatedLessonUnlockIntegrationTest {
         // Half right keeps the suggestion at the practice stage, where it can run out of packages.
         var submitted = practice.execute(user, attempt.attemptId(), answers(items(only), "A", "A", "B", "B"));
         UUID reviewId = submitted.reviewsCreated().getFirst().reviewId();
-        assertDoesNotThrow(() -> getLesson.execute(user, lesson2));
+        // Below 70% the practice is not cleared until the related review is finished.
+        assertEquals("PRACTICE_REQUIRED", assertThrows(LearningGateException.class,
+                () -> getLesson.execute(user, lesson2)).getCode());
 
         // The only package is revealed, so the review ends instead of leaving the learner stuck.
         assertEquals("SKIPPED", getReview.execute(user, reviewId).reviewStatus());

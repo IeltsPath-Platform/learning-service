@@ -38,8 +38,7 @@ class PracticeClearanceTest {
 
     private PracticeClearance.Clearance reading(List<PracticeClearance.AttemptFact> attempts,
                                                 List<PracticeClearance.ReviewFact> reviews) {
-        // No set is revealed here so ALL_SETS_ATTEMPTED cannot mask the failed-attempt rule under test.
-        return rule.derive(true, Map.of(readingSet, R), attempts, Set.of(), reviews, null);
+        return rule.derive(true, Map.of(readingSet, R), attempts, Set.of(readingSet), reviews, null);
     }
 
     private PracticeClearance.AttemptFact failed(UUID set) {
@@ -51,16 +50,24 @@ class PracticeClearanceTest {
     }
 
     @Test
-    void aFailedFirstTryWithNoReviewClearsThePractice() {
-        var result = reading(List.of(failed(readingSet)), List.of());
-        assertEquals(PracticeStatus.PASSED, result.status());
-        assertEquals(PracticePassReason.ATTEMPT_NOT_BLOCKED, result.reason());
+    void aFailedTryBelowThePassMarkNeverClearsThePracticeEvenWithEverySetTried() {
+        assertEquals(PracticeStatus.REQUIRED, reading(List.of(failed(readingSet)), List.of()).status());
+        assertEquals(PracticeStatus.REQUIRED, rule.derive(true, Set.of(set),
+                List.of(new PracticeClearance.AttemptFact(set, false, true)), Set.of(set), List.of(), null).status());
     }
 
     @Test
-    void aFailedFirstTryWithOnlyASuggestionPendingClearsThePractice() {
-        assertEquals(PracticePassReason.ATTEMPT_NOT_BLOCKED,
-                reading(List.of(failed(readingSet)), List.of(pending(false))).reason());
+    void aPendingSuggestionKeepsTheFailedPracticeRequiredUntilItIsDone() {
+        assertEquals(PracticeStatus.REQUIRED, reading(List.of(failed(readingSet)), List.of(pending(false))).status());
+        assertEquals(PracticePassReason.REVIEW_FINISHED, reading(List.of(failed(readingSet)), List.of(
+                new PracticeClearance.ReviewFact(ReviewStatus.DONE, LearningSkill.READING, false))).reason());
+    }
+
+    @Test
+    void aRetryThatReachesThePassMarkClearsThePractice() {
+        var retry = new PracticeClearance.AttemptFact(readingSet, true, false, R);
+        assertEquals(PracticePassReason.FIRST_SUBMISSION,
+                reading(List.of(failed(readingSet), retry), List.of()).reason());
     }
 
     @Test
@@ -82,9 +89,9 @@ class PracticeClearanceTest {
     }
 
     @Test
-    void aFinishedReviewNextToASuggestionClearsSoftly() {
-        assertEquals(PracticePassReason.ATTEMPT_NOT_BLOCKED, reading(List.of(failed(readingSet)), List.of(
-                new PracticeClearance.ReviewFact(ReviewStatus.DONE, LearningSkill.READING), pending(false))).reason());
+    void aFinishedReviewNextToAPendingSuggestionDoesNotClear() {
+        assertEquals(PracticeStatus.REQUIRED, reading(List.of(failed(readingSet)), List.of(
+                new PracticeClearance.ReviewFact(ReviewStatus.DONE, LearningSkill.READING), pending(false))).status());
     }
 
     @Test
@@ -93,18 +100,17 @@ class PracticeClearanceTest {
     }
 
     @Test
-    void aMixedSetWithListeningFailedAndReadingPassedTakesTheWeakerReason() {
+    void aMixedSetWithListeningFailedAndReadingPassedKeepsListeningRequired() {
         var result = mixed(List.of(passed(mixedSet, R)), Set.of(mixedSet), List.of(
                 new PracticeClearance.ReviewFact(ReviewStatus.PENDING, LearningSkill.LISTENING, false)));
-        assertEquals(PracticeStatus.PASSED, result.status());
-        assertEquals(PracticePassReason.ATTEMPT_NOT_BLOCKED, result.reason());
+        assertEquals(PracticeStatus.REQUIRED, result.status());
     }
 
     @Test
-    void setsWithoutSkillsClearSoftlyAfterAFailedTry() {
-        var result = rule.derive(true, Map.of(readingSet, Set.of()), List.of(failed(readingSet)), Set.of(),
+    void setsWithoutSkillsStayRequiredAfterAFailedTry() {
+        var result = rule.derive(true, Map.of(readingSet, Set.of()), List.of(failed(readingSet)), Set.of(readingSet),
                 List.of(new PracticeClearance.ReviewFact(ReviewStatus.PENDING, null, false)), null);
-        assertEquals(PracticePassReason.ATTEMPT_NOT_BLOCKED, result.reason());
+        assertEquals(PracticeStatus.REQUIRED, result.status());
     }
 
     @Test
@@ -117,11 +123,9 @@ class PracticeClearanceTest {
     @Test
     void readingAloneLeavesListeningRequiredUntilAListeningPartPasses() {
         assertEquals(PracticeStatus.REQUIRED, mixed(List.of(passed(readingSet, R)), Set.of(readingSet), List.of()).status());
-        // Listening was attempted in the mixed set and not passed: it is soft-cleared unless a blocking review waits.
-        assertEquals(PracticePassReason.ATTEMPT_NOT_BLOCKED,
-                mixed(List.of(passed(mixedSet, R)), Set.of(mixedSet), List.of()).reason());
-        assertEquals(PracticeStatus.REQUIRED, mixed(List.of(passed(mixedSet, R)), Set.of(mixedSet), List.of(
-                new PracticeClearance.ReviewFact(ReviewStatus.PENDING, LearningSkill.LISTENING, true))).status());
+        // Listening was attempted in the mixed set and not passed: it stays required.
+        assertEquals(PracticeStatus.REQUIRED,
+                mixed(List.of(passed(mixedSet, R)), Set.of(mixedSet), List.of()).status());
         assertEquals(PracticeStatus.PASSED, mixed(List.of(passed(readingSet, R), passed(listeningSet, L)),
                 Set.of(readingSet, listeningSet), List.of()).status());
     }
@@ -147,13 +151,13 @@ class PracticeClearanceTest {
     }
 
     @Test
-    void firstCountedPassingSubmissionWins() {
+    void aPassingSubmissionWinsWhetherItIsTheFirstOrARetry() {
         var result = rule.derive(true, Set.of(set),
                 List.of(new PracticeClearance.AttemptFact(set, true, true)), Set.of(set), List.of(), null);
         assertEquals(PracticeStatus.PASSED, result.status());
         assertEquals(PracticePassReason.FIRST_SUBMISSION, result.reason());
-        assertEquals(PracticeStatus.REQUIRED, rule.derive(true, Set.of(set),
-                List.of(new PracticeClearance.AttemptFact(set, true, false)), Set.of(), List.of(), null).status());
+        assertEquals(PracticePassReason.FIRST_SUBMISSION, rule.derive(true, Set.of(set),
+                List.of(new PracticeClearance.AttemptFact(set, true, false)), Set.of(set), List.of(), null).reason());
     }
 
     @Test
@@ -164,12 +168,12 @@ class PracticeClearanceTest {
     }
 
     @Test
-    void allRevealedSetsPassOnlyAfterPracticeReviewsFinish() {
+    void revealingEverySetDoesNotClearThePractice() {
         var pending = List.of(new PracticeClearance.ReviewFact(ReviewStatus.PENDING));
         assertEquals(PracticeStatus.REQUIRED,
                 rule.derive(true, Set.of(set), List.of(), Set.of(set), pending, null).status());
-        assertEquals(PracticePassReason.ALL_SETS_ATTEMPTED,
-                rule.derive(true, Set.of(set), List.of(), Set.of(set), List.of(), null).reason());
+        assertEquals(PracticeStatus.REQUIRED,
+                rule.derive(true, Set.of(set), List.of(), Set.of(set), List.of(), null).status());
     }
 
     @Test

@@ -76,8 +76,9 @@ public class CourseOutcomeService {
     }
 
     /**
-     * Decides the course from the total score once a course test is consumed. At or above the threshold the course is
-     * passed; below it the learner gets remediation, and may retest when its reviews are done.
+     * Decides the course once a course test is consumed. The course test works as a topic test does: at 70% or more the
+     * course is passed; otherwise the learner gets remediation, and may retest when its reviews are done. The weighted
+     * total is stored with the outcome as its component scores.
      */
     public void afterCourseTest(UUID userId, UUID courseId, UUID attemptId, Set<UUID> wrongKnowledgePoints) {
         if (data.awaitingExaminer(userId, courseId)
@@ -86,7 +87,7 @@ public class CourseOutcomeService {
         var evaluation = scores.evaluate(userId, courseId, config, milestones.countForEvent(courseId));
         double total = evaluation.score().total();
         var components = CourseScoreService.asMap(evaluation);
-        if (scores.passes(config, total)) {
+        if (scores.passes(evaluation)) {
             outcomes.save(new CourseOutcome(userId, courseId, CourseOutcome.Status.PASSED, total, components,
                     attemptId, List.of(), List.of(), clock.instant(), false));
             CourseProgress progress = courseProgress.findAll(userId).get(courseId);
@@ -114,7 +115,7 @@ public class CourseOutcomeService {
         if (existing.isPresent()) {
             CourseScoreConfig config = configs.effective(courseId);
             var evaluation = scores.evaluate(userId, courseId, config, milestones.countForEvent(courseId));
-            if (!scores.passes(config, evaluation.score().total())) return;
+            if (!scores.passes(evaluation)) return;
         }
         UUID attemptId = latest.get().attemptId();
         afterCourseTest(userId, courseId, attemptId, data.wrongKnowledgePoints(userId, attemptId));

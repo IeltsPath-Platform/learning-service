@@ -283,8 +283,9 @@ public class SubmitLessonExerciseUseCase {
             var question = questions.get(index);
             var grade = grades.get(index);
             if (!grade.correct()) opened.add(question.questionVersionId());
+            // Every submission shows which answers were right, with the explanation, passed or not.
             results.add(new SubmissionResult.AnswerResult(question.questionVersionId(), grade.correct(),
-                    blockPassed ? grade.correctAnswer() : null, blockPassed ? question.explanation() : null,
+                    grade.correctAnswer(), question.explanation(),
                     view.hint(question, passed.contains(blockId), opened),
                     errorTrapEvidence.feedback(resultErrorCodes.get(index), errorTexts)));
         }
