@@ -39,6 +39,12 @@ public class SpeakingExaminerReviewUseCase {
     void setFallbackClosure(com.ieltspath.learning.application.writing.usecase.CloseExaminerFallbackUseCase fallbackClosure) {
         this.fallbackClosure = fallbackClosure;
     }
+    private com.ieltspath.learning.domain.shared.repository.ExaminerFallbackRepository fallbackSends;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setFallbackSends(com.ieltspath.learning.domain.shared.repository.ExaminerFallbackRepository fallbackSends) {
+        this.fallbackSends = fallbackSends;
+    }
     private final SpeakingSubmissionRepository submissions;
     private final SpeakingHumanReviewRequestRepository requests;
     private final HumanReviewClient client;
@@ -77,6 +83,12 @@ public class SpeakingExaminerReviewUseCase {
                 && submission.status() != SpeakingSubmissionStatus.AWAITING_EXAMINER) {
             throw new LearningRequestException(409, "NOT_REVIEWABLE",
                     "Lượt nộp này đã kết thúc; vui lòng ghi âm và nộp lại như một bài mới.", submissionId);
+        }
+        // Sent in place of a failed AI grade: that request may already exist in Assessment, so no second one is made.
+        if (fallbackSends != null && fallbackSends.find(submissionId)
+                .filter(com.ieltspath.learning.domain.shared.repository.ExaminerFallbackRepository.Send::open).isPresent()) {
+            throw new LearningRequestException(409, "EXAMINER_REVIEW_PENDING",
+                    "Bài nói này đã được gửi đến giáo viên thay cho chấm AI và đang chờ chấm.", submissionId);
         }
         if (!submission.hasAllRecordings()) {
             throw new LearningRequestException(422, "SPEAKING_RECORDINGS_MISSING",

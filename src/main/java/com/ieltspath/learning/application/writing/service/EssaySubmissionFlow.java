@@ -118,11 +118,13 @@ public class EssaySubmissionFlow {
         if (!grader.available()) throw gradingUnavailable(null);
     }
 
+    /** An unreadable subscription is not taken for "no Premium": a Premium learner must not be charged points. */
     public boolean premiumLearner() {
         try {
             return premiumStatus();
         } catch (AccessUnavailableException exception) {
-            return false;
+            throw new LearningRequestException(503, "ENTITLEMENT_UNAVAILABLE",
+                    "Chưa kiểm tra được gói Premium. Vui lòng thử lại sau.");
         }
     }
 
@@ -243,6 +245,11 @@ public class EssaySubmissionFlow {
 
     public static LearningRequestException gradingInProgress() {
         return new LearningRequestException(409, "GRADING_IN_PROGRESS", "Bài viết này đang được chấm. Vui lòng chờ kết quả.");
+    }
+
+    public static LearningRequestException paymentPending(UUID submissionId) {
+        return new LearningRequestException(409, "ESSAY_PAYMENT_PENDING",
+                "Bài trước của đề này đã chấm xong và đang chờ trừ điểm. Hãy xem kết quả bài đó trước.", submissionId);
     }
 
     public static LearningRequestException requestConflict() {

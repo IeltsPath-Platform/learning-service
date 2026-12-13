@@ -128,7 +128,8 @@ public class SubmitWritingReviewUseCase {
                 || !current.packageVersionId().equals(preparedSet.packageVersionId())) {
             throw setClosed();
         }
-        PracticeAttempt attempt = attempts.findOpen(userId, current.packageId()).orElseThrow(
+        PracticeAttempt attempt = attempts.findOpen(userId, current.packageId(),
+                com.ieltspath.learning.domain.practice.vo.PracticeOrigin.FREE).orElseThrow(
                 SubmitWritingReviewUseCase::setClosed);
         WritingSubmission essay = essays.firstGradedForPractice(userId, attempt.id(), item.questionVersionId())
                 .orElseThrow(() -> new LearningRequestException(409, "ESSAY_NOT_GRADED",

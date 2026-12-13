@@ -203,6 +203,12 @@ public final class WritingSubmission {
         gradingStartedAt = Objects.requireNonNull(now, "now");
     }
 
+    /** {@link #restart(Instant)} at today's price: the learner's plan may have changed since the first send. */
+    public void restart(Instant now, int currentPointCost) {
+        restart(now);
+        pointCost = currentPointCost;
+    }
+
     public boolean canRequestExaminerFallback() {
         return canRequestExaminerFallback(status, failureCode);
     }

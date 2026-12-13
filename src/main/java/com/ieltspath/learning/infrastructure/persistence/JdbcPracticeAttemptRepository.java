@@ -40,10 +40,11 @@ public class JdbcPracticeAttemptRepository implements PracticeAttemptRepository 
     }
 
     @Override
-    public Optional<PracticeAttempt> findOpen(UUID userId, UUID packageId) {
+    public Optional<PracticeAttempt> findOpen(UUID userId, UUID packageId,
+                                              com.ieltspath.learning.domain.practice.vo.PracticeOrigin origin) {
         return jdbc.query("SELECT " + COLUMNS + " FROM practice_attempts "
-                + "WHERE user_id = :userId AND package_id = :packageId AND submitted_at IS NULL",
-                Map.of("userId", userId, "packageId", packageId), mapper).stream().findFirst();
+                + "WHERE user_id = :userId AND package_id = :packageId AND origin = :origin AND submitted_at IS NULL",
+                Map.of("userId", userId, "packageId", packageId, "origin", origin.name()), mapper).stream().findFirst();
     }
 
     @Override

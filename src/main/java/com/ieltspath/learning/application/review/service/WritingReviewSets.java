@@ -111,7 +111,8 @@ public class WritingReviewSets {
      * the learner lock.
      */
     public PracticeAttempt attemptFor(UUID userId, ReviewItem review, ReviewSet set) {
-        Optional<PracticeAttempt> open = attempts.findOpen(userId, set.packageId());
+        Optional<PracticeAttempt> open = attempts.findOpen(userId, set.packageId(),
+                com.ieltspath.learning.domain.practice.vo.PracticeOrigin.FREE);
         if (open.isPresent()) return open.get();
         PracticeAttempt attempt = PracticeAttempt.startFree(UUID.randomUUID(), userId, review.knowledgePointId(),
                 Set.of(LearningSkill.WRITING), set.packageId(), set.packageVersionId(), clock.instant());

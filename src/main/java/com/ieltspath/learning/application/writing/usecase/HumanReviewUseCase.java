@@ -135,6 +135,11 @@ public class HumanReviewUseCase {
             throw new LearningRequestException(409, "NOT_REVIEWABLE",
                     "Chỉ bài viết đã chấm hoặc đang chờ giáo viên mới có thể gửi chấm bởi giáo viên.");
         }
+        // Sent in place of a failed AI grade: that request may already exist in Assessment, so no second one is made.
+        if (fallbackSends.find(submissionId).filter(ExaminerFallbackRepository.Send::open).isPresent()) {
+            throw new LearningRequestException(409, "EXAMINER_REVIEW_PENDING",
+                    "Bài viết này đã được gửi đến giáo viên thay cho chấm AI và đang chờ chấm.", submissionId);
+        }
         CreateReview request = prepare(essay, examinerId, false);
 
         boolean charged = client.consumeCredit(submissionId).charged();

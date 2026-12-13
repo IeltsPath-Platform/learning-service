@@ -162,11 +162,12 @@ public class CreateSpeakingSubmissionUseCase {
         Instant now = clock.instant();
         Instant cutoff = now.minusSeconds(settings.uploadStaleSeconds());
         for (SpeakingSubmission active : submissions.findActive(userId)) {
-            // A file that was never sent for the same practice attempt (the page was reloaded, or storage failed) is
-            // replaced at once; waiting for it to go stale would lock the learner out of the attempt for half an hour.
-            boolean unsentForThisAttempt = attemptId != null && active.status() == SpeakingSubmissionStatus.UPLOADING
-                    && attemptId.equals(active.practiceAttemptId());
-            if (unsentForThisAttempt || active.isStaleUpload(cutoff)) {
+            // A file that was never sent for the same practice attempt, or for free practice (the page was reloaded, or
+            // storage failed), is replaced at once; waiting for it to go stale would lock the learner out for half an
+            // hour. An upload holds no examiner credit: that is spent only once the submission waits for its examiner.
+            boolean unsentForTheSame = active.status() == SpeakingSubmissionStatus.UPLOADING
+                    && java.util.Objects.equals(attemptId, active.practiceAttemptId());
+            if (unsentForTheSame || active.isStaleUpload(cutoff)) {
                 active.abandon(now);
                 submissions.save(active);
             } else {
@@ -192,23 +193,16 @@ public class CreateSpeakingSubmissionUseCase {
         return existing;
     }
 
-    private boolean premiumLearner() {
-        try {
-            return points.premium();
-        } catch (AccessUnavailableException exception) {
-            return false;
-        }
-    }
-
     private boolean premiumFor(String requiredFeatureKey) {
-        if (requiredFeatureKey == null) return premiumLearner();
         final boolean premium;
         try {
             premium = points.premium();
         } catch (AccessUnavailableException exception) {
+            // Not taken for "no Premium": a Premium learner must not be charged points.
             throw new LearningRequestException(503, "ENTITLEMENT_UNAVAILABLE",
                     "Chưa kiểm tra được gói Premium. Vui lòng thử lại sau.");
         }
+        if (requiredFeatureKey == null) return premium;
         if (!premium) {
             throw new LearningRequestException(403, "PREMIUM_REQUIRED",
                     "Đề này dành cho tài khoản Premium. Nâng cấp để luyện đề này.");

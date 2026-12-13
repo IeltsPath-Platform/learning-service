@@ -26,6 +26,12 @@ public interface WritingSubmissionRepository {
     /** The learner's essay on this lesson block that is graded and still waits for its points to be debited. */
     Optional<WritingSubmission> findPaymentPending(UUID userId, UUID blockId);
 
+    /** The same as {@link #findPaymentPending}, for one essay question of a practice attempt. */
+    Optional<WritingSubmission> findPaymentPendingForPractice(UUID userId, UUID practiceAttemptId, UUID questionVersionId);
+
+    /** The same as {@link #findPaymentPending}, for one free-writing essay question. */
+    Optional<WritingSubmission> findPaymentPendingFree(UUID userId, UUID questionVersionId);
+
     /** The learner's GRADING submissions for one essay question of a practice attempt. */
     List<WritingSubmission> findGradingForPractice(UUID userId, UUID practiceAttemptId, UUID questionVersionId);
 
