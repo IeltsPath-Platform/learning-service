@@ -2,7 +2,6 @@ package com.ieltspath.learning.application.staff.usecase;
 
 import com.ieltspath.learning.application.shared.exception.LearningRequestException;
 import com.ieltspath.learning.application.staff.service.WorkItemSubjectResolver;
-import com.ieltspath.learning.application.staff.service.WorkItemSync;
 import com.ieltspath.learning.domain.staff.repository.StaffInsightRepository;
 import com.ieltspath.learning.domain.staff.vo.StaffRecords.Queue;
 import com.ieltspath.learning.domain.staff.vo.StaffRecords.WorkKind;
@@ -22,9 +21,8 @@ import static org.mockito.Mockito.when;
 
 class StaffWorkUseCasePaginationTest {
     private final StaffInsightRepository repository = mock(StaffInsightRepository.class);
-    private final WorkItemSync sync = mock(WorkItemSync.class);
     private final WorkItemSubjectResolver subjects = mock(WorkItemSubjectResolver.class);
-    private final StaffWorkUseCase useCase = new StaffWorkUseCase(repository, sync, subjects);
+    private final StaffWorkUseCase useCase = new StaffWorkUseCase(repository, subjects);
 
     @Test
     void appliesActiveFilterAndReturnsPageTotals() {
@@ -41,7 +39,7 @@ class StaffWorkUseCasePaginationTest {
         assertEquals(25, result.size());
         assertEquals(51, result.totalElements());
         assertEquals(3, result.totalPages());
-        verify(sync).sync();
+        verify(repository, org.mockito.Mockito.never()).addWorkItem(any(), any(), any(), any(), any());
     }
 
     @Test

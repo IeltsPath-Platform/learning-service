@@ -4,7 +4,6 @@ import com.ieltspath.learning.application.shared.exception.LearningRequestExcept
 import com.ieltspath.learning.application.staff.result.WorkItemPage;
 import com.ieltspath.learning.application.staff.result.WorkItemView;
 import com.ieltspath.learning.application.staff.service.WorkItemSubjectResolver;
-import com.ieltspath.learning.application.staff.service.WorkItemSync;
 import com.ieltspath.learning.domain.staff.repository.StaffInsightRepository;
 import com.ieltspath.learning.domain.staff.vo.StaffRecords.FlagStatus;
 import com.ieltspath.learning.domain.staff.vo.StaffRecords.LearnerFlag;
@@ -21,18 +20,16 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * The Examiner work queue; the caller passes the queues their role allows. Listing syncs first, so the queue is
- * current without a background job.
+ * The Examiner work queue; the caller passes the queues their role allows. Items are written where their cause happens
+ * (a learner's AI result report), so listing only reads.
  */
 @Service
 public class StaffWorkUseCase {
     private final StaffInsightRepository insight;
-    private final WorkItemSync sync;
     private final WorkItemSubjectResolver subjects;
 
-    public StaffWorkUseCase(StaffInsightRepository insight, WorkItemSync sync, WorkItemSubjectResolver subjects) {
+    public StaffWorkUseCase(StaffInsightRepository insight, WorkItemSubjectResolver subjects) {
         this.insight = insight;
-        this.sync = sync;
         this.subjects = subjects;
     }
 
@@ -62,7 +59,6 @@ public class StaffWorkUseCase {
             throw new LearningRequestException(400, "INVALID_PAGE", "Thông số phân trang không hợp lệ.");
         }
         Set<Queue> queues = queues(allowed, requested);
-        sync.sync();
         int offset = page * size;
         boolean searching = query != null && !query.isBlank();
         long total = searching ? insight.countWorkItems(queues, status, kind, activeOnly, query.trim())
@@ -85,7 +81,6 @@ public class StaffWorkUseCase {
         if (requested != null && !allowed.contains(requested)) {
             throw new LearningRequestException(403, "QUEUE_NOT_ALLOWED", "Bạn không có quyền xem hàng chờ này.");
         }
-        sync.sync();
         return insight.workItems(requested == null ? allowed : Set.of(requested), status, kind);
     }
 

@@ -299,8 +299,8 @@ missing content maps to `404 NOT_FOUND`, transport/unavailability errors to
 
 ## Staff reads
 
-`GET /api/learning/admin/work-items` (Examiner work queue; optional `kind` filter) lists remediation, learner flags and AI
-result reports. It reads only Learning's own data and never calls Content. Roles, filters and shapes:
+`GET /api/learning/admin/work-items` (Examiner work queue; optional `kind` filter) lists AI result reports (rows of the
+older remediation and learner-flag kinds stay listed until finished). It reads only Learning's own data and never calls Content. Roles, filters and shapes:
 [learning-staff-area-v1](../../docs/contracts/learning-staff-area-v1.md).
 
 ## Structure and references

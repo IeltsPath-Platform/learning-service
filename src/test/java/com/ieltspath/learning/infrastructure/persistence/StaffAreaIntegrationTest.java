@@ -4,7 +4,6 @@ import com.ieltspath.learning.application.mastery.service.QuestionEvents;
 import com.ieltspath.learning.application.shared.exception.LearningRequestException;
 import com.ieltspath.learning.application.shared.port.LearningContentClient;
 import com.ieltspath.learning.application.staff.service.FlagDetector;
-import com.ieltspath.learning.application.staff.service.WorkItemSync;
 import com.ieltspath.learning.application.staff.usecase.StaffWorkUseCase.UpdateWork;
 import com.ieltspath.learning.application.staff.usecase.StaffWorkUseCase;
 import com.ieltspath.learning.domain.mastery.vo.QuestionAttemptEvent;
@@ -31,7 +30,6 @@ import java.util.ArrayList;
 import java.util.Base64;
 import java.util.EnumSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -64,11 +62,8 @@ class StaffAreaIntegrationTest {
     @Autowired JdbcTemplate jdbc;
     @Autowired QuestionEvents events;
     @Autowired FlagDetector detector;
-    @Autowired WorkItemSync sync;
     @Autowired StaffWorkUseCase work;
     @Autowired com.ieltspath.learning.domain.staff.repository.StaffInsightRepository staffRepository;
-    @Autowired com.ieltspath.learning.infrastructure.scheduler.WorkItemSyncJob job;
-    @Autowired javax.sql.DataSource dataSource;
     @MockitoBean LearningContentClient content;
 
     private static final Set<Queue> EXAMINER = EnumSet.of(Queue.EXAMINER);
@@ -170,27 +165,30 @@ class StaffAreaIntegrationTest {
         return id;
     }
 
+    /** An Examiner item about a learner flag, as the removed queue sync used to write it. */
+    private UUID flagItem(UUID subjectUser, UUID flag) {
+        UUID id = UUID.randomUUID();
+        jdbc.update("INSERT INTO work_items (id, queue, kind, subject_user_id, subject_ref, detail) "
+                + "VALUES (?, 'EXAMINER', 'LEARNER_FLAG', ?, ?, '{}'::jsonb)", id, subjectUser, flag);
+        return id;
+    }
+
     @Test
-    void syncMakesOneItemPerSourceForTheExaminerQueue() {
+    void listingTheQueueDoesNotTurnRemediationOrFlagsIntoWork() {
         UUID user = UUID.randomUUID();
-        UUID course = UUID.randomUUID();
         UUID review = UUID.randomUUID();
         jdbc.update("INSERT INTO review_items (id, user_id, knowledge_point_id, lesson_id, status, skill) "
                 + "VALUES (?, ?, ?, ?, 'PENDING', 'READING')", review, user, UUID.randomUUID(), UUID.randomUUID());
         jdbc.update("INSERT INTO remediation_flags (id, user_id, course_id, topic_id, kind, source_attempt_id, "
-                + "review_ids) VALUES (?, ?, ?, ?, 'MID_COURSE', ?, ARRAY[?]::uuid[])", UUID.randomUUID(), user, course,
-                UUID.randomUUID(), UUID.randomUUID(), review);
+                + "review_ids) VALUES (?, ?, ?, ?, 'MID_COURSE', ?, ARRAY[?]::uuid[])", UUID.randomUUID(), user,
+                UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), review);
         jdbc.update("INSERT INTO learner_flags (id, user_id, kind, evidence) VALUES (?, ?, 'BURST_SUBMISSIONS', "
                 + "'{}'::jsonb)", UUID.randomUUID(), user);
 
-        assertEquals(2, sync.sync());
-        assertEquals(0, sync.sync(), "syncing again adds nothing");
-
-        assertEquals(Set.of(WorkKind.MID_COURSE_REMEDIATION, WorkKind.LEARNER_FLAG),
-                work.list(EXAMINER, null, null).stream().map(item -> item.kind())
-                        .collect(java.util.stream.Collectors.toSet()));
-        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM work_items WHERE queue <> 'EXAMINER'", Integer.class),
-                "a sync makes nothing outside the Examiner queue");
+        assertEquals(List.of(), work.list(EXAMINER, null, null));
+        assertEquals(0, work.listPageWithSubjects(EXAMINER, null, null, null, false, 0, 25).totalElements());
+        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM work_items", Integer.class),
+                "the Examiner queue holds only the work learners send, such as AI result reports");
         verifyNoInteractions(content);
     }
 
@@ -198,9 +196,7 @@ class StaffAreaIntegrationTest {
     void rowsOfTheRemovedContentAuthorQueueAreNeverLoaded() {
         UUID user = UUID.randomUUID();
         UUID legacy = legacyContentAuthorItem(user, true);
-        jdbc.update("INSERT INTO learner_flags (id, user_id, kind, evidence) VALUES (?, ?, 'BURST_SUBMISSIONS', "
-                + "'{}'::jsonb)", UUID.randomUUID(), user);
-        sync.sync();
+        flagItem(user, UUID.randomUUID());
 
         assertEquals(List.of(WorkKind.LEARNER_FLAG), work.list(EXAMINER, null, null).stream()
                 .map(item -> item.kind()).toList());
@@ -242,7 +238,7 @@ class StaffAreaIntegrationTest {
         UUID flag = UUID.randomUUID();
         jdbc.update("INSERT INTO learner_flags (id, user_id, kind, evidence) VALUES (?, ?, 'DUPLICATE_ESSAY', "
                 + "'{}'::jsonb)", flag, user);
-        sync.sync();
+        flagItem(user, flag);
         var item = work.list(EXAMINER, null, null).getFirst();
 
         var taken = work.update(EXAMINER, staff, item.id(), new UpdateWork(WorkStatus.IN_PROGRESS, "called", null,
@@ -256,7 +252,8 @@ class StaffAreaIntegrationTest {
         var done = work.update(EXAMINER, staff, item.id(), new UpdateWork(WorkStatus.DONE, null, "warned", "Please write your own essay.", true));
         assertEquals(WorkStatus.DONE, done.status());
         assertEquals(List.of("Please write your own essay."), work.notesFor(user).stream().map(n -> n.note()).toList());
-        assertEquals(0, sync.sync(), "finished work is not reopened by a later sync");
+        assertEquals(WorkStatus.DONE, work.list(EXAMINER, null, null).getFirst().status(),
+                "listing again leaves finished work as it is");
 
         var reviewed = work.reviewFlag(staff, flag, FlagStatus.CONFIRMED, "same text as another learner");
         assertEquals(FlagStatus.CONFIRMED, reviewed.status());
@@ -265,30 +262,5 @@ class StaffAreaIntegrationTest {
                 () -> work.reviewFlag(staff, flag, FlagStatus.OPEN, null)).getStatus());
         assertEquals(404, assertThrows(LearningRequestException.class,
                 () -> work.reviewFlag(staff, UUID.randomUUID(), FlagStatus.DISMISSED, null)).getStatus());
-    }
-
-    private void flagFor(UUID user) {
-        jdbc.update("INSERT INTO learner_flags (id, user_id, kind, evidence) VALUES (?, ?, 'BURST_SUBMISSIONS', "
-                + "'{}'::jsonb)", UUID.randomUUID(), user);
-    }
-
-    @Test
-    void theScheduledRoundAddsNewItemsOnceAndYieldsToAnotherInstanceHoldingTheLock() throws Exception {
-        flagFor(UUID.randomUUID());
-
-        assertEquals(1, job.runOnce());
-        assertEquals(0, job.runOnce(), "nothing new the second time");
-        assertEquals(1, work.list(EXAMINER, null, null).size());
-
-        flagFor(UUID.randomUUID());
-        try (var other = dataSource.getConnection()) {
-            other.setAutoCommit(false);
-            try (var statement = other.createStatement()) {
-                statement.execute("SELECT pg_advisory_xact_lock(hashtext('learning:work-item-sync'))");
-                assertEquals(-1, job.runOnce(), "another instance is running a round");
-            }
-            other.rollback();
-        }
-        assertEquals(1, job.runOnce(), "the skipped round is made up for by the next one");
     }
 }

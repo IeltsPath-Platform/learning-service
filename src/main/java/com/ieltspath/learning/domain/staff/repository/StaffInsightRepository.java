@@ -46,8 +46,6 @@ public interface StaffInsightRepository {
 
     List<LearnerFlag> flagsOf(UUID userId);
 
-    List<LearnerFlag> openFlags();
-
     // --- work items
     /** Adds the item unless one with the same kind and subject exists; true when it was added. */
     boolean addWorkItem(Queue queue, WorkKind kind, UUID subjectUserId, UUID subjectRef, String detailJson);
@@ -87,10 +85,4 @@ public interface StaffInsightRepository {
      * someone already is; false when there is no such item.
      */
     boolean completeWorkItem(WorkKind kind, UUID subjectRef, UUID staffId, String result);
-
-    // --- sources the work items are made from
-    /** Open remediation flags: (flag id, learner, course, topic or null, kind). */
-    List<OpenRemediation> openRemediation();
-
-    record OpenRemediation(UUID flagId, UUID userId, UUID courseId, UUID topicId, String kind) {}
 }

@@ -4,7 +4,6 @@ import com.ieltspath.learning.application.mastery.service.QuestionEvents;
 import com.ieltspath.learning.application.shared.exception.LearningRequestException;
 import com.ieltspath.learning.application.shared.port.LearningContentClient;
 import com.ieltspath.learning.application.staff.service.InactivityFlagSync;
-import com.ieltspath.learning.application.staff.service.WorkItemSync;
 import com.ieltspath.learning.application.study.usecase.GetActivityStatsUseCase;
 import com.ieltspath.learning.domain.mastery.vo.QuestionAttemptEvent;
 import com.ieltspath.learning.domain.mastery.vo.QuestionEventSource;
@@ -59,27 +58,11 @@ class InactivityAndActivityIntegrationTest {
     @Autowired InactivityFlagSync inactivity;
     @Autowired QuestionEvents questionEvents;
     @Autowired GetActivityStatsUseCase stats;
-    @Autowired WorkItemSync workItems;
     @MockitoBean LearningContentClient content;
 
     @BeforeEach
     void emptyTables() {
         jdbc.execute("TRUNCATE question_attempt_events, learner_flags, topic_progress, course_progress, work_items");
-    }
-
-    @Test
-    void anInactiveFlagBecomesOneItemInTheExaminerQueue() {
-        UUID stale = UUID.randomUUID();
-        answeredAt(stale, Instant.now().minus(Duration.ofDays(10)));
-        onCourse(stale, UUID.randomUUID(), false);
-        inactivity.run();
-
-        workItems.sync();
-        workItems.sync();
-
-        assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM work_items WHERE queue = 'EXAMINER' "
-                + "AND kind = 'LEARNER_FLAG' AND subject_user_id = ? AND detail ->> 'kind' = 'INACTIVE'",
-                Integer.class, stale), "one EXAMINER item for the flag, however often the round runs");
     }
 
     @Test

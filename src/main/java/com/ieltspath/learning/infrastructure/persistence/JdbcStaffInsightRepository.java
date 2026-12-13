@@ -156,12 +156,6 @@ public class JdbcStaffInsightRepository implements StaffInsightRepository {
     }
 
     @Override
-    public List<LearnerFlag> openFlags() {
-        return jdbc.query("SELECT " + FLAG_COLUMNS + " FROM learner_flags WHERE status = 'OPEN' ORDER BY created_at",
-                new MapSqlParameterSource(), FLAG);
-    }
-
-    @Override
     public boolean addWorkItem(Queue queue, WorkKind kind, UUID subjectUserId, UUID subjectRef, String detailJson) {
         return jdbc.update("""
                 INSERT INTO work_items (id, queue, kind, subject_user_id, subject_ref, detail)
@@ -261,15 +255,5 @@ public class JdbcStaffInsightRepository implements StaffInsightRepository {
                 updated_at = clock_timestamp() WHERE kind = :kind AND subject_ref = :ref
                 """, params("kind", kind.name()).addValue("ref", subjectRef).addValue("staff", staffId)
                 .addValue("result", result)) == 1;
-    }
-
-    @Override
-    public List<OpenRemediation> openRemediation() {
-        return jdbc.query("""
-                SELECT f.id, f.user_id, f.course_id, f.topic_id, f.kind FROM remediation_flags f
-                WHERE EXISTS (SELECT 1 FROM review_items r WHERE r.id = ANY (f.review_ids) AND r.status = 'PENDING')
-                """, new MapSqlParameterSource(), (row, index) -> new OpenRemediation(row.getObject("id", UUID.class),
-                row.getObject("user_id", UUID.class), row.getObject("course_id", UUID.class),
-                row.getObject("topic_id", UUID.class), row.getString("kind")));
     }
 }
