@@ -195,17 +195,18 @@ class DelayedAssessmentResultIntegrationTest {
         assertEquals(0, count("SELECT count(*) FROM review_items WHERE user_id=?", user));
     }
 
-    @Test void pendingMilestoneDefersCourseDecisionAndFinalScoreCanUpgradeRemediation() {
+    @Test void theCourseTestDecidesTheCourseAndAMilestoneScoreCannotUpgradeRemediation() {
         onlyMilestoneCounts();
-        completeCourse(true);
+        completeCourse(false);
         assertEquals("REMEDIATION", outcome());
         UUID milestoneVersion = UUID.randomUUID(), attempt = UUID.randomUUID();
         assignMilestone(UUID.randomUUID(), milestoneVersion);
         apply.execute(result("OFFICIAL_PRACTICE", milestoneVersion, attempt, 1, true, List.of()));
         assertEquals("REMEDIATION", outcome());
+        // A full milestone score lifts the weighted total to 1.0, but the failed course test still decides.
         apply.execute(result("OFFICIAL_PRACTICE", milestoneVersion, attempt, 2, false,
                 List.of(item(UUID.randomUUID(), true, oldPoint))));
-        assertEquals("PASSED", outcome());
+        assertEquals("REMEDIATION", outcome());
     }
 
     @Test void aPendingMilestonePreventsANewDecisionAndNeverDowngradesAPassedCourse() {

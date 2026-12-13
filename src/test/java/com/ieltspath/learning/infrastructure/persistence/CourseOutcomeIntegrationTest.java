@@ -41,7 +41,8 @@ import static org.mockito.Mockito.when;
 
 /**
  * Mid-course and final scoring: a topic test taken at any score opens the next topic, the course test opens once every
- * topic test is taken, and the course is passed by the weighted total, not by the course test alone.
+ * topic test is taken, and the course test decides the course as a topic test does (70%); the weighted total is kept
+ * as the outcome's component scores.
  */
 @SpringBootTest(properties = {
         "spring.config.import=", "spring.cloud.config.enabled=false", "eureka.client.enabled=false",
@@ -107,7 +108,7 @@ class CourseOutcomeIntegrationTest {
     }
 
     @Test
-    void aWeakTopicTestStillOpensTheNextTopicAndTheCourseTestAndTheWeightedTotalDecidesTheCourse() {
+    void aWeakTopicTestStillOpensTheNextTopicAndTheCourseTestAndTheCourseTestDecidesTheCourse() {
         refresh.execute(user);
         assertEquals(TopicStatus.IN_PROGRESS, status(TOPIC_ONE));
         assertEquals(TopicStatus.LOCKED, status(TOPIC_TWO));
@@ -163,6 +164,39 @@ class CourseOutcomeIntegrationTest {
                 Timestamp.class, user, COURSE));
         assertEquals("COURSE_ALREADY_PASSED", assertThrows(LearningRequestException.class,
                 () -> assignCourseTest.execute(user, COURSE)).getCode());
+    }
+
+    @Test
+    void aPassingCourseTestPassesTheCourseEvenWithALowWeightedTotal() {
+        refresh.execute(user);
+        topicTest(TOPIC_ONE, TOPIC_ONE_PACKAGE, TOPIC_ONE_VERSION, 0, 4);
+        topicTest(TOPIC_TWO, TOPIC_TWO_PACKAGE, TOPIC_TWO_VERSION, 0, 4);
+        assignCourseTest.execute(user, COURSE);
+        courseTest(VERSION_A, 4, 5);
+
+        // total = 0.3 * 0 + 0.5 * 0.8 = 0.4, below the 0.7 threshold, but the course test reached 80%.
+        CourseScoreResult passed = score.execute(user, COURSE);
+        assertEquals("PASSED", passed.status());
+        assertEquals(0.4, passed.total(), 1e-9);
+    }
+
+    @Test
+    void aFailedCourseTestGivesRemediationEvenWithAHighWeightedTotal() {
+        config.update(UUID.randomUUID(), null, new BigDecimal("0.0"), new BigDecimal("0.6"), new BigDecimal("0.4"),
+                new BigDecimal("0.64"), new BigDecimal("0.36"), new BigDecimal("0.7"), new BigDecimal("0.6"));
+        refresh.execute(user);
+        topicTest(TOPIC_ONE, TOPIC_ONE_PACKAGE, TOPIC_ONE_VERSION, 4, 4);
+        topicTest(TOPIC_TWO, TOPIC_TWO_PACKAGE, TOPIC_TWO_VERSION, 4, 4);
+        assignCourseTest.execute(user, COURSE);
+        courseTest(VERSION_A, 3, 5);
+
+        // total = 0.6 * 1.0 + 0.4 * 0.6 = 0.84, above the threshold, but the course test is 60%: not passed, and with
+        // no review open the learner may take the test again.
+        CourseScoreResult remediation = score.execute(user, COURSE);
+        assertEquals("RETEST_READY", remediation.status());
+        assertEquals(0.84, remediation.total(), 1e-9);
+        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM course_progress WHERE user_id = ? "
+                + "AND passed_at IS NOT NULL", Integer.class, user));
     }
 
     @Test

@@ -30,8 +30,14 @@ class ErrorTrapFeedbackResponseTest {
                 List.of(new SubmissionResult.AnswerResult(questionId, false, "NOT_GIVEN", "Explanation", null,
                         ERROR))));
 
-        assertThat(((SubmissionResponse.Correctness) unpassed.results().getFirst()).error()).isEqualTo(ERROR);
+        // A lesson exercise shows the answer and explanation on every submission, passed or not.
+        assertThat(((SubmissionResponse.SolvedAnswer) unpassed.results().getFirst()).error()).isEqualTo(ERROR);
+        assertThat(((SubmissionResponse.SolvedAnswer) unpassed.results().getFirst()).explanation()).isEqualTo("Explanation");
         assertThat(((SubmissionResponse.SolvedAnswer) passed.results().getFirst()).error()).isEqualTo(ERROR);
+        // A saved response from before carries no answer, and replays in its old shape.
+        var replayed = SubmissionResponse.from(new SubmissionResult(false, false,
+                List.of(new SubmissionResult.AnswerResult(questionId, false, null, null, null, ERROR))));
+        assertThat(((SubmissionResponse.Correctness) replayed.results().getFirst()).error()).isEqualTo(ERROR);
     }
 
     @Test

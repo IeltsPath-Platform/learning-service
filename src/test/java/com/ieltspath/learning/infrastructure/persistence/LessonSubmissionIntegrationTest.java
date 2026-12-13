@@ -157,8 +157,9 @@ class LessonSubmissionIntegrationTest {
         assertFalse(first.blockPassed());
         assertEquals(questions.getFirst().hint(), first.results().getFirst().hint());
         assertNull(first.results().get(1).hint());
-        assertNull(first.results().getFirst().correctAnswer());
-        assertNull(first.results().getFirst().explanation());
+        // A failed submission still shows the answer and the explanation.
+        assertEquals("word", first.results().getFirst().correctAnswer());
+        assertEquals("Explanation", first.results().getFirst().explanation());
         assertEquals(Map.of(BLOCK, Set.of(QUESTION, third)), submissions.wrongQuestions(USER, LESSON));
         var firstRead = getLessonUseCase.execute(USER, LESSON).blocks().getFirst().questions();
         assertEquals(questions.getFirst().hint(), firstRead.getFirst().hint());
@@ -307,8 +308,8 @@ class LessonSubmissionIntegrationTest {
         assertFalse(failed.blockPassed());
         assertFalse(failed.lessonCompleted());
         assertFalse(failed.results().getFirst().correct());
-        assertNull(failed.results().getFirst().correctAnswer());
-        assertNull(failed.results().getFirst().explanation());
+        assertEquals("A", failed.results().getFirst().correctAnswer());
+        assertEquals("A gives the main idea", failed.results().getFirst().explanation());
         assertEquals(Boolean.FALSE, jdbc.queryForObject(
                 "SELECT correct FROM kp_evidence WHERE user_id = ? AND kp_id = ?", Boolean.class, USER, KP));
         // The first answer also writes the knowledge point's mastery profile.
