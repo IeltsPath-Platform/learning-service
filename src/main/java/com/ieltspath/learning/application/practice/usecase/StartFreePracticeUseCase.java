@@ -134,7 +134,8 @@ public class StartFreePracticeUseCase {
             PackageVersion version = reads.get(RemoteReads.key("packageVersion", candidate.packageVersionId()),
                     () -> practiceContent.getPackageVersion(candidate.packageVersionId()));
             if (ItemGrading.orderedItems(version).stream().anyMatch(ItemGrading::isEssay)) continue;
-            Optional<PracticeAttempt> open = attempts.findOpen(userId, candidate.packageId());
+            Optional<PracticeAttempt> open = attempts.findOpen(userId, candidate.packageId(),
+                    com.ieltspath.learning.domain.practice.vo.PracticeOrigin.FREE);
             if (open.isPresent()) return view.assemble(open.get(), version);
             PracticeAttempt attempt = PracticeAttempt.startFree(UUID.randomUUID(), userId, knowledgePointId,
                     Set.of(skill), candidate.packageId(), candidate.packageVersionId(), clock.instant());

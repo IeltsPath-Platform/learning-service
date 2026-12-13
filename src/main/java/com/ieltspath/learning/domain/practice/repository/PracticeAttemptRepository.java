@@ -11,7 +11,9 @@ import java.util.UUID;
 
 public interface PracticeAttemptRepository {
     Optional<PracticeAttempt> findOwned(UUID userId, UUID attemptId);
-    Optional<PracticeAttempt> findOpen(UUID userId, UUID packageId);
+    /** The open attempt of the set for that origin: a lesson and free practice each keep their own. */
+    Optional<PracticeAttempt> findOpen(UUID userId, UUID packageId,
+                                       com.ieltspath.learning.domain.practice.vo.PracticeOrigin origin);
     Optional<PracticeAttempt> findByRequestId(UUID requestId);
     List<PracticeAttempt> findByLessons(UUID userId, Collection<UUID> lessonIds);
     TopicAttempts findForTopic(UUID userId, Collection<UUID> lessonIds, Collection<UUID> packageIds);

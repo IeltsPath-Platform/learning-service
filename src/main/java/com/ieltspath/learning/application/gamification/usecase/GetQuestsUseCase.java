@@ -5,11 +5,14 @@ import com.ieltspath.learning.application.mastery.service.KnowledgePointDirector
 import com.ieltspath.learning.application.shared.port.LearnerLock;
 import com.ieltspath.learning.domain.gamification.repository.QuestRepository.Quest;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 /** Today's quests of the learner, made on first read of the day. */
@@ -26,17 +29,24 @@ public class GetQuestsUseCase {
     private final QuestService quests;
     private final KnowledgePointDirectory directory;
 
-    public GetQuestsUseCase(LearnerLock lock, QuestService quests, KnowledgePointDirectory directory) {
+    private final TransactionTemplate transaction;
+
+    public GetQuestsUseCase(LearnerLock lock, QuestService quests, KnowledgePointDirectory directory,
+                            PlatformTransactionManager transactionManager) {
         this.lock = lock;
         this.quests = quests;
         this.directory = directory;
+        this.transaction = new TransactionTemplate(transactionManager);
     }
 
-    @Transactional
+    /** Content is asked before and after the short transaction that makes the day's quests, never inside it. */
     public QuestsView view(UUID userId) {
-        lock.lock(userId);
         LocalDate today = quests.today(userId);
-        List<Quest> todays = quests.ensureToday(userId, today);
+        Optional<Set<UUID>> practicable = quests.made(userId, today) ? Optional.empty() : quests.practicablePoints();
+        List<Quest> todays = transaction.execute(status -> {
+            lock.lock(userId);
+            return quests.ensureToday(userId, today, practicable);
+        });
         boolean hasTarget = todays.stream().anyMatch(quest -> quest.targetKnowledgePointId() != null);
         // The directory is one call to Content, asked only when a quest names a point.
         Map<UUID, KnowledgePointDirectory.Entry> described = hasTarget ? directory.describeForDisplay() : Map.of();

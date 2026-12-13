@@ -66,6 +66,23 @@ public class JdbcWritingSubmissionRepository implements WritingSubmissionReposit
     }
 
     @Override
+    public Optional<WritingSubmission> findPaymentPendingForPractice(UUID userId, UUID practiceAttemptId,
+                                                                     UUID questionVersionId) {
+        return jdbc.query("SELECT " + COLUMNS + " FROM lesson_writing_submissions WHERE user_id = ? "
+                        + "AND practice_attempt_id = ? AND question_version_id = ? AND status = 'PAYMENT_PENDING' "
+                        + "ORDER BY submitted_at DESC, id LIMIT 1",
+                this::submission, userId, practiceAttemptId, questionVersionId).stream().findFirst();
+    }
+
+    @Override
+    public Optional<WritingSubmission> findPaymentPendingFree(UUID userId, UUID questionVersionId) {
+        return jdbc.query("SELECT " + COLUMNS + " FROM lesson_writing_submissions WHERE user_id = ? "
+                        + "AND source = 'FREE_WRITING' AND question_version_id = ? AND status = 'PAYMENT_PENDING' "
+                        + "ORDER BY submitted_at DESC, id LIMIT 1",
+                this::submission, userId, questionVersionId).stream().findFirst();
+    }
+
+    @Override
     public List<WritingSubmission> findGradingForPractice(UUID userId, UUID practiceAttemptId, UUID questionVersionId) {
         return jdbc.query("SELECT " + COLUMNS + " FROM lesson_writing_submissions WHERE user_id = ? "
                         + "AND practice_attempt_id = ? AND question_version_id = ? AND status = 'GRADING'",
@@ -259,6 +276,9 @@ public class JdbcWritingSubmissionRepository implements WritingSubmissionReposit
                      AND NOT EXISTS (SELECT 1 FROM human_review_requests r WHERE r.submission_id=lesson_writing_submissions.id)) AS fallback_pending,
                     bool_or(status = 'GRADED' AND passed) OVER (PARTITION BY block_id) AS block_passed
                     FROM lesson_writing_submissions WHERE user_id = ? AND block_id = ANY (?)
+                    AND NOT (status = 'AWAITING_EXAMINER'
+                        AND NOT EXISTS (SELECT 1 FROM human_review_requests r WHERE r.submission_id=lesson_writing_submissions.id)
+                        AND NOT EXISTS (SELECT 1 FROM examiner_fallback_sends f WHERE f.submission_id=lesson_writing_submissions.id))
                     ORDER BY block_id, submitted_at DESC, id
                     """);
             statement.setObject(1, userId);
