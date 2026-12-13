@@ -95,7 +95,8 @@ class SubmitWritingReviewUseCaseTest {
                 null, List.of(item)))));
         attempt = PracticeAttempt.startFree(UUID.randomUUID(), user, point, Set.of(LearningSkill.WRITING), packageId,
                 versionId, Instant.now());
-        when(attempts.findOpen(user, packageId)).thenReturn(Optional.of(attempt));
+        when(attempts.findOpen(user, packageId, com.ieltspath.learning.domain.practice.vo.PracticeOrigin.FREE))
+                .thenReturn(Optional.of(attempt));
         when(counting.claim(eq(user), eq(questionId), eq(CountedPrompt.Source.PRACTICE), any())).thenReturn(true);
     }
 

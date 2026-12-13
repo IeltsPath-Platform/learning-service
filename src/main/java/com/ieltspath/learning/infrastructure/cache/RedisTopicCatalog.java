@@ -14,7 +14,6 @@ import org.springframework.stereotype.Component;
 
 import java.time.Duration;
 import java.util.List;
-import java.util.Optional;
 
 @Component
 public class RedisTopicCatalog implements TopicCatalog {
@@ -55,12 +54,6 @@ public class RedisTopicCatalog implements TopicCatalog {
                 ? content.getTopicSequence(true) : content.getTopicSequence();
         if (topics != null && !topics.isEmpty()) write(key, topics);
         return topics;
-    }
-
-    @Override
-    public Optional<List<LearningContentClient.Topic>> cached(boolean includeErrorTraps) {
-        if (!enabled) return Optional.empty();
-        return Optional.ofNullable(read(includeErrorTraps ? ERROR_TRAPS_KEY : BASE_KEY));
     }
 
     private List<LearningContentClient.Topic> read(String key) {

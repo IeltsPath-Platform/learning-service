@@ -133,6 +133,10 @@ public class SubmitFreeWritingUseCase {
         }
         if (gradingInProgress) throw EssaySubmissionFlow.gradingInProgress();
         if (existing.isEmpty()) {
+            // A graded essay still waiting for its debit may already have been charged: a second one would be paid again.
+            essays.findPaymentPendingFree(userId, item.questionVersionId()).ifPresent(unpaid -> {
+                throw EssaySubmissionFlow.paymentPending(unpaid.id());
+            });
             WritingSubmission submission = WritingSubmission.startFree(UUID.randomUUID(), userId, requestId,
                     essayText, words, EssayPrompts.of(item), flow.pointCost(premium), now);
             essays.save(submission);
@@ -140,7 +144,7 @@ public class SubmitFreeWritingUseCase {
         }
         WritingSubmission submission = existing.get();
         if (submission.status() != WritingSubmissionStatus.FAILED) throw EssaySubmissionFlow.gradingInProgress();
-        submission.restart(now);
+        submission.restart(now, flow.pointCost(premium));
         if (!essays.save(submission)) throw EssaySubmissionFlow.gradingInProgress();
         return new Started(submission, true);
     }

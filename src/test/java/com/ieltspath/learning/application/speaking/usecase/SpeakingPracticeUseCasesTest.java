@@ -260,12 +260,24 @@ class SpeakingPracticeUseCasesTest {
     @Test
     void aLearnerHasOneWaitingSubmissionAtATime() {
         SpeakingSubmissionResult first = open(UUID.randomUUID());
+        for (UUID question : List.of(Q1, Q2, Q3)) record(first.id(), question);
+        complete.execute(USER, first.id());
 
         LearningRequestException refused = assertThrows(LearningRequestException.class, () -> open(UUID.randomUUID()));
 
         assertEquals(409, refused.getStatus());
         assertEquals("SPEAKING_SUBMISSION_IN_PROGRESS", refused.getCode());
         assertEquals(first.id(), refused.getSubmissionId());
+    }
+
+    @Test
+    void anUnsentFreePracticeRecordingIsReplacedAtOnce() {
+        SpeakingSubmissionResult unsent = open(UUID.randomUUID());
+
+        SpeakingSubmissionResult fresh = open(UUID.randomUUID());
+
+        assertEquals(SpeakingSubmissionStatus.ABANDONED, submissions.get(unsent.id()).status());
+        assertEquals(SpeakingSubmissionStatus.UPLOADING, fresh.status());
     }
 
     @Test
@@ -293,7 +305,7 @@ class SpeakingPracticeUseCasesTest {
         assertEquals(SpeakingSubmissionStatus.ABANDONED, submissions.get(unsent.id()).status());
         assertEquals(SpeakingSubmissionStatus.UPLOADING, again.status());
         assertEquals(attempt, submissions.get(again.id()).practiceAttemptId());
-        // Another attempt, or a free practice, still waits for the one that is open.
+        // Another attempt, or a free practice, does not replace the one that is open.
         LearningRequestException refused = assertThrows(LearningRequestException.class,
                 () -> create.executeForAttempt(USER, UUID.randomUUID(), version, lesson, UUID.randomUUID(), true));
         assertEquals("SPEAKING_SUBMISSION_IN_PROGRESS", refused.getCode());

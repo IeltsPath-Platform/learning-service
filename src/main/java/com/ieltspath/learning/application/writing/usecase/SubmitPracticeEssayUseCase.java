@@ -161,6 +161,10 @@ public class SubmitPracticeEssayUseCase {
         if (gradingInProgress) throw EssaySubmissionFlow.gradingInProgress();
         Optional<WritingSubmission> existing = essays.findByRequestId(requestId);
         if (existing.isEmpty()) {
+            // A graded essay still waiting for its debit may already have been charged: a second one would be paid again.
+            essays.findPaymentPendingForPractice(userId, attemptId, item.questionVersionId()).ifPresent(unpaid -> {
+                throw EssaySubmissionFlow.paymentPending(unpaid.id());
+            });
             WritingSubmission submission = WritingSubmission.startPractice(UUID.randomUUID(), userId,
                     lessonId, attemptId, requestId, essayText, words, EssayPrompts.of(item),
                     flow.pointCost(premium), now);
@@ -169,7 +173,7 @@ public class SubmitPracticeEssayUseCase {
         }
         WritingSubmission submission = existing.get();
         if (submission.status() != WritingSubmissionStatus.FAILED) throw EssaySubmissionFlow.gradingInProgress();
-        submission.restart(now);
+        submission.restart(now, flow.pointCost(premium));
         if (!essays.save(submission)) throw EssaySubmissionFlow.gradingInProgress();
         return submission;
     }

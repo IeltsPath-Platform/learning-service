@@ -61,7 +61,8 @@ public class StartPracticeAttemptUseCase {
                 .filter(item -> item.packageId().equals(packageId)).findFirst()
                 .orElseThrow(() -> new LearningRequestException(404, "NOT_FOUND",
                         "Không tìm thấy bộ bài luyện tập này trong bài học."));
-        PracticeAttempt attempt = attempts.findOpen(userId, packageId).orElse(null);
+        PracticeAttempt attempt = attempts.findOpen(userId, packageId,
+                com.ieltspath.learning.domain.practice.vo.PracticeOrigin.LESSON).orElse(null);
         if (attempt == null) {
             attempt = PracticeAttempt.start(UUID.randomUUID(), userId, lessonId,
                     set.skills().isEmpty() ? lesson.skills() : set.skills(), packageId,

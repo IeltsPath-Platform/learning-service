@@ -11,7 +11,8 @@ import com.ieltspath.learning.domain.assessment.vo.CourseScoreConfig;
 import com.ieltspath.learning.domain.curriculum.repository.LearnerCurriculumRepository;
 import com.ieltspath.learning.domain.staff.repository.RemediationFlagRepository;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.List;
 import java.util.Map;
@@ -26,10 +27,14 @@ public class GetCourseScoreUseCase {
     private final CourseMilestones milestones;
     private final CourseOutcomeRepository outcomes;
     private final RemediationFlagRepository flags;
+    private final TransactionTemplate reading;
 
     public GetCourseScoreUseCase(LearnerCurriculumRepository curricula, CourseScoreConfigRepository configs,
                                  CourseScoreService scores, CourseOutcomeRepository outcomes,
-                                 RemediationFlagRepository flags, CourseMilestones milestones) {
+                                 RemediationFlagRepository flags, CourseMilestones milestones,
+                                 PlatformTransactionManager transactionManager) {
+        this.reading = new TransactionTemplate(transactionManager);
+        this.reading.setReadOnly(true);
         this.milestones = milestones;
         this.curricula = curricula;
         this.configs = configs;
@@ -38,12 +43,21 @@ public class GetCourseScoreUseCase {
         this.flags = flags;
     }
 
-    @Transactional(readOnly = true)
+    /**
+     * The milestone count is Content's: it is read, and kept, before the read-only transaction that works out the score,
+     * and only once the course is known to be the learner's.
+     */
     public CourseScoreResult execute(UUID userId, UUID courseId) {
-        boolean known = curricula.find(userId).topics().stream().anyMatch(topic -> courseId.equals(topic.courseId()));
+        boolean known = Boolean.TRUE.equals(reading.execute(status -> curricula.find(userId).topics().stream()
+                .anyMatch(topic -> courseId.equals(topic.courseId()))));
         if (!known) throw new LearningRequestException(404, "COURSE_NOT_FOUND", "Không tìm thấy khóa học.");
+        int milestoneCount = milestones.countForRequest(courseId);
+        return reading.execute(status -> score(userId, courseId, milestoneCount));
+    }
+
+    private CourseScoreResult score(UUID userId, UUID courseId, int milestoneCount) {
         CourseScoreConfig config = configs.effective(courseId);
-        var evaluation = scores.evaluate(userId, courseId, config, milestones.countForRequest(courseId));
+        var evaluation = scores.evaluate(userId, courseId, config, milestoneCount);
         var score = evaluation.score();
         var outcome = outcomes.find(userId, courseId);
 

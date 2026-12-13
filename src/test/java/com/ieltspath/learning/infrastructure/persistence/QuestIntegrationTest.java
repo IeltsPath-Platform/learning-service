@@ -16,7 +16,6 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
@@ -29,8 +28,6 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /** Daily quests: made on first use, advanced by new answers only, and paid once, against a real database. */
@@ -71,34 +68,13 @@ class QuestIntegrationTest {
     void contentHasOnePracticablePoint() {
         LearningContentClient.KnowledgePoint point = new LearningContentClient.KnowledgePoint(weakPoint, "R60_TFNG",
                 "True false not given", "STRATEGY", "READING", null, true);
-        List<LearningContentClient.Topic> topics = List.of(new LearningContentClient.Topic(UUID.randomUUID(), "T1",
-                "Topic", 1, null, List.of(point), null, false, null, null, null));
-        // The real client is another service: it may be asked only with no transaction and no learner lock held.
-        when(content.getTopicSequence()).thenAnswer(invocation -> {
-            assertFalse(TransactionSynchronizationManager.isActualTransactionActive(),
-                    "Content asked inside a transaction");
-            return topics;
-        });
-    }
-
-    @Test
-    void aSubmissionThatOpensTheDayNeverCallsContentFromItsTransaction() {
-        UUID user = UUID.randomUUID();
-        profile(user, weakPoint, "PRIORITY", 0.3);
-        org.mockito.Mockito.clearInvocations(content);
-
-        inTransaction(() -> {
-            events.record(answers(user, QuestionEventSource.LESSON_EXERCISE, UUID.randomUUID(), 1, List.of()));
-            return null;
-        });
-
-        verify(content, never()).getTopicSequence();
-        assertEquals(3, quests.view(user).quests().size());
+        when(content.getTopicSequence()).thenReturn(List.of(new LearningContentClient.Topic(UUID.randomUUID(), "T1",
+                "Topic", 1, null, List.of(point), null, false, null, null, null)));
     }
 
     @Test
     void theDayStartsWithThreeQuestsAndALongerPracticeWhenNoPointIsWeak() {
-        GetQuestsUseCase.QuestsView view = quests.view(UUID.randomUUID());
+        GetQuestsUseCase.QuestsView view = inTransaction(() -> quests.view(UUID.randomUUID()));
 
         assertEquals(List.of("PRACTICE", "PRACTICE_PLUS", "STREAK"),
                 view.quests().stream().map(GetQuestsUseCase.Item::type).toList());
@@ -111,7 +87,7 @@ class QuestIntegrationTest {
         UUID user = UUID.randomUUID();
         profile(user, weakPoint, "PRIORITY", 0.3);
 
-        GetQuestsUseCase.QuestsView view = quests.view(user);
+        GetQuestsUseCase.QuestsView view = inTransaction(() -> quests.view(user));
 
         assertEquals(List.of("PRACTICE", "WEAKNESS", "STREAK"),
                 view.quests().stream().map(GetQuestsUseCase.Item::type).toList());
@@ -124,7 +100,7 @@ class QuestIntegrationTest {
         UUID user = UUID.randomUUID();
         profile(user, UUID.randomUUID(), "PRIORITY", 0.1);
 
-        GetQuestsUseCase.QuestsView view = quests.view(user);
+        GetQuestsUseCase.QuestsView view = inTransaction(() -> quests.view(user));
 
         assertEquals("PRACTICE_PLUS", view.quests().get(1).type());
     }
@@ -135,11 +111,11 @@ class QuestIntegrationTest {
         UUID reference = UUID.randomUUID();
         List<QuestionAttemptEvent> batch = answers(user, QuestionEventSource.LESSON_EXERCISE, reference, 5, List.of());
 
-        quests.view(user);
+        inTransaction(() -> quests.view(user));
         inTransaction(() -> { events.record(batch); return null; });
         inTransaction(() -> { events.record(batch); return null; });
 
-        GetQuestsUseCase.QuestsView view = quests.view(user);
+        GetQuestsUseCase.QuestsView view = inTransaction(() -> quests.view(user));
         assertEquals(List.of(true, false, true), view.quests().stream().map(GetQuestsUseCase.Item::completed).toList());
         assertEquals(30, gamification.progress(user).totalXp(), "20 for practice and 10 for the streak, once each");
         assertEquals(0, count("SELECT count(*) FROM reward_grants WHERE user_id = '" + user + "'"));
@@ -149,14 +125,14 @@ class QuestIntegrationTest {
     void threeAnswersOnTheTargetPointCompleteTheWeaknessQuest() {
         UUID user = UUID.randomUUID();
         profile(user, weakPoint, "CONSOLIDATE", 0.6);
-        quests.view(user);
+        inTransaction(() -> quests.view(user));
 
         inTransaction(() -> {
             events.record(answers(user, QuestionEventSource.FREE_PRACTICE, UUID.randomUUID(), 3, List.of(weakPoint)));
             return null;
         });
 
-        GetQuestsUseCase.QuestsView view = quests.view(user);
+        GetQuestsUseCase.QuestsView view = inTransaction(() -> quests.view(user));
         GetQuestsUseCase.Item weakness = view.quests().get(1);
         assertEquals("WEAKNESS", weakness.type());
         assertTrue(weakness.completed());
@@ -166,11 +142,11 @@ class QuestIntegrationTest {
     @Test
     void examAnswersCountNeitherAsPracticeNorAsActivity() {
         UUID user = UUID.randomUUID();
-        quests.view(user);
+        inTransaction(() -> quests.view(user));
 
         inTransaction(() -> { events.record(exam(user, 5)); return null; });
 
-        GetQuestsUseCase.QuestsView view = quests.view(user);
+        GetQuestsUseCase.QuestsView view = inTransaction(() -> quests.view(user));
         assertEquals(0, view.quests().get(0).progress());
         assertFalse(view.quests().get(2).completed(), "a result finalised by grading says nothing about today's study");
     }
@@ -191,7 +167,7 @@ class QuestIntegrationTest {
         timezones.save(early, "Pacific/Kiritimati");
         timezones.save(late, "Etc/GMT+12");
 
-        assertNotEquals(quests.view(early).date(), quests.view(late).date());
+        assertNotEquals(inTransaction(() -> quests.view(early)).date(), inTransaction(() -> quests.view(late)).date());
     }
 
     private static List<QuestionAttemptEvent> exam(UUID user, int count) {

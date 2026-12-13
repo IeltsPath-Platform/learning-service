@@ -3,14 +3,16 @@ package com.ieltspath.learning.application.gamification.usecase;
 import com.ieltspath.learning.application.gamification.service.QuestService;
 import com.ieltspath.learning.application.mastery.service.KnowledgePointDirectory;
 import com.ieltspath.learning.application.shared.port.LearnerLock;
-import com.ieltspath.learning.application.shared.service.RemoteReads;
 import com.ieltspath.learning.domain.gamification.repository.QuestRepository.Quest;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 /** Today's quests of the learner, made on first read of the day. */
@@ -29,26 +31,22 @@ public class GetQuestsUseCase {
 
     private final TransactionTemplate transaction;
 
-    private record Day(LocalDate date, List<Quest> quests) {}
-
     public GetQuestsUseCase(LearnerLock lock, QuestService quests, KnowledgePointDirectory directory,
-                            TransactionTemplate transaction) {
-        this.transaction = transaction;
+                            PlatformTransactionManager transactionManager) {
         this.lock = lock;
         this.quests = quests;
         this.directory = directory;
+        this.transaction = new TransactionTemplate(transactionManager);
     }
 
-    /** Both reads of Content happen with no transaction and no learner lock held. */
+    /** Content is asked before and after the short transaction that makes the day's quests, never inside it. */
     public QuestsView view(UUID userId) {
-        Day day = RemoteReads.run(transaction, reads -> {
+        LocalDate today = quests.today(userId);
+        Optional<Set<UUID>> practicable = quests.made(userId, today) ? Optional.empty() : quests.practicablePoints();
+        List<Quest> todays = transaction.execute(status -> {
             lock.lock(userId);
-            LocalDate today = quests.today(userId);
-            return new Day(today, quests.ensureToday(userId, today,
-                    () -> reads.get(RemoteReads.key("practicablePoints"), quests::practicablePoints)));
+            return quests.ensureToday(userId, today, practicable);
         });
-        LocalDate today = day.date();
-        List<Quest> todays = day.quests();
         boolean hasTarget = todays.stream().anyMatch(quest -> quest.targetKnowledgePointId() != null);
         // The directory is one call to Content, asked only when a quest names a point.
         Map<UUID, KnowledgePointDirectory.Entry> described = hasTarget ? directory.describeForDisplay() : Map.of();
