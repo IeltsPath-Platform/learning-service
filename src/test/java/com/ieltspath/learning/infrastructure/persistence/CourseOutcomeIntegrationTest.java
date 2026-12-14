@@ -268,6 +268,32 @@ class CourseOutcomeIntegrationTest {
         assertEquals(400, refused.getStatus());
     }
 
+    @Test
+    void failingTheCourseTestOpensAReviewByItselfWhenTheWrongPointHasOne() {
+        // The point has a practice set and the learner completed a lesson teaching it: nothing is inserted by hand.
+        var course = new LearningContentClient.Course(COURSE, "IELTS_5_5", "IELTS 5.5", new BigDecimal("5.5"), true);
+        when(content.getTopicSequence()).thenReturn(List.of(
+                new LearningContentClient.Topic(TOPIC_ONE, "T1", "T1", 900, null,
+                        List.of(new LearningContentClient.KnowledgePoint(wrongPoint, "KP", "Knowledge point",
+                                "PROCEDURE", "READING", null, true)), LearningSkill.READING, true, course),
+                new LearningContentClient.Topic(TOPIC_TWO, "T2", "T2", 910, null, List.of(), LearningSkill.READING,
+                        true, course)));
+        refresh.execute(user);
+        jdbc.update("INSERT INTO lesson_progress (user_id, lesson_id, topic_id, lesson_sort_order, knowledge_point_ids, "
+                + "passed_block_ids, completed_at, grandfathered) VALUES (?, ?, ?, 1, ARRAY[?]::uuid[], "
+                + "ARRAY[]::uuid[], ?, FALSE)", user, UUID.randomUUID(), TOPIC_ONE, wrongPoint,
+                Timestamp.from(COMPLETED.minusSeconds(3600)));
+        topicTest(TOPIC_ONE, TOPIC_ONE_PACKAGE, TOPIC_ONE_VERSION, 4, 4);
+        topicTest(TOPIC_TWO, TOPIC_TWO_PACKAGE, TOPIC_TWO_VERSION, 4, 4);
+        assignCourseTest.execute(user, COURSE);
+        courseTest(VERSION_A, 0, 12);
+
+        assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM review_items WHERE user_id = ? "
+                + "AND knowledge_point_id = ? AND status = 'PENDING' AND blocking", Integer.class, user, wrongPoint));
+        assertEquals("REMEDIATION", score.execute(user, COURSE).status());
+        assertEquals("REMEDIATION_REQUIRED", assertThrows(LearningRequestException.class,
+                () -> assignCourseTest.execute(user, COURSE)).getCode());
+    }
     private TopicStatus status(UUID topic) {
         return refresh.execute(user).stream().filter(item -> item.topicId().equals(topic)).findFirst().orElseThrow()
                 .status();

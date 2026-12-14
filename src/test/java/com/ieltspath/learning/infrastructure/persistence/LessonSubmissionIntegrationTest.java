@@ -1,5 +1,6 @@
 package com.ieltspath.learning.infrastructure.persistence;
 
+import com.ieltspath.learning.domain.curriculum.vo.TopicStatus;
 import com.ieltspath.learning.application.curriculum.command.SubmitExerciseCommand;
 import com.ieltspath.learning.application.curriculum.port.ExerciseSubmissionLog;
 import com.ieltspath.learning.application.curriculum.result.SubmissionResult;
@@ -350,6 +351,38 @@ class LessonSubmissionIntegrationTest {
         assertEquals(0, jdbc.queryForObject(
                 "SELECT success_streak FROM kp_mastery_profiles WHERE user_id = ? AND knowledge_point_id = ?",
                 Integer.class, USER, KP));
+    }
+
+    @Test
+    void topicWithoutATestIsPassedWhenItsLessonsAreDone() {
+        firstTopicHasTest(false);
+        topics.execute(USER);
+        assertTrue(submitLessonExerciseUseCase.execute(USER, LESSON, BLOCK, command(UUID.randomUUID(), "A")).lessonCompleted());
+        assertNotNull(firstTopicPassedAt());
+    }
+
+    @Test
+    void topicWhoseTestWasHiddenAfterItsLessonsWereDoneIsPassedOnTheNextListing() {
+        topics.execute(USER);
+        assertTrue(submitLessonExerciseUseCase.execute(USER, LESSON, BLOCK, command(UUID.randomUUID(), "A")).lessonCompleted());
+        assertNull(firstTopicPassedAt());
+        firstTopicHasTest(false);
+        var listed = topics.execute(USER);
+        assertNotNull(firstTopicPassedAt());
+        assertEquals(TopicStatus.PASSED, listed.getFirst().status());
+    }
+
+    private void firstTopicHasTest(boolean hasTest) {
+        when(content.getTopicSequence()).thenReturn(List.of(
+                new LearningContentClient.Topic(TOPIC, "FIRST", "First topic", 900, null,
+                        List.of(knowledgePoint(KP, true)), LearningSkill.READING, hasTest),
+                new LearningContentClient.Topic(OTHER_TOPIC, "SECOND", "Second topic", 910, null,
+                        List.of(knowledgePoint(OTHER_KP, false)), LearningSkill.READING, true)));
+    }
+
+    private Timestamp firstTopicPassedAt() {
+        return jdbc.queryForObject("SELECT passed_at FROM topic_progress WHERE user_id = ? AND topic_id = ?",
+                Timestamp.class, USER, TOPIC);
     }
 
     enum ChangedScope { USER, LESSON, BLOCK }
