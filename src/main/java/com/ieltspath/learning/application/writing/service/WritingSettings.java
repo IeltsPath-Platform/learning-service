@@ -23,7 +23,7 @@ public record WritingSettings(
         @DefaultValue("50") @Min(1) int minWords,
         @DefaultValue("1000") @Min(1) int maxWords,
         @DefaultValue("10000") @Min(1) int maxChars,
-        @DefaultValue("20") @Min(1) @Max(25) int gradingTimeoutSeconds,
+        @DefaultValue("20") @Min(1) @Max(50) int gradingTimeoutSeconds,
         @DefaultValue("120") @Min(1) int staleGradingSeconds,
         @DefaultValue("20") @Min(1) int dailyGradingLimit,
         @DefaultValue("20") @Min(1) int premiumDailyGradingLimit,
