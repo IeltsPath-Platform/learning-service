@@ -2,12 +2,14 @@ package com.ieltspath.learning.application.curriculum.usecase;
 
 import com.ieltspath.learning.application.shared.port.CurriculumContent;
 import com.ieltspath.learning.application.curriculum.result.TopicResult;
+import com.ieltspath.learning.application.curriculum.service.TopicCompletion;
 import com.ieltspath.learning.application.shared.port.LearnerLock;
 import com.ieltspath.learning.application.shared.port.LearningContentClient;
 import com.ieltspath.learning.domain.curriculum.aggregate.LearnerCurriculum.TopicPlacement;
 import com.ieltspath.learning.domain.curriculum.aggregate.LearnerCurriculum;
 import com.ieltspath.learning.domain.curriculum.repository.LearnerCurriculumRepository;
 import com.ieltspath.learning.domain.curriculum.repository.LessonProgressRepository;
+import com.ieltspath.learning.domain.curriculum.vo.TopicStatus;
 import com.ieltspath.learning.domain.mastery.repository.KnowledgePointCatalogRepository;
 import com.ieltspath.learning.domain.mastery.vo.KnowledgePointCatalogEntry;
 import com.ieltspath.learning.domain.review.repository.ReviewItemRepository;
@@ -32,11 +34,13 @@ public class RefreshLearningTopicsUseCase {
     private final KnowledgePointCatalogRepository catalog;
     private final LessonProgressRepository lessons;
     private final ReviewItemRepository reviews;
+    private final TopicCompletion topicCompletion;
     private final TransactionTemplate transaction;
 
     public RefreshLearningTopicsUseCase(CurriculumContent content, LearnerLock lock,
                                         LearnerCurriculumRepository curricula, KnowledgePointCatalogRepository catalog,
                                         LessonProgressRepository lessons, ReviewItemRepository reviews,
+                                        TopicCompletion topicCompletion,
                                         PlatformTransactionManager transactionManager) {
         this.content = content;
         this.lock = lock;
@@ -44,6 +48,7 @@ public class RefreshLearningTopicsUseCase {
         this.catalog = catalog;
         this.lessons = lessons;
         this.reviews = reviews;
+        this.topicCompletion = topicCompletion;
         this.transaction = new TransactionTemplate(transactionManager);
     }
 
@@ -62,7 +67,30 @@ public class RefreshLearningTopicsUseCase {
      */
     public List<TopicResult> execute(UUID userId) {
         var sequence = fetchSequence();
+        var topics = transaction.execute(status -> apply(userId, sequence));
+        if (!passTopicsLeftWithoutTest(userId, topics)) return topics;
         return transaction.execute(status -> apply(userId, sequence));
+    }
+
+    /**
+     * A topic whose test was withdrawn after the learner finished its lessons is passed by those lessons, but no lesson
+     * is left to complete that would record it, so it is checked when the topics are read. The lessons are read from
+     * Content before the learner lock is taken. True when a topic was checked.
+     */
+    private boolean passTopicsLeftWithoutTest(UUID userId, List<TopicResult> topics) {
+        var finished = topics.stream()
+                .filter(topic -> !topic.hasTopicTest() && topic.status() == TopicStatus.IN_PROGRESS
+                        && topic.completedLessonCount() > 0
+                        && topic.completedLessonCount() >= topic.totalLessonCount())
+                .toList();
+        for (TopicResult topic : finished) {
+            var published = content.getTopicLessons(topic.topicId());
+            transaction.executeWithoutResult(status -> {
+                lock.lock(userId);
+                topicCompletion.onLessonCompleted(userId, topic.topicId(), published);
+            });
+        }
+        return !finished.isEmpty();
     }
 
     /** Applies a topic order read from Content to the learner's curriculum; database work only, under the learner lock. */
