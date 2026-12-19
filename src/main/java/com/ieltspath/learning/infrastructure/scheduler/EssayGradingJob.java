@@ -5,6 +5,7 @@ import com.ieltspath.events.assessment.EssayGradingCompletedV1;
 import com.ieltspath.events.assessment.EssayGradingRequestedV1;
 import com.ieltspath.learning.application.assessment.port.PlacementSpeakingJobStore;
 import com.ieltspath.learning.application.assessment.result.TestEssayGrade;
+import com.ieltspath.learning.application.shared.exception.LearningRequestException;
 import com.ieltspath.learning.application.shared.port.AccessClient;
 import com.ieltspath.learning.application.shared.port.LlmUsageQuota;
 import com.ieltspath.learning.application.writing.exception.WritingGradingException;
@@ -23,13 +24,18 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.stream.Collectors;
 
 /**
@@ -38,6 +44,7 @@ import java.util.stream.Collectors;
  * is recorded here: the test result Assessment publishes carries that. Each grading takes one unit of the learner's
  * daily allowance for test essays (kept apart from Writing practice) and gives it back when it produced no grade;
  * the essays of a mock exam take none, since the learner paid for the exam.
+ * The essays of one test are graded at the same time, after the allowance of all of them was taken in order.
  * A grading that fails is tried again with a growing delay, up to the configured number of attempts.
  */
 @Component
@@ -47,6 +54,13 @@ public class EssayGradingJob {
     /** The kind the daily allowance of test essays is counted under, apart from the Writing practice kind. */
     static final String USAGE_KIND = "ASSESSMENT_ESSAY";
     static final String DAILY_LIMIT_CODE = "DAILY_LIMIT_REACHED";
+    /** The code of a call refused before it reached the model, because too many calls were already running. */
+    private static final String BUSY_CODE = "AI_BUSY";
+    private static final List<Duration> BUSY_WAITS =
+            List.of(Duration.ofSeconds(2), Duration.ofSeconds(5), Duration.ofSeconds(10));
+    /** Waiting threads cost almost nothing, and the number of calls at once is limited by the model bulkhead. */
+    private static final ExecutorService GRADINGS = Executors.newThreadPerTaskExecutor(
+            Thread.ofVirtual().name("essay-grade-", 0).factory());
     private final EssayGradingJobStore jobs;
     private final EssayGrader grader;
     private final ObjectMapper json;
@@ -61,6 +75,7 @@ public class EssayGradingJob {
     private final int batchSize;
     private final int retrySeconds;
     private final int staleSeconds;
+    private final List<Duration> busyWaits;
 
     @Autowired
     public EssayGradingJob(EssayGradingJobStore jobs, EssayGrader grader, ObjectMapper json, LlmUsageQuota quota,
@@ -72,13 +87,13 @@ public class EssayGradingJob {
                            @Value("${learning.essay-grading.daily-limit:20}") int dailyLimit,
                            @Value("${learning.essay-grading.premium-daily-limit:40}") int premiumDailyLimit) {
         this(jobs, grader, json, quota, access, mockStarts, settings, Clock.systemUTC(), maxAttempts, batchSize,
-                retrySeconds, staleSeconds, dailyLimit, premiumDailyLimit);
+                retrySeconds, staleSeconds, dailyLimit, premiumDailyLimit, BUSY_WAITS);
     }
 
     EssayGradingJob(EssayGradingJobStore jobs, EssayGrader grader, ObjectMapper json, LlmUsageQuota quota,
                     AccessClient access, MockExamStartRepository mockStarts, WritingSettings settings, Clock clock,
                     int maxAttempts, int batchSize, int retrySeconds, int staleSeconds, int dailyLimit,
-                    int premiumDailyLimit) {
+                    int premiumDailyLimit, List<Duration> busyWaits) {
         this.jobs = jobs;
         this.grader = grader;
         this.json = json;
@@ -93,6 +108,7 @@ public class EssayGradingJob {
         this.batchSize = batchSize;
         this.retrySeconds = retrySeconds;
         this.staleSeconds = staleSeconds;
+        this.busyWaits = busyWaits;
     }
 
     @Scheduled(fixedDelayString = "${learning.essay-grading.poll-ms:5000}")
@@ -105,13 +121,24 @@ public class EssayGradingJob {
         try {
             EssayGradingRequestedV1 request =
                     json.readValue(job.payload(), EssayGradingRequestedV1.class);
-            List<TestEssayGrade> essays = new ArrayList<>();
-            Map<UUID, String> versions = new java.util.HashMap<>();
             Boolean[] premium = new Boolean[1];
             // A mock exam's two essays are part of what the learner paid for, so the daily allowance does not apply.
             boolean mockExam = mockStarts.findByAttemptId(request.data().attemptId()).isPresent();
+            // The allowance is taken one essay after the other, so the order of the essays decides who gets the last unit.
+            List<Admission> admissions = new ArrayList<>();
             for (var item : request.data().items()) {
-                essays.add(grade(job.userId(), item, versions, premium, mockExam));
+                admissions.add(admit(job.userId(), item, premium, mockExam));
+            }
+            List<CompletableFuture<Outcome>> started = admissions.stream().map(admission ->
+                    CompletableFuture.supplyAsync(() -> grade(job, admission), GRADINGS)).toList();
+            List<TestEssayGrade> essays = new ArrayList<>();
+            Map<UUID, String> versions = new HashMap<>();
+            for (var future : started) {
+                Outcome outcome = future.join();
+                essays.add(outcome.essay());
+                if (outcome.promptVersion() != null) {
+                    versions.put(outcome.essay().attemptItemId(), outcome.promptVersion());
+                }
             }
             String failure = essays.stream().map(TestEssayGrade::failureCode)
                     .filter(java.util.Objects::nonNull).findFirst().orElse(null);
@@ -141,35 +168,85 @@ public class EssayGradingJob {
         return Instant.now().plusSeconds(delay);
     }
 
-    private TestEssayGrade grade(UUID userId, EssayGradingRequestedV1.Item item, Map<UUID, String> versions,
-                                 Boolean[] premium, boolean mockExam) {
-        String essay = item.essayText();
-        int words = essay.strip().split("\\s+").length;
-        LocalDate day = null;
+    /**
+     * An essay that may be graded, or the reason it may not.
+     *
+     * @param day the day a unit of the allowance was taken for; null when none was taken
+     */
+    private record Admission(EssayGradingRequestedV1.Item item, int words, LocalDate day, String failureCode) {
+    }
+
+    private record Outcome(TestEssayGrade essay, String promptVersion) {
+    }
+
+    private Admission admit(UUID userId, EssayGradingRequestedV1.Item item, Boolean[] premium, boolean mockExam) {
+        int words = item.essayText().strip().split("\\s+").length;
         try {
-            if (!grader.available()) throw new WritingGradingException("NOT_CONFIGURED");
-            if (!mockExam) {
-                if (premium[0] == null) premium[0] = premium(userId);
-                LocalDate today = LocalDate.now(clock.withZone(ZoneId.of(settings.quotaTimezone())));
-                if (!quota.tryConsume(userId, today, USAGE_KIND, premium[0] ? premiumDailyLimit : dailyLimit)) {
-                    throw new WritingGradingException(DAILY_LIMIT_CODE);
-                }
-                // Only a unit that was really taken can be given back.
-                day = today;
+            if (!grader.available()) return new Admission(item, words, null, "NOT_CONFIGURED");
+            if (mockExam) return new Admission(item, words, null, null);
+            if (premium[0] == null) premium[0] = premium(userId);
+            LocalDate today = LocalDate.now(clock.withZone(ZoneId.of(settings.quotaTimezone())));
+            if (!quota.tryConsume(userId, today, USAGE_KIND, premium[0] ? premiumDailyLimit : dailyLimit)) {
+                return new Admission(item, words, null, DAILY_LIMIT_CODE);
             }
-            var graded = grader.grade(new EssayPrompt(item.questionVersionId(), item.stem(), item.task(),
-                    item.minWords(), item.passBand(), item.chartFacts(), null, List.of(), item.knowledgePointIds()),
-                    essay);
+            return new Admission(item, words, today, null);
+        } catch (RuntimeException failure) {
+            return new Admission(item, words, null, "GRADING_FAILED");
+        }
+    }
+
+    /** Never throws a {@link RuntimeException}: one essay that fails must not lose the grade of the other. */
+    private Outcome grade(PlacementSpeakingJobStore.Job job, Admission admission) {
+        if (admission.failureCode() != null) return failed(admission, admission.failureCode());
+        var item = admission.item();
+        try {
+            var graded = gradeWhenFree(job, item);
             WritingGrade grade = graded.grade();
-            versions.put(item.attemptItemId(), graded.promptVersion());
             Boolean passed = item.passBand() == null || grade.overallBand() == null ? null
                     : grade.overallBand().compareTo(item.passBand()) >= 0;
-            return new TestEssayGrade(item.attemptItemId(), item.task(), words, passed, essay, grade, null);
+            return new Outcome(new TestEssayGrade(item.attemptItemId(), item.task(), admission.words(), passed,
+                    item.essayText(), grade, null), graded.promptVersion());
         } catch (RuntimeException failure) {
             // A call that produced no grade gives its unit back, so a model fault never costs the learner's day.
-            if (day != null) releaseQuota(userId, day);
-            String code = failure instanceof WritingGradingException grading ? grading.getCode() : "GRADING_FAILED";
-            return new TestEssayGrade(item.attemptItemId(), item.task(), words, null, essay, null, code);
+            if (admission.day() != null) releaseQuota(job.userId(), admission.day());
+            return failed(admission, failure instanceof WritingGradingException grading ? grading.getCode()
+                    : "GRADING_FAILED");
+        }
+    }
+
+    private static Outcome failed(Admission admission, String code) {
+        var item = admission.item();
+        return new Outcome(new TestEssayGrade(item.attemptItemId(), item.task(), admission.words(), null,
+                item.essayText(), null, code), null);
+    }
+
+    /**
+     * Asks again after a short wait when the call was refused because too many were running. The job itself is not tried
+     * again once another essay of the test was graded, so without this a moment of load would hand the essay to an examiner.
+     */
+    private EssayGrader.GradedEssay gradeWhenFree(PlacementSpeakingJobStore.Job job, EssayGradingRequestedV1.Item item) {
+        var prompt = new EssayPrompt(item.questionVersionId(), item.stem(), item.task(), item.minWords(), item.passBand(),
+                item.chartFacts(), null, List.of(), item.knowledgePointIds());
+        for (int tries = 0; ; tries++) {
+            try {
+                return grader.grade(prompt, item.essayText());
+            } catch (LearningRequestException refused) {
+                if (!BUSY_CODE.equals(refused.getCode())) throw refused;
+                boolean last = tries >= busyWaits.size();
+                log.warn("Essay grading refused, the model is busy: eventId={}, attemptItemId={}, try={}, givenUp={}",
+                        job.eventId(), item.attemptItemId(), tries + 1, last);
+                if (last) throw refused;
+                pause(busyWaits.get(tries), refused);
+            }
+        }
+    }
+
+    private static void pause(Duration wait, LearningRequestException refused) {
+        try {
+            Thread.sleep(wait);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw refused;
         }
     }
 

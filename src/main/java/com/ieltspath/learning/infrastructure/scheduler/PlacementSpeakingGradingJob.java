@@ -35,12 +35,21 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
 
 /** Claims durable placement Speaking jobs, calling storage, Azure and the LLM only after the claim transaction ends. */
 @Component
 @EnableScheduling
 public class PlacementSpeakingGradingJob {
     private static final Logger log = LoggerFactory.getLogger(PlacementSpeakingGradingJob.class);
+    /** Waiting threads cost almost nothing; the settings and the Azure client limit how many analyses run at once. */
+    private static final ExecutorService ANALYSES=Executors.newThreadPerTaskExecutor(
+            Thread.ofVirtual().name("placement-speaking-analyse-",0).factory());
     private final PlacementSpeakingJobStore jobs;
     private final ObjectStorage storage;
     private final SpeechAnalysisClient speech;
@@ -76,13 +85,13 @@ public class PlacementSpeakingGradingJob {
             SpeakingGradingRequestedV1 request=json.readValue(job.payload(),SpeakingGradingRequestedV1.class);
             if(!speech.available() || !grader.available()) throw new IllegalStateException("NOT_CONFIGURED");
             var rubric=content.getActiveRubric("SPEAKING");
-            List<SpeechAnalysis> analyses=new ArrayList<>();
+            var items=request.data().items();
+            List<SpeechAnalysis> analyses=analyze(job.eventId(),items);
             List<SpeakingGradingInput.Answer> answers=new ArrayList<>();
-            for(var item:request.data().items()) {
-                byte[] wav=download(item.objectKey());
-                SpeechAnalysis analysis=speech.analyze(wav,null);
-                analyses.add(analysis);
-                answers.add(new SpeakingGradingInput.Answer(item.partNo(),item.questionNo(),item.question(),analysis));
+            for(int index=0;index<items.size();index++) {
+                var item=items.get(index);
+                answers.add(new SpeakingGradingInput.Answer(item.partNo(),item.questionNo(),item.question(),
+                        analyses.get(index)));
             }
             if (!analyses.isEmpty() && analyses.stream().allMatch(SpeechAnalysis::isEmpty)) {
                 publish(job,"FAILED","NO_SPEECH",null,null,null);
@@ -103,6 +112,52 @@ public class PlacementSpeakingGradingJob {
             } else {
                 publish(job,"FAILED",code,null,null,null);
             }
+        }
+    }
+
+    /**
+     * The analyses of all recordings, in the order of the items. They run at the same time ({@code analysisParallelism} at
+     * once, and the Azure client's own cap bounds all analyses together). Every one is waited for, so none is left running
+     * unseen. The failure reported is the first in item order, with its own type, because the failure code is read from it.
+     */
+    private List<SpeechAnalysis> analyze(UUID eventId,List<SpeakingGradingRequestedV1.Item> items) {
+        Semaphore atOnce=new Semaphore(settings.analysisParallelism());
+        List<CompletableFuture<SpeechAnalysis>> started=new ArrayList<>();
+        for(var item:items) {
+            started.add(CompletableFuture.supplyAsync(() -> analyzeOne(eventId,item,atOnce),ANALYSES));
+        }
+        List<SpeechAnalysis> analyses=new ArrayList<>();
+        RuntimeException failure=null;
+        for(var future:started) {
+            try {
+                analyses.add(future.join());
+            } catch(CompletionException exception) {
+                RuntimeException cause=exception.getCause() instanceof RuntimeException runtime?runtime:exception;
+                if(failure==null)failure=cause; else if(failure!=cause)failure.addSuppressed(cause);
+            }
+        }
+        if(failure!=null)throw failure;
+        return analyses;
+    }
+
+    private SpeechAnalysis analyzeOne(UUID eventId,SpeakingGradingRequestedV1.Item item,Semaphore atOnce) {
+        atOnce.acquireUninterruptibly();
+        try {
+            byte[] wav=download(item.objectKey());
+            long begun=System.nanoTime();
+            String outcome="failed";
+            try {
+                SpeechAnalysis analysis=speech.analyze(wav,null);
+                outcome="ok";
+                return analysis;
+            } finally {
+                // The time includes waiting for a free place in the Azure client.
+                log.info("Placement speech analysis done: eventId={}, part={}, question={}, audioBytes={}, analysisMs={}, outcome={}",
+                        eventId,item.partNo(),item.questionNo(),wav==null?0:wav.length,
+                        TimeUnit.NANOSECONDS.toMillis(System.nanoTime()-begun),outcome);
+            }
+        } finally {
+            atOnce.release();
         }
     }
 
