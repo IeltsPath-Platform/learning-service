@@ -6,6 +6,9 @@ import org.junit.jupiter.api.Test;
 
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
+import java.time.Duration;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -53,6 +56,46 @@ class AzureSpeechClientTest {
 
         assertEquals("RECORDING_FORMAT_UNSUPPORTED", failure.getMessage());
         assertFalse(failure.isRetryable());
+    }
+
+    @Test
+    void aRequestRefusedAsOneTooManyIsSentAgainUntilItIsAccepted() {
+        var sent = new AtomicInteger();
+
+        String result = AzureSpeechClient.whenAccepted(() -> {
+            if (sent.incrementAndGet() < 3) throw new AzureSpeechClient.TooManyRequestsException();
+            return "heard";
+        }, List.of(Duration.ZERO, Duration.ZERO));
+
+        assertEquals("heard", result);
+        assertEquals(3, sent.get());
+    }
+
+    @Test
+    void aRequestThatStaysRefusedFailsAsRetryableAfterTheLastWait() {
+        var sent = new AtomicInteger();
+
+        SpeechUnavailableException failure = assertThrows(SpeechUnavailableException.class,
+                () -> AzureSpeechClient.whenAccepted(() -> {
+                    sent.incrementAndGet();
+                    throw new AzureSpeechClient.TooManyRequestsException();
+                }, List.of(Duration.ZERO, Duration.ZERO)));
+
+        assertEquals("SPEECH_UNAVAILABLE_TooManyRequests", failure.getMessage());
+        assertTrue(failure.isRetryable());
+        assertEquals(3, sent.get());
+    }
+
+    @Test
+    void anyOtherFailureIsNotSentAgain() {
+        var sent = new AtomicInteger();
+
+        assertThrows(SpeechUnavailableException.class, () -> AzureSpeechClient.whenAccepted(() -> {
+            sent.incrementAndGet();
+            throw new SpeechUnavailableException("SPEECH_TIMEOUT", true);
+        }, List.of(Duration.ZERO)));
+
+        assertEquals(1, sent.get());
     }
 
     @Test

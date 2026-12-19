@@ -27,6 +27,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
+import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
@@ -34,15 +35,19 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Semaphore;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Supplier;
 
 /**
  * Analyses one recording with Azure Speech in a single continuous run, without a reference text: the transcript and the
  * pronunciation scores come back together, for a recording of any length. The recording is pushed through a stream, so
  * nothing with the learner's voice is written to disk. Every failure is a {@link SpeechUnavailableException}; the codes
- * name the cause and the {@code retryable} flag says whether trying again can help. Retrying is the caller's job.
+ * name the cause and the {@code retryable} flag says whether trying again can help. Retrying is the caller's job, except
+ * for a request the service refused because too many were running: that one is sent again here after a short wait, since a
+ * caller would have to analyse every recording of the submission again.
  *
  * <p>This is not wrapped in {@code ResilientCall}: that guards HTTP calls made through Spring, and the SDK opens its own
  * connection. What it needs instead is a cap on analyses at once ({@code maxConcurrent}), because the service limits
@@ -62,6 +67,10 @@ public class AzureSpeechClient implements SpeechAnalysisClient {
     private static final List<String> IDENTIFIED_LANGUAGES = List.of("en-US", "vi-VN");
     /** Identification looks at the start of the recording only, so only the first seconds are sent for it. */
     private static final int IDENTIFICATION_BYTES = WavFormat.SAMPLE_RATE * 2 * 10;
+
+    /** The waits before a request refused as one too many is sent again. The analysis keeps its slot meanwhile. */
+    private static final List<Duration> REFUSED_WAITS = List.of(Duration.ofSeconds(1), Duration.ofSeconds(2),
+            Duration.ofSeconds(4), Duration.ofSeconds(8), Duration.ofSeconds(15));
 
     private final AzureSpeechSettings settings;
     private final AzureSpeechResultParser parser;
@@ -95,10 +104,48 @@ public class AzureSpeechClient implements SpeechAnalysisClient {
         String language = locale == null || locale.isBlank() ? settings.locale() : locale;
         acquireSlot();
         try {
-            String spoken = identifyLanguage(pcm);
-            return parser.parse("[" + String.join(",", recognize(pcm, language)) + "]").withLanguage(spoken);
+            String spoken = identified(pcm);
+            List<String> heard = whenAccepted(() -> recognize(pcm, language), REFUSED_WAITS);
+            return parser.parse("[" + String.join(",", heard) + "]").withLanguage(spoken);
         } finally {
             slots.release();
+        }
+    }
+
+    /** The language of the recording; unknown, not a failure, when the service keeps refusing the request. */
+    private String identified(byte[] pcm) {
+        try {
+            return whenAccepted(() -> identifyLanguage(pcm), REFUSED_WAITS);
+        } catch (TooManyRequestsException refused) {
+            return null;
+        }
+    }
+
+    /** The service refused a request because the resource had too many running. */
+    static final class TooManyRequestsException extends SpeechUnavailableException {
+        private static final long serialVersionUID = 1L;
+
+        TooManyRequestsException() {
+            super("SPEECH_UNAVAILABLE_" + CancellationErrorCode.TooManyRequests.name(), true);
+        }
+    }
+
+    /** Makes the request, and makes it again after each wait while the service refuses it as one too many. */
+    static <T> T whenAccepted(Supplier<T> request, List<Duration> waits) {
+        for (int tries = 0; ; tries++) {
+            try {
+                return request.get();
+            } catch (TooManyRequestsException refused) {
+                if (tries >= waits.size()) throw refused;
+                // Requests refused together must not come back together, so each wait is up to half as long again.
+                long millis = waits.get(tries).toMillis();
+                try {
+                    Thread.sleep(millis + ThreadLocalRandom.current().nextLong(millis / 2 + 1));
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    throw new SpeechUnavailableException("SPEECH_INTERRUPTED", true);
+                }
+            }
         }
     }
 
@@ -132,9 +179,11 @@ public class AzureSpeechClient implements SpeechAnalysisClient {
             var result = recognizer.recognizeOnceAsync().get(settings.timeoutSeconds(), TimeUnit.SECONDS);
             if (result.getReason() != ResultReason.RecognizedSpeech) {
                 // Why it gave no answer: a refusal names its code (such as too many requests), no match means no speech was heard.
-                String why = result.getReason() == ResultReason.Canceled
-                        ? "Canceled/" + CancellationDetails.fromResult(result).getErrorCode() : result.getReason().name();
-                log.info("Speech language not identified: {}", why);
+                CancellationErrorCode refusal = result.getReason() == ResultReason.Canceled
+                        ? CancellationDetails.fromResult(result).getErrorCode() : null;
+                log.info("Speech language not identified: {}",
+                        refusal == null ? result.getReason().name() : "Canceled/" + refusal);
+                if (refusal == CancellationErrorCode.TooManyRequests) throw new TooManyRequestsException();
                 return null;
             }
             String identified = AutoDetectSourceLanguageResult.fromResult(result).getLanguage();
@@ -143,6 +192,8 @@ public class AzureSpeechClient implements SpeechAnalysisClient {
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
             throw new SpeechUnavailableException("SPEECH_INTERRUPTED", true);
+        } catch (TooManyRequestsException refused) {
+            throw refused;
         } catch (ExecutionException | TimeoutException | RuntimeException | LinkageError failure) {
             // Only the type is logged: the message of an SDK error can carry detail of the request.
             log.warn("Speech language identification skipped: {}", failure.getClass().getSimpleName());
@@ -213,6 +264,7 @@ public class AzureSpeechClient implements SpeechAnalysisClient {
 
     private SpeechUnavailableException failureOf(CancellationErrorCode code) {
         log.warn("Speech analysis refused: code={}", code);
+        if (code == CancellationErrorCode.TooManyRequests) return new TooManyRequestsException();
         return PERMANENT.contains(code) ? new SpeechUnavailableException("SPEECH_REJECTED_" + code.name(), false)
                 : new SpeechUnavailableException("SPEECH_UNAVAILABLE_" + code.name(), true);
     }
