@@ -12,7 +12,10 @@ import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
-/** Chooses the active error represented by the weakest child of a parent knowledge point. */
+/**
+ * Chooses the active error represented by the weakest child of a parent knowledge point. A child without enough data is
+ * not judged yet, and a child in MAINTAIN is an error the learner has overcome, so neither is the parent's main error.
+ */
 public final class MainErrorRule {
     private MainErrorRule() {}
 
@@ -23,7 +26,7 @@ public final class MainErrorRule {
         return trapProfiles.stream()
                 .filter(profile -> traps.parentByTrapKp().get(profile.knowledgePointId()) != null
                         && traps.parentByTrapKp().get(profile.knowledgePointId()).equals(parentKp))
-                .filter(profile -> profile.tier() != MasteryTier.INSUFFICIENT)
+                .filter(profile -> profile.tier() == MasteryTier.PRIORITY || profile.tier() == MasteryTier.CONSOLIDATE)
                 .filter(profile -> codeByTrap.containsKey(profile.knowledgePointId()))
                 .min(Comparator.comparingDouble(MasteryProfile::mastery)
                         .thenComparing(profile -> codeByTrap.get(profile.knowledgePointId())))

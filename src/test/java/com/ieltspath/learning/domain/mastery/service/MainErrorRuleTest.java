@@ -37,7 +37,17 @@ class MainErrorRuleTest {
         var profiles = List.of(profile(HIGHER, .4, MasteryTier.PRIORITY), profile(LOWER, .2, MasteryTier.PRIORITY));
         assertThat(MainErrorRule.mainErrorCode(PARENT, profiles, traps)).contains("Z_ERROR");
 
-        profiles = List.of(profile(LOWER, .2, MasteryTier.PRIORITY), profile(HIGHER, .2, MasteryTier.MAINTAIN));
+        profiles = List.of(profile(LOWER, .2, MasteryTier.PRIORITY), profile(HIGHER, .2, MasteryTier.PRIORITY));
+        assertThat(MainErrorRule.mainErrorCode(PARENT, profiles, traps)).contains("A_ERROR");
+    }
+
+    @Test
+    void ignoresOvercomeErrorsButKeepsConsolidating() {
+        var traps = traps(Map.of("Z_ERROR", LOWER, "A_ERROR", HIGHER), Map.of(LOWER, PARENT, HIGHER, PARENT));
+        assertThat(MainErrorRule.mainErrorCode(PARENT, List.of(profile(LOWER, .85, MasteryTier.MAINTAIN)), traps))
+                .isEmpty();
+
+        var profiles = List.of(profile(LOWER, .85, MasteryTier.MAINTAIN), profile(HIGHER, .7, MasteryTier.CONSOLIDATE));
         assertThat(MainErrorRule.mainErrorCode(PARENT, profiles, traps)).contains("A_ERROR");
     }
 

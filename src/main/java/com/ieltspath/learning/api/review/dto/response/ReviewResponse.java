@@ -2,6 +2,7 @@ package com.ieltspath.learning.api.review.dto.response;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.ieltspath.learning.application.curriculum.result.LessonResult;
+import com.ieltspath.learning.application.mastery.result.ErrorTrapResult;
 import com.ieltspath.learning.application.review.result.ReviewResult;
 import com.ieltspath.learning.domain.shared.vo.LearningSkill;
 
@@ -18,7 +19,8 @@ public record ReviewResponse(UUID reviewId, String reviewStatus, UUID lessonId, 
                              String theoryScope, int failedSets, Integer maxFailedSets,
                              List<LessonResponse.Question> quickCheck, String state, UUID diagnosticSessionId,
                              List<UUID> waitingOnReviewIds, boolean blocking, String triggerKind,
-                             @JsonInclude(JsonInclude.Include.NON_NULL) ReviewResult.WritingReview writing) {
+                             @JsonInclude(JsonInclude.Include.NON_NULL) ReviewResult.WritingReview writing,
+                             @JsonInclude(JsonInclude.Include.NON_NULL) ErrorTrapResult errorTrap) {
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record ReviewSet(UUID reviewSetId, UUID packageId, UUID packageVersionId, String passage, Audio audio,
                             List<LessonResponse.Question> questions) {}
@@ -35,7 +37,7 @@ public record ReviewResponse(UUID reviewId, String reviewStatus, UUID lessonId, 
                 result.knowledgePointId(), result.skill(), result.stage(), result.theoryReason(), result.theoryScope(),
                 result.failedSets(), result.maxFailedSets(), questions(result.quickCheck()), result.state(),
                 result.diagnosticSessionId(), result.waitingOnReviewIds(), result.blocking(), result.triggerKind(),
-                result.writing());
+                result.writing(), result.errorTrap());
     }
 
     public static List<LessonResponse.Question> questions(List<LessonResult.Question> questions) {

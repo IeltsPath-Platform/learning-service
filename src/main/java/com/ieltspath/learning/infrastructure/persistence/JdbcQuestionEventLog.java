@@ -169,6 +169,17 @@ public class JdbcQuestionEventLog implements QuestionEventLog {
         return recent;
     }
 
+    @Override
+    public List<ErrorOccurrence> errorOccurrences(UUID userId, QuestionEventSource excludedSource) {
+        return jdbc.query("""
+                SELECT error_code, count(*) AS times_made, max(occurred_at) AS last_at
+                FROM question_attempt_events
+                WHERE user_id = ? AND error_code IS NOT NULL AND source <> ?
+                GROUP BY error_code
+                """, (row, index) -> new ErrorOccurrence(row.getString("error_code"), row.getInt("times_made"),
+                row.getTimestamp("last_at").toInstant()), userId, excludedSource.value());
+    }
+
     private static Set<UUID> union(Set<UUID> first, Set<UUID> second) {
         Set<UUID> all = new HashSet<>(first);
         all.addAll(second);

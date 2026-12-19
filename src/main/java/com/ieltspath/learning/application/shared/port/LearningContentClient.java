@@ -95,11 +95,19 @@ public interface LearningContentClient
     /**
      * {@code modelDefinition} is the English definition shown to the grader model, null when Content has none.
      * {@code writingTasks} lists TASK_1 or TASK_2; an empty list (also what an older Content sends) means both tasks.
+     * {@code skills} are the skills the code applies to (READING, LISTENING, WRITING, SPEAKING); empty when Content sends none.
      */
     record ErrorType(String code, String name, String category, int severity, String fixHint, UUID knowledgePointId,
-                     String modelDefinition, List<String> writingTasks, Boolean modelSelectable) {
+                     String modelDefinition, List<String> writingTasks, Boolean modelSelectable, List<String> skills) {
         public ErrorType {
             writingTasks = writingTasks == null ? List.of() : List.copyOf(writingTasks);
+            skills = skills == null ? List.of() : List.copyOf(skills);
+        }
+
+        public ErrorType(String code, String name, String category, int severity, String fixHint, UUID knowledgePointId,
+                         String modelDefinition, List<String> writingTasks, Boolean modelSelectable) {
+            this(code, name, category, severity, fixHint, knowledgePointId, modelDefinition, writingTasks, modelSelectable,
+                    List.of());
         }
 
         /** An older Content that does not send the flag leaves it null, which reads as selectable. */

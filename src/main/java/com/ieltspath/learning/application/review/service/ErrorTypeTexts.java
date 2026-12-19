@@ -10,6 +10,7 @@ import org.springframework.stereotype.Service;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
@@ -66,10 +67,19 @@ public class ErrorTypeTexts {
         if (errorTypes == null) return Map.of();
         return errorTypes.stream().filter(type -> type != null && type.code() != null)
                 .collect(Collectors.toMap(LearningContentClient.ErrorType::code,
-                        type -> new Text(type.name(), type.fixHint()), (first, ignored) -> first));
+                        type -> new Text(type.name(), type.fixHint(), type.skills()), (first, ignored) -> first));
     }
 
     private record Entry(Map<String, Text> texts, Instant until) {}
 
-    public record Text(String name, String fixHint) {}
+    /** {@code skills} are the skills the code applies to, empty when Content does not say. */
+    public record Text(String name, String fixHint, List<String> skills) {
+        public Text {
+            skills = skills == null ? List.of() : List.copyOf(skills);
+        }
+
+        public Text(String name, String fixHint) {
+            this(name, fixHint, List.of());
+        }
+    }
 }

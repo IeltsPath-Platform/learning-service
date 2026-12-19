@@ -48,6 +48,14 @@ public interface QuestionEventLog {
     /** The latest {@code perPoint} events of each point, newest first. */
     Map<UUID, List<RecentEvent>> recentByKnowledgePoint(UUID userId, Collection<UUID> knowledgePointIds, int perPoint);
 
+    /**
+     * Every error code the learner has recorded, with how many answers carried it and when it last did, over all sources
+     * except {@code excludedSource}. Repeated attempts count: a mistake made again is what makes it recurring.
+     */
+    List<ErrorOccurrence> errorOccurrences(UUID userId, QuestionEventSource excludedSource);
+
+    record ErrorOccurrence(String code, int count, Instant lastAt) {}
+
     /** {@code errors} are the most frequent error codes first, at most three. */
     record EventStats(Long medianDurationMs, List<ErrorCount> errors) {
         public EventStats {
