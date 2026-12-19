@@ -22,6 +22,12 @@ public class CourseScoreController {
         this.score = score;
     }
 
+    @GetMapping("/course-tests/{attemptId}/feedback")
+    @PreAuthorize("hasRole('CUSTOMER')")
+    public GetCourseScoreUseCase.FinalTestFeedback feedback(@PathVariable("attemptId") UUID attemptId) {
+        return score.feedback(currentUser.requireUserId(), attemptId);
+    }
+
     /** The caller's own score in the course; the learner is never a request parameter. */
     @GetMapping("/courses/{courseId}/score")
     @PreAuthorize("hasRole('CUSTOMER')")

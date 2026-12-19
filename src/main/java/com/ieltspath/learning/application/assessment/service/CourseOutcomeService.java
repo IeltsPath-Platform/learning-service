@@ -77,7 +77,7 @@ public class CourseOutcomeService {
 
     /**
      * Decides the course once a course test is consumed. The course test works as a topic test does: at 70% or more the
-     * course is passed; otherwise the learner gets remediation, and may retest when its reviews are done. The weighted
+     * course is passed; otherwise the learner gets remediation, and may retest immediately. The weighted
      * total is stored with the outcome as its component scores.
      */
     public void afterCourseTest(UUID userId, UUID courseId, UUID attemptId, Set<UUID> wrongKnowledgePoints) {

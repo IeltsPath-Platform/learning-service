@@ -1,6 +1,7 @@
 package com.ieltspath.learning.application.assessment.usecase;
 
 import com.ieltspath.learning.application.assessment.result.CourseScoreResult;
+import com.ieltspath.learning.application.assessment.port.CourseScoreData;
 import com.ieltspath.learning.application.assessment.service.CourseScoreService;
 import com.ieltspath.learning.application.curriculum.service.CourseMilestones;
 import com.ieltspath.learning.application.shared.exception.LearningRequestException;
@@ -24,13 +25,14 @@ public class GetCourseScoreUseCase {
     private final LearnerCurriculumRepository curricula;
     private final CourseScoreConfigRepository configs;
     private final CourseScoreService scores;
+    private final CourseScoreData data;
     private final CourseMilestones milestones;
     private final CourseOutcomeRepository outcomes;
     private final RemediationFlagRepository flags;
     private final TransactionTemplate reading;
 
     public GetCourseScoreUseCase(LearnerCurriculumRepository curricula, CourseScoreConfigRepository configs,
-                                 CourseScoreService scores, CourseOutcomeRepository outcomes,
+                                 CourseScoreService scores, CourseScoreData data, CourseOutcomeRepository outcomes,
                                  RemediationFlagRepository flags, CourseMilestones milestones,
                                  PlatformTransactionManager transactionManager) {
         this.reading = new TransactionTemplate(transactionManager);
@@ -39,6 +41,7 @@ public class GetCourseScoreUseCase {
         this.curricula = curricula;
         this.configs = configs;
         this.scores = scores;
+        this.data = data;
         this.outcomes = outcomes;
         this.flags = flags;
     }
@@ -53,6 +56,18 @@ public class GetCourseScoreUseCase {
         if (!known) throw new LearningRequestException(404, "COURSE_NOT_FOUND", "Không tìm thấy khóa học.");
         int milestoneCount = milestones.countForRequest(courseId);
         return reading.execute(status -> score(userId, courseId, milestoneCount));
+    }
+
+    public record FinalTestFeedback(UUID courseId, List<String> topErrorCodes, UUID reviewId) {}
+
+    public FinalTestFeedback feedback(UUID userId, UUID attemptId) {
+        return reading.execute(status -> {
+            var review = data.finalTestReview(userId, attemptId).orElseThrow(() ->
+                    new LearningRequestException(404, "COURSE_TEST_RESULT_NOT_FOUND",
+                            "Chưa tìm thấy kết quả thi cuối khóa."));
+            var errors = data.topErrors(userId, attemptId, 5).stream().map(CourseScoreData.ErrorCount::code).toList();
+            return new FinalTestFeedback(review.courseId(), errors, review.reviewId());
+        });
     }
 
     private CourseScoreResult score(UUID userId, UUID courseId, int milestoneCount) {

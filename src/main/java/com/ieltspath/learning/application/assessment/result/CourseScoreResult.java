@@ -7,7 +7,7 @@ import java.util.UUID;
 /**
  * A learner's score in a course. Values are fractions of 1; a component is null when the course does not have it.
  * {@code status}: {@code IN_PROGRESS} before any course test, {@code PASSED} (the stored decision, not recalculated),
- * {@code REMEDIATION} while the reviews from the last course test are open, {@code RETEST_READY} once they are done.
+ * {@code REMEDIATION} while the reviews from the last course test are open, {@code RETEST_READY} once they are done. Both statuses allow a retest.
  * Until the course is passed, {@code total} follows the current configuration. {@code topErrorCodes} are the most frequent
  * errors of the last course test. {@code weights} are the ones applied now, after sharing out a missing component.
  */

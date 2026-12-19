@@ -147,10 +147,9 @@ class CourseOutcomeIntegrationTest {
         assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM course_progress WHERE user_id = ?",
                 Integer.class, user));
         assertTrue(remediation.remediation().stream().anyMatch(flag -> flag.kind().equals("POST_COURSE") && flag.open()));
-        assertEquals("REMEDIATION_REQUIRED", assertThrows(LearningRequestException.class,
-                () -> assignCourseTest.execute(user, COURSE)).getCode());
+        assertEquals(PACKAGE_B, assignCourseTest.execute(user, COURSE).packageId());
 
-        // The supplementary work is done: the learner may retest with another code.
+        // Finishing the optional review keeps the already assigned retest.
         jdbc.update("UPDATE review_items SET status = 'DONE' WHERE id = ?", review);
         assertEquals("RETEST_READY", score.execute(user, COURSE).status());
         assertEquals(PACKAGE_B, assignCourseTest.execute(user, COURSE).packageId());
@@ -195,6 +194,7 @@ class CourseOutcomeIntegrationTest {
         CourseScoreResult remediation = score.execute(user, COURSE);
         assertEquals("RETEST_READY", remediation.status());
         assertEquals(0.84, remediation.total(), 1e-9);
+        assertEquals(PACKAGE_B, assignCourseTest.execute(user, COURSE).packageId());
         assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM course_progress WHERE user_id = ? "
                 + "AND passed_at IS NOT NULL", Integer.class, user));
     }
@@ -286,13 +286,18 @@ class CourseOutcomeIntegrationTest {
         topicTest(TOPIC_ONE, TOPIC_ONE_PACKAGE, TOPIC_ONE_VERSION, 4, 4);
         topicTest(TOPIC_TWO, TOPIC_TWO_PACKAGE, TOPIC_TWO_VERSION, 4, 4);
         assignCourseTest.execute(user, COURSE);
-        courseTest(VERSION_A, 0, 12);
+        var attempt = courseTest(VERSION_A, 0, 12);
+        var feedback = score.feedback(user, attempt);
+        assertEquals(COURSE, feedback.courseId());
+        assertNotNull(feedback.reviewId());
+        assertEquals(List.of("READING_DETAIL"), feedback.topErrorCodes());
+        assertEquals(404, assertThrows(LearningRequestException.class,
+                () -> score.feedback(UUID.randomUUID(), attempt)).getStatus());
 
         assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM review_items WHERE user_id = ? "
                 + "AND knowledge_point_id = ? AND status = 'PENDING' AND blocking", Integer.class, user, wrongPoint));
         assertEquals("REMEDIATION", score.execute(user, COURSE).status());
-        assertEquals("REMEDIATION_REQUIRED", assertThrows(LearningRequestException.class,
-                () -> assignCourseTest.execute(user, COURSE)).getCode());
+        assertEquals(PACKAGE_B, assignCourseTest.execute(user, COURSE).packageId());
     }
     private TopicStatus status(UUID topic) {
         return refresh.execute(user).stream().filter(item -> item.topicId().equals(topic)).findFirst().orElseThrow()
@@ -306,17 +311,19 @@ class CourseOutcomeIntegrationTest {
         applyResult.execute(result("TOPIC_GATE", versionId, correct, total));
     }
 
-    private void courseTest(UUID versionId, int correct, int total) {
+    private UUID courseTest(UUID versionId, int correct, int total) {
         jdbc.update("UPDATE course_test_assignments SET assigned_at = ? WHERE user_id = ? AND consumed_at IS NULL",
                 Timestamp.from(COMPLETED.minusSeconds(60)), user);
-        applyResult.execute(result("COURSE_GATE", versionId, correct, total));
+        var event = result("COURSE_GATE", versionId, correct, total);
+        applyResult.execute(event);
+        return event.attemptId();
     }
 
     private AssessmentResult result(String type, UUID versionId, int correct, int total) {
         List<ItemResult> items = java.util.stream.IntStream.range(0, total).mapToObj(index -> new ItemResult(
                 UUID.randomUUID(), UUID.randomUUID(), index < correct,
                 index < correct ? BigDecimal.ONE : BigDecimal.ZERO, BigDecimal.ONE,
-                List.of(new KnowledgePointJudgment(wrongPoint, null)))).toList();
+                List.of(new KnowledgePointJudgment(wrongPoint, null)), null, index < correct ? null : "READING_DETAIL")).toList();
         return new AssessmentResult(UUID.randomUUID(), user, versionId, UUID.randomUUID(), UUID.randomUUID(), 1, type,
                 COMPLETED, items);
     }
