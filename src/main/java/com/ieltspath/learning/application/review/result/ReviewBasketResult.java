@@ -25,8 +25,9 @@ public record ReviewBasketResult(List<RequiredItem> required, List<OptionalItem>
         due = List.copyOf(due);
         weak = List.copyOf(weak);
     }
+    /** {@code tier} and {@code mastery} are null when the learner has no evidence of the point yet. */
     public record RequiredItem(UUID reviewId, UUID knowledgePointId, String code, String name, UUID lessonId,
-                               LearningSkill skill) {}
+                               LearningSkill skill, String tier, Double mastery) {}
 
     /**
      * {@code reason} is {@code CONSOLIDATE}, {@code DUE}, the pending review's trigger kind in {@code weak}, or

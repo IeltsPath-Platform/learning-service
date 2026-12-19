@@ -187,6 +187,8 @@ class ReviewBasketIntegrationTest {
                 .map(ReviewBasketResult.RequiredItem::knowledgePointId).toList());
         assertEquals(blockingId, result.required().getFirst().reviewId());
         assertEquals("PRIORITY_ME", result.required().getFirst().code());
+        assertEquals("PRIORITY", result.required().getFirst().tier());
+        assertEquals(0.2, result.required().getFirst().mastery());
 
         assertEquals(List.of(kpConsolidate), result.consolidate().stream()
                 .map(ReviewBasketResult.OptionalItem::knowledgePointId).toList());
@@ -201,6 +203,19 @@ class ReviewBasketIntegrationTest {
         assertFalse(result.due().getFirst().hasUnrevealedSet(), "Content has no unseen set for this point");
         assertFalse(result.consolidate().stream().anyMatch(item -> item.knowledgePointId().equals(kpLater)),
                 "a maintained point that is not due yet is not in the basket");
+    }
+
+    @Test
+    void aRequiredPointWithoutAProfileHasNoTierOrMastery() {
+        UUID user = learner();
+        jdbc.update("DELETE FROM kp_mastery_profiles WHERE user_id = ? AND knowledge_point_id = ?", user, kpPriority);
+        review(user, kpPriority, true);
+
+        var required = basket.execute(user).required().getFirst();
+
+        assertEquals(kpPriority, required.knowledgePointId());
+        assertNull(required.tier());
+        assertNull(required.mastery());
     }
 
     private void review(UUID user, UUID point, boolean blocking) {

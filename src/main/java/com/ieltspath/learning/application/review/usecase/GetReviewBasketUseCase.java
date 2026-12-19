@@ -83,7 +83,8 @@ public class GetReviewBasketUseCase {
         // A point with a blocking review is listed as required, not offered again as an optional one.
         Set<UUID> blockedPoints = new HashSet<>();
         blocking.forEach(review -> blockedPoints.add(review.knowledgePointId()));
-        List<MasteryProfile> candidates = profiles.findAll(userId).stream()
+        List<MasteryProfile> learnerProfiles = profiles.findAll(userId);
+        List<MasteryProfile> candidates = learnerProfiles.stream()
                 .filter(profile -> !blockedPoints.contains(profile.knowledgePointId()))
                 .filter(profile -> profile.tier() == MasteryTier.CONSOLIDATE || isDue(profile, now)
                         || isDecayed(profile) || profile.tier() == MasteryTier.PRIORITY
@@ -104,10 +105,15 @@ public class GetReviewBasketUseCase {
                         && taught.contains(profile.knowledgePointId())))
                 .toList();
 
+        Map<UUID, MasteryProfile> blockedProfiles = new HashMap<>();
+        learnerProfiles.stream().filter(profile -> blockedPoints.contains(profile.knowledgePointId()))
+                .forEach(profile -> blockedProfiles.put(profile.knowledgePointId(), profile));
         List<RequiredItem> required = blocking.stream().map(review -> {
             var meta = described.getOrDefault(review.knowledgePointId(), KnowledgePointDirectory.Entry.UNKNOWN);
+            MasteryProfile profile = blockedProfiles.get(review.knowledgePointId());
             return new RequiredItem(review.reviewId(), review.knowledgePointId(), meta.code(), meta.name(),
-                    review.lessonId(), review.skill());
+                    review.lessonId(), review.skill(), profile == null ? null : profile.tier().name(),
+                    profile == null ? null : profile.mastery());
         }).toList();
         List<OptionalItem> consolidate = new ArrayList<>();
         List<OptionalItem> due = new ArrayList<>();
