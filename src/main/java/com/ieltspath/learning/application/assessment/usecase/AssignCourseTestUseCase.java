@@ -9,9 +9,7 @@ import com.ieltspath.learning.application.shared.port.LearningContentClient.Test
 import com.ieltspath.learning.application.shared.port.LearningContentClient;
 import com.ieltspath.learning.application.shared.service.TransactionOutcomes;
 import com.ieltspath.learning.domain.assessment.aggregate.CourseTestAssignment;
-import com.ieltspath.learning.domain.assessment.repository.CourseOutcomeRepository;
 import com.ieltspath.learning.domain.assessment.repository.CourseTestAssignmentRepository;
-import com.ieltspath.learning.domain.assessment.vo.CourseOutcome;
 import com.ieltspath.learning.domain.curriculum.repository.CourseProgressRepository;
 import com.ieltspath.learning.domain.curriculum.vo.TopicStatus;
 import com.ieltspath.learning.domain.practice.service.PackageRotation;
@@ -30,16 +28,14 @@ public class AssignCourseTestUseCase {
     private final CourseProgressRepository progress;
     private final CourseTestAssignmentRepository assignments;
     private final TestPackageContent content;
-    private final CourseOutcomeRepository outcomes;
     private final CourseMilestones milestones;
     private final TransactionTemplate transaction;
 
     public AssignCourseTestUseCase(LearnerLock lock, RefreshLearningTopicsUseCase refreshTopics,
                                    CourseProgressRepository progress, CourseTestAssignmentRepository assignments,
-                                   TestPackageContent content, CourseOutcomeRepository outcomes,
+                                   TestPackageContent content,
                                    CourseMilestones milestones, PlatformTransactionManager transactionManager) {
         this.transaction = new TransactionTemplate(transactionManager);
-        this.outcomes = outcomes;
         this.milestones = milestones;
         this.lock = lock;
         this.refreshTopics = refreshTopics;
@@ -92,12 +88,6 @@ public class AssignCourseTestUseCase {
         var courseProgress = progress.findAll(userId).get(courseId);
         if (courseProgress != null && courseProgress.passedAt() != null) {
             throw new LearningRequestException(409, "COURSE_ALREADY_PASSED", "Bạn đã hoàn thành đạt yêu cầu khóa học này.");
-        }
-        // A retest follows the supplementary work: the reviews of the last course test must be finished first.
-        if (outcomes.find(userId, courseId).filter(outcome -> !outcome.retestReady()
-                && outcome.status() == CourseOutcome.Status.REMEDIATION).isPresent()) {
-            throw new LearningRequestException(409, "REMEDIATION_REQUIRED",
-                    "Vui lòng hoàn thành các bài ôn tập bổ sung từ bài kiểm tra khóa học trước khi thi lại.");
         }
         // The result of this test is applied by an event that cannot ask Content for the milestones, so a count must be
         // kept by now, including for a test that was assigned before counts were kept.

@@ -22,6 +22,11 @@ public interface CourseScoreData {
 
     java.util.Set<UUID> wrongKnowledgePoints(UUID userId, UUID attemptId);
 
+    /** Course and a suggested pending review for the learner's specific finished final attempt. */
+    Optional<FinalTestReview> finalTestReview(UUID userId, UUID attemptId);
+
+    record FinalTestReview(UUID courseId, UUID reviewId) {}
+
     record FinalTest(UUID attemptId, double percent) {}
 
     record ErrorCount(String code, int count) {}

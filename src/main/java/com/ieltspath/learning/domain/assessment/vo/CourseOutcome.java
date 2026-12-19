@@ -7,7 +7,7 @@ import java.util.UUID;
 
 /**
  * The decision on a course after a course test. {@code PASSED} is final. {@code REMEDIATION} waits for the reviews in
- * {@code reviewIds}; {@code reviewsPending} says whether any is still PENDING, and when none is the learner may retest.
+ * {@code reviewIds}; {@code reviewsPending} says whether any is still PENDING, and determines the review status displayed on the score.
  * {@code components} are the values the total was made of, keyed {@code practice}, {@code practiceTest}, {@code process},
  * {@code mid}, {@code final} (a missing key is a component the course does not have).
  */

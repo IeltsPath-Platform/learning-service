@@ -13,7 +13,6 @@ import com.ieltspath.learning.application.shared.port.PracticeContent;
 import com.ieltspath.learning.application.shared.port.TestPackageContent;
 import com.ieltspath.learning.domain.assessment.aggregate.CourseTestAssignment;
 import com.ieltspath.learning.domain.assessment.aggregate.TopicTestAssignment;
-import com.ieltspath.learning.domain.assessment.repository.CourseOutcomeRepository;
 import com.ieltspath.learning.domain.assessment.repository.CourseTestAssignmentRepository;
 import com.ieltspath.learning.domain.assessment.repository.TopicTestAssignmentRepository;
 import com.ieltspath.learning.domain.curriculum.aggregate.LearnerCurriculum;
@@ -176,7 +175,7 @@ class OpenFinalTestFollowsItsPackageTest {
         var milestones = mock(CourseMilestones.class);
         when(milestones.isKnown(scopeId)).thenReturn(true);
         return new AssignCourseTestUseCase(mock(LearnerLock.class), refresh, mock(CourseProgressRepository.class),
-                courseAssignments, content, mock(CourseOutcomeRepository.class), milestones,
+                courseAssignments, content, milestones,
                 mock(PlatformTransactionManager.class));
     }
 }

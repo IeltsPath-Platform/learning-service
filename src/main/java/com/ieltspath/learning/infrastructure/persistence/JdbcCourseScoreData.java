@@ -50,6 +50,24 @@ public class JdbcCourseScoreData implements CourseScoreData {
     }
 
     @Override
+    public Optional<FinalTestReview> finalTestReview(UUID userId, UUID attemptId) {
+        return jdbc.query("""
+                SELECT a.course_id, (
+                    SELECT r.id FROM review_items r
+                    JOIN remediation_flags f ON r.id = ANY(f.review_ids)
+                    WHERE f.user_id = a.user_id AND f.course_id = a.course_id
+                      AND f.source_attempt_id = a.consumed_attempt_id AND f.kind = 'POST_COURSE'
+                      AND r.user_id = a.user_id AND r.status = 'PENDING'
+                    ORDER BY r.created_at, r.id LIMIT 1
+                ) AS review_id
+                FROM course_test_assignments a
+                WHERE a.user_id = :userId AND a.consumed_attempt_id = :attemptId
+                """, new MapSqlParameterSource("userId", userId).addValue("attemptId", attemptId),
+                (row, index) -> new FinalTestReview(row.getObject("course_id", UUID.class),
+                        row.getObject("review_id", UUID.class))).stream().findFirst();
+    }
+
+    @Override
     public List<ErrorCount> topErrors(UUID userId, UUID attemptId, int limit) {
         return jdbc.query("""
                 SELECT error_code, count(*) AS occurrences FROM question_attempt_events
