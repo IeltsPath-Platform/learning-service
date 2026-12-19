@@ -109,7 +109,7 @@ class RestLearningContentClientTest {
                 .andExpect(method(HttpMethod.GET))
                 .andRespond(withSuccess("""
                         [{"code":"GRAMMAR","name":"Grammar","category":"GRAMMAR","severity":1,"fixHint":"Check tense.",
-                          "knowledgePointId":"20000000-0000-4000-8000-000000000003"}]
+                          "knowledgePointId":"20000000-0000-4000-8000-000000000003","skills":["READING","LISTENING"]}]
                         """, MediaType.APPLICATION_JSON));
 
         var rubric = client.getActiveRubric("TASK_2");
@@ -121,6 +121,7 @@ class RestLearningContentClientTest {
         assertEquals("TOPIC_SENTENCE", rubric.criteria().getFirst().subKnowledgePoints().getFirst().code());
         assertEquals("GRAMMAR", errors.getFirst().code());
         assertEquals(UUID.fromString("20000000-0000-4000-8000-000000000003"), errors.getFirst().knowledgePointId());
+        assertEquals(java.util.List.of("READING", "LISTENING"), errors.getFirst().skills());
     }
 
     @Test
