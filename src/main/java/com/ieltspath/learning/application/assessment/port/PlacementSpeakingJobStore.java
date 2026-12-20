@@ -11,10 +11,10 @@ public interface PlacementSpeakingJobStore {
                String correlationId, String traceContext) { }
     /**
      * What the learner may read of a job; {@code result} is JSON and null unless graded, {@code completedAt} is when the
-     * job finished and null while it has not.
+     * job finished and null while it has not. {@code failureCode} is why the last try gave no grade.
      */
-    record Stored(String status, String result, Instant completedAt) {
-        public Stored(String status, String result) { this(status, result, null); }
+    record Stored(String status, String result, Instant completedAt, String failureCode) {
+        public Stored(String status, String result) { this(status, result, null, null); }
     }
     record OutboxEvent(UUID id, String eventType, String payload, Instant createdAt,
                        String correlationId, String traceContext) { }

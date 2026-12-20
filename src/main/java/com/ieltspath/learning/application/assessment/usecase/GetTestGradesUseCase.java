@@ -24,7 +24,9 @@ public class GetTestGradesUseCase {
 
     public TestGradesResult execute(UUID userId, UUID attemptId) {
         return new TestGradesResult(speakingJobs.findOwned(attemptId, userId)
-                .map(job -> new TestGradesResult.Speaking(job.status(), read(job.result())))
+                .map(job -> new TestGradesResult.Speaking(job.status(), read(job.result()),
+                        // A job waiting for another try keeps the code of the last one, which is no outcome yet.
+                        "FAILED".equals(job.status()) ? job.failureCode() : null))
                 .orElse(null),
                 writingJobs.findOwned(attemptId, userId).map(job -> essays(job.result())).orElse(List.of()));
     }

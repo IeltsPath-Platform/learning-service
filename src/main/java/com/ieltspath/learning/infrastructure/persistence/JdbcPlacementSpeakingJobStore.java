@@ -89,9 +89,11 @@ public class JdbcPlacementSpeakingJobStore implements PlacementSpeakingJobStore 
 
     @Override
     public java.util.Optional<Stored> findOwned(UUID attemptId, UUID userId) {
-        return jdbc.query("SELECT status,result::text,completed_at FROM placement_speaking_jobs WHERE attempt_id=? AND user_id=?",
+        return jdbc.query("SELECT status,result::text,completed_at,failure_code FROM placement_speaking_jobs "
+                        + "WHERE attempt_id=? AND user_id=?",
                 (rs, row) -> new Stored(rs.getString("status"), rs.getString("result"),
-                        rs.getTimestamp("completed_at") == null ? null : rs.getTimestamp("completed_at").toInstant()),
+                        rs.getTimestamp("completed_at") == null ? null : rs.getTimestamp("completed_at").toInstant(),
+                        rs.getString("failure_code")),
                 attemptId, userId)
                 .stream().findFirst();
     }
