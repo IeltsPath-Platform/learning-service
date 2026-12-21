@@ -73,15 +73,25 @@ class SpeakingResultAssemblerTest {
     }
 
     @Test
-    void speechIdentifiedAsAnotherLanguageIsCappedEvenWhenTheModelSawEnglishWords() {
+    void speechIdentifiedAsAnotherLanguageGetsBandZeroEvenWhenTheModelSawEnglishWords() {
         // The model says englishOnly: the recogniser was set to English, so the transcript of Vietnamese speech reads as English.
         SpeechAnalysis vietnamese = SpeakingTestData.analysis(LONG_TEXT, 80, 0.95).withLanguage("vi-VN");
         Assembled assembled = assembleAnswers(vietnamese, vietnamese, vietnamese);
 
         assertThat(limitReasons(assembled)).containsExactly("NOT_ENGLISH");
-        assertThat(criterion(assembled, "LR").get("band")).isEqualTo(new BigDecimal("2.0"));
-        assertThat(criterion(assembled, "PR").get("band")).isEqualTo(new BigDecimal("2.0"));
+        assertThat(criterion(assembled, "LR").get("band")).isEqualTo(new BigDecimal("0.0"));
+        assertThat(criterion(assembled, "PR").get("band")).isEqualTo(new BigDecimal("0.0"));
         assertThat(signals(assembled).get("usableAsEvidence")).isEqualTo(false);
+    }
+
+    @Test
+    void aFullTestNotInEnglishHasAnOverallBandOfZero() {
+        SpeechAnalysis vietnamese = SpeakingTestData.analysis(LONG_TEXT, 80, 0.95).withLanguage("vi-VN");
+        Assembled assembled = assemble(SpeakingScope.FULL, new int[]{1, 2, 3}, vietnamese, "6.0", "6.0", "6.0");
+
+        assertThat(limitReasons(assembled)).containsExactly("NOT_ENGLISH");
+        assertThat(assembled.overallBand()).isEqualTo(new BigDecimal("0.0"));
+        assertThat(display(assembled).get("overallBand")).isEqualTo(new BigDecimal("0.0"));
     }
 
     @Test

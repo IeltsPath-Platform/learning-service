@@ -50,8 +50,8 @@ public record SpeakingPracticeSettings(
         @DefaultValue("5.0") @Min(0) @Max(9) double tooShortBandCap,
         /** Interim: the highest band when the answers do not address the questions. */
         @DefaultValue("4.0") @Min(0) @Max(9) double offTopicBandCap,
-        /** Interim: the highest band when the answers are not in English. */
-        @DefaultValue("2.0") @Min(0) @Max(9) double notEnglishBandCap,
+        /** The highest band when an answer is not in English: 0, since the learner is told it could not be marked. */
+        @DefaultValue("0.0") @Min(0) @Max(9) double notEnglishBandCap,
         /**
          * How many submissions this instance grades at once. In practice the Azure cap ({@code maxConcurrent} of the speech
          * settings) and the model's rate limit bound it, so raise them together, not this alone.
