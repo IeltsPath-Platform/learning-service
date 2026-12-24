@@ -87,6 +87,33 @@ public class JdbcPlacementSpeakingJobStore implements PlacementSpeakingJobStore 
                 Timestamp.from(event.createdAt()));
     }
 
+    /** Without {@code claimed_at} a PROCESSING row is never stale, so {@link #claimDue} leaves it alone. */
+    @Override
+    public void addSent(UUID requestId, UUID attemptId, UUID userId, String payload) {
+        jdbc.update("""
+                INSERT INTO placement_speaking_jobs(event_id,attempt_id,user_id,payload,status)
+                VALUES (?, ?, ?, CAST(? AS JSONB), 'PROCESSING')
+                ON CONFLICT DO NOTHING
+                """, requestId, attemptId, userId, payload);
+    }
+
+    @Override
+    @Transactional
+    public void completeSent(UUID requestId, UUID attemptId, UUID userId, String failureCode, String result,
+                             Instant completedAt) {
+        String status = failureCode == null ? "GRADED" : "FAILED";
+        int updated = jdbc.update("""
+                UPDATE placement_speaking_jobs SET status=?,failure_code=?,result=CAST(? AS JSONB),completed_at=?,
+                    updated_at=CURRENT_TIMESTAMP WHERE event_id=? AND status='PROCESSING'
+                """, status, failureCode, result, Timestamp.from(completedAt), requestId);
+        if (updated > 0) return;
+        jdbc.update("""
+                INSERT INTO placement_speaking_jobs(event_id,attempt_id,user_id,payload,status,failure_code,result,completed_at)
+                VALUES (?, ?, ?, '{}', ?, ?, CAST(? AS JSONB), ?)
+                ON CONFLICT DO NOTHING
+                """, requestId, attemptId, userId, status, failureCode, result, Timestamp.from(completedAt));
+    }
+
     @Override
     public java.util.Optional<Stored> findOwned(UUID attemptId, UUID userId) {
         return jdbc.query("SELECT status,result::text,completed_at,failure_code FROM placement_speaking_jobs "

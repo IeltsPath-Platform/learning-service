@@ -280,6 +280,14 @@ public class SpeakingSubmission {
         updatedAt = now;
     }
 
+    /** The recordings were handed to grading-service; its answer ends this state. */
+    public void sentForGrading(Instant now) {
+        status = SpeakingSubmissionStatus.GRADING;
+        failureCode = null;
+        gradingStartedAt = now;
+        updatedAt = now;
+    }
+
     public void beginGrading(String rubricCode, int rubricVersion, String promptChecksum, String promptVersion,
                              Instant now) {
         if (this.rubricCode == null) {

@@ -61,6 +61,7 @@ public class UserDeletionJobWorker {
             "learner_settings",
             "llm_daily_usage",
             "writing_grading_requests",
+            "speaking_grading_requests",
             "examiner_fallback_sends",
             "reward_grants",
             "ai_result_reports",

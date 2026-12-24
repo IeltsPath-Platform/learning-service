@@ -1,6 +1,6 @@
 package com.ieltspath.learning.infrastructure.scheduler;
 
-import com.ieltspath.learning.application.writing.service.GradingServiceSettings;
+import com.ieltspath.learning.application.shared.service.GradingServiceSettings;
 import com.ieltspath.learning.application.writing.usecase.FollowUpGradingRequestsUseCase;
 import com.ieltspath.learning.application.writing.usecase.SendEssaysForGradingUseCase;
 import org.springframework.beans.factory.annotation.Value;

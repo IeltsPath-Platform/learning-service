@@ -3,6 +3,7 @@ package com.ieltspath.learning.application.writing.service;
 import com.ieltspath.learning.application.shared.exception.LearningRequestException;
 import com.ieltspath.learning.application.shared.port.AccessClient;
 import com.ieltspath.learning.application.shared.port.LlmUsageQuota;
+import com.ieltspath.learning.application.shared.service.GradingServiceSettingsFixture;
 import com.ieltspath.learning.application.writing.exception.WritingGradingException;
 import com.ieltspath.learning.domain.writing.aggregate.WritingSubmission;
 import com.ieltspath.learning.domain.writing.repository.WritingSubmissionRepository;
@@ -36,7 +37,7 @@ class EssaySubmissionFlowTest {
     private final SimpleMeterRegistry metrics = new SimpleMeterRegistry();
     private final EssaySubmissionFlow flow = new EssaySubmissionFlow(essays, quota, grader, points,
             WritingSettings.defaults(),
-            new GradingServiceSettings(false, 50, java.time.Duration.ofMinutes(5), java.time.Duration.ofMinutes(15)), metrics);
+            GradingServiceSettingsFixture.off(), metrics);
 
     @BeforeEach
     void setUp() {

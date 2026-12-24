@@ -2,7 +2,7 @@ package com.ieltspath.learning.infrastructure.scheduler;
 
 import com.ieltspath.learning.application.shared.exception.LearningRequestException;
 import com.ieltspath.learning.application.writing.service.EssaySubmissionFlow;
-import com.ieltspath.learning.application.writing.service.GradingServiceSettings;
+import com.ieltspath.learning.application.shared.service.GradingServiceSettings;
 import com.ieltspath.learning.application.writing.usecase.SettleWritingSubmissionUseCase;
 import com.ieltspath.learning.domain.writing.aggregate.WritingSubmission;
 import com.ieltspath.learning.domain.writing.repository.WritingSubmissionRepository;

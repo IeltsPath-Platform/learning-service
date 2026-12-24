@@ -4,12 +4,12 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ieltspath.commonstorage.ObjectStorage;
 import com.ieltspath.commonstorage.StorageException;
 import com.ieltspath.learning.application.shared.exception.LlmUnavailableException;
-import com.ieltspath.learning.application.shared.port.AccessClient;
 import com.ieltspath.learning.application.shared.port.LearningContentClient;
-import com.ieltspath.learning.application.shared.port.LlmUsageQuota;
+import com.ieltspath.learning.application.shared.service.GradingServiceSettings;
 import com.ieltspath.learning.application.speaking.exception.SpeechUnavailableException;
 import com.ieltspath.learning.application.speaking.port.SpeakingGradingTrigger;
 import com.ieltspath.learning.application.speaking.port.SpeechAnalysisClient;
+import com.ieltspath.learning.application.speaking.service.SpeakingDailyAllowance;
 import com.ieltspath.learning.application.speaking.service.SpeakingGrader;
 import com.ieltspath.learning.application.speaking.service.SpeakingGradingContext;
 import com.ieltspath.learning.application.speaking.service.SpeakingGradingContextCapture;
@@ -43,7 +43,6 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -72,7 +71,6 @@ import java.util.stream.Collectors;
 @EnableScheduling
 public class SpeakingGradingJob implements SpeakingGradingTrigger {
     private static final Logger log = LoggerFactory.getLogger(SpeakingGradingJob.class);
-    private static final String USAGE_KIND = "speaking_grading";
     /** How long a stopping instance waits for the submissions it is grading; under Spring's shutdown phase and the 40 s grace of the container. */
     static final long SHUTDOWN_WAIT_SECONDS = 25;
     /**
@@ -99,9 +97,10 @@ public class SpeakingGradingJob implements SpeakingGradingTrigger {
     private final ObjectStorage storage;
     private final SpeechAnalysisClient speech;
     private final SpeakingGrader grader;
-    private final LlmUsageQuota quota;
+    private final SpeakingDailyAllowance allowance;
     private final SpeakingPracticeSettings settings;
-    private final AccessClient access;
+    /** While Speaking goes to grading-service, nothing new is claimed here. */
+    private final GradingServiceSettings gradingService;
     private final ObjectMapper json;
     private final SpeakingGradingContextCapture contexts;
     private final SpeakingHistorySummarizer history;
@@ -112,8 +111,8 @@ public class SpeakingGradingJob implements SpeakingGradingTrigger {
     private MeterRegistry metrics;
 
     public SpeakingGradingJob(SpeakingSubmissionRepository submissions, @Lazy ObjectStorage storage,
-                              SpeechAnalysisClient speech, SpeakingGrader grader, LlmUsageQuota quota,
-                              SpeakingPracticeSettings settings, AccessClient access,
+                              SpeechAnalysisClient speech, SpeakingGrader grader, SpeakingDailyAllowance allowance,
+                              SpeakingPracticeSettings settings, GradingServiceSettings gradingService,
                               ObjectMapper json, SpeakingGradingContextCapture contexts, SpeakingHistorySummarizer history) {
         this.contexts = contexts;
         this.history = history;
@@ -121,9 +120,9 @@ public class SpeakingGradingJob implements SpeakingGradingTrigger {
         this.storage = storage;
         this.speech = speech;
         this.grader = grader;
-        this.quota = quota;
+        this.allowance = allowance;
         this.settings = settings;
-        this.access = access;
+        this.gradingService = gradingService;
         this.json = json;
         this.workerSlots = new Semaphore(settings.gradingWorkers());
     }
@@ -139,13 +138,17 @@ public class SpeakingGradingJob implements SpeakingGradingTrigger {
 
     /** Claims one submission and grades it on the calling thread (the workers do the same on their own threads). */
     public void runOne() {
-        if (!settings.enabled()) return;
+        if (!gradesHere()) return;
         claim().ifPresent(this::process);
+    }
+
+    private boolean gradesHere() {
+        return settings.enabled() && !gradingService.speakingEnabled();
     }
 
     @Override
     public void wake() {
-        if (!settings.enabled() || !settings.wakeOnSubmit() || stopping) return;
+        if (!gradesHere() || !settings.wakeOnSubmit() || stopping) return;
         try {
             workers.execute(this::drain);
         } catch (RuntimeException rejected) {
@@ -159,7 +162,7 @@ public class SpeakingGradingJob implements SpeakingGradingTrigger {
      * finishes calls this again, so a queue is worked off without waiting for the next poll.
      */
     void drain() {
-        if (!settings.enabled() || stopping) return;
+        if (!gradesHere() || stopping) return;
         while (workerSlots.tryAcquire()) {
             Optional<SpeakingSubmission> next;
             try {
@@ -288,7 +291,8 @@ public class SpeakingGradingJob implements SpeakingGradingTrigger {
             SpeakingGradingContext context = contexts.read(submissions.findGradingContext(submission.id()).orElse(null));
             SpeakingGradingInput input = input(submission, recordings, analyses, context);
             SpeakingPromptAssembler.Prepared prepared = grader.prepare(readRubricSnapshot(submission), input);
-            quotaDay = quota(submission.userId());
+            quotaDay = allowance.take(submission.userId(), allowance.limitOf(submission.userId()))
+                    .orElseThrow(DailyLimitException::new);
             submission.beginGrading(prepared.rubric().code(), prepared.rubric().version(), prepared.checksum(),
                     SpeakingPromptAssembler.PROMPT_VERSION, Instant.now(clock));
             submissions.save(submission);
@@ -335,7 +339,7 @@ public class SpeakingGradingJob implements SpeakingGradingTrigger {
             heartbeat.cancel(false);
             MDC.remove("submissionId");
             // A call that produced no grade does not use up the learner's day.
-            if (quotaDay != null && !graded) releaseQuota(submission.userId(), quotaDay);
+            if (quotaDay != null && !graded) allowance.giveBackQuietly(submission.userId(), quotaDay);
         }
     }
 
@@ -471,30 +475,6 @@ public class SpeakingGradingJob implements SpeakingGradingTrigger {
                 SpeakingAnalysisSummary.of(analyses, PronunciationBandMapper.INTERIM, 10),
                 history.summarize(submission.userId(), codes, context.knowledgePoints()), errorCodes,
                 settings.maxInputChars());
-    }
-
-    /** Takes one unit of the learner's day; returns the day, so the same unit can be given back. */
-    private LocalDate quota(UUID userId) {
-        LocalDate date = LocalDate.now(clock.withZone(ZoneId.of(settings.timezone())));
-        boolean premium;
-        try {
-            premium = access.premiumOf(userId);
-        } catch (RuntimeException failure) {
-            premium = false;
-        }
-        int limit = premium ? settings.premiumDailyGradingLimit() : settings.dailyGradingLimit();
-        if (!quota.tryConsume(userId, date, USAGE_KIND, limit)) {
-            throw new DailyLimitException();
-        }
-        return date;
-    }
-
-    private void releaseQuota(UUID userId, LocalDate day) {
-        try {
-            quota.release(userId, day, USAGE_KIND);
-        } catch (RuntimeException exception) {
-            log.warn("Speaking quota could not be given back: reason={}", exception.getClass().getSimpleName());
-        }
     }
 
     /** Queues another try; after the last one the submission ends at once, so the learner is told without waiting. */

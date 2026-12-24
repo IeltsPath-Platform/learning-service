@@ -7,6 +7,8 @@ import com.ieltspath.commonoutbox.UnpublishableEventException;
 import com.ieltspath.events.assessment.AssessmentMessaging;
 import com.ieltspath.events.assessment.EssayGradingCompletedV1;
 import com.ieltspath.events.assessment.SpeakingGradingCompletedV1;
+import com.ieltspath.events.grading.SpeakingGradeRequestedV1;
+import com.ieltspath.events.grading.WritingGradingRequestedV1;
 import com.ieltspath.events.learning.AiResultReportCreatedV1;
 import com.ieltspath.events.learning.AiResultReportResolvedV1;
 import org.junit.jupiter.api.Test;
@@ -83,6 +85,19 @@ class LearningOutboxPublisherTest {
                 any(Message.class), any(CorrelationData.class));
         verify(rabbit).send(eq(AssessmentMessaging.EXCHANGE), eq(AssessmentMessaging.ESSAY_GRADING_COMPLETED_ROUTING_KEY),
                 any(Message.class), any(CorrelationData.class));
+    }
+
+    @Test
+    void workForGradingServiceLeavesOnItsExchange() {
+        brokerAnswers();
+
+        publisher.publish(event(WritingGradingRequestedV1.EVENT_TYPE, "{}"));
+        publisher.publish(event(SpeakingGradeRequestedV1.EVENT_TYPE, "{}"));
+
+        verify(rabbit).send(eq("grading.events"), eq("grading.writing-requested.v1"), any(Message.class),
+                any(CorrelationData.class));
+        verify(rabbit).send(eq("grading.events"), eq("grading.speaking-requested.v1"), any(Message.class),
+                any(CorrelationData.class));
     }
 
     @Test

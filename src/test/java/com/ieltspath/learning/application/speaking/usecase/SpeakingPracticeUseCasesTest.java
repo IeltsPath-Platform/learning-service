@@ -11,6 +11,7 @@ import com.ieltspath.learning.application.shared.port.LearningContentClient.Item
 import com.ieltspath.learning.application.shared.port.LearningContentClient.PackageVersion;
 import com.ieltspath.learning.application.shared.port.LearningContentClient.Section;
 import com.ieltspath.learning.application.shared.port.LearningContentClient;
+import com.ieltspath.learning.application.shared.service.GradingServiceSettingsFixture;
 import com.ieltspath.learning.application.speaking.port.SpeakingGradingTrigger;
 import com.ieltspath.learning.application.speaking.port.SpeechAnalysisClient;
 import com.ieltspath.learning.application.speaking.result.SpeakingSubmissionResult;
@@ -85,7 +86,7 @@ class SpeakingPracticeUseCasesTest {
                 new StoredObject(call.getArgument(0), call.getArgument(1), call.getArgument(3),
                         ((byte[]) call.getArgument(2)).length));
         create = new CreateSpeakingSubmissionUseCase(submissions, new SpeakingTestQuestions(content), points, userId -> { },
-                SETTINGS, new SpeakingAvailability(SETTINGS, speech, grader), mock(SpeakingExaminerReviewUseCase.class),
+                SETTINGS, new SpeakingAvailability(SETTINGS, GradingServiceSettingsFixture.off(), speech, grader), mock(SpeakingExaminerReviewUseCase.class),
                 transactions);
         upload = new UploadSpeakingRecordingUseCase(submissions, storage, userId -> { }, SETTINGS, transactions);
         complete = new CompleteSpeakingSubmissionUseCase(submissions, userId -> { }, transactions);
@@ -577,6 +578,16 @@ class SpeakingPracticeUseCasesTest {
         // The grading queue and the stored analyses are exercised by their own tests, not by these use cases.
         @Override
         public Optional<SpeakingSubmission> claimNext(java.time.Instant staleBefore, java.time.Instant retryBefore, int maxAttempts) {
+            return Optional.empty();
+        }
+
+        @Override
+        public List<Unsent> findUnsent(Instant staleBefore, Instant retryBefore, int limit) {
+            return List.of();
+        }
+
+        @Override
+        public Optional<SpeakingSubmission> lockUnsent(UUID id, Instant staleBefore, Instant retryBefore) {
             return Optional.empty();
         }
 

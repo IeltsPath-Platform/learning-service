@@ -5,6 +5,7 @@ import com.ieltspath.learning.application.shared.exception.InsufficientPointsExc
 import com.ieltspath.learning.application.shared.exception.LearningRequestException;
 import com.ieltspath.learning.application.shared.port.AccessClient;
 import com.ieltspath.learning.application.shared.port.LlmUsageQuota;
+import com.ieltspath.learning.application.shared.service.GradingServiceSettings;
 import com.ieltspath.learning.application.writing.exception.WritingGradingException;
 import com.ieltspath.learning.application.writing.result.WritingSubmissionResult;
 import com.ieltspath.learning.domain.writing.aggregate.WritingSubmission;
