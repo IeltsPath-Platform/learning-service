@@ -26,6 +26,7 @@ public class DeadLetterReplayConfig {
                 DeadLetterRoute.toQueue(HumanReviewCompletedTopology.DLQ, HumanReviewCompletedMessagingConfig.QUEUE),
                 DeadLetterRoute.toQueue(GradingExpiryLearningTopology.DLQ, GradingExpiryMessagingConfig.QUEUE),
                 DeadLetterRoute.toQueue(EssayGradingRequestedMessagingConfig.DLQ, EssayGradingRequestedMessagingConfig.QUEUE),
+                DeadLetterRoute.toQueue(WritingGradingCompletedMessagingConfig.DLQ, WritingGradingCompletedMessagingConfig.QUEUE),
                 DeadLetterRoute.toQueue(PlacementSpeakingRequestedMessagingConfig.DLQ, PlacementSpeakingRequestedMessagingConfig.QUEUE),
                 DeadLetterRoute.toQueue(UserDeletionMessagingConfig.DEAD_LETTER_QUEUE, UserDeletionMessagingConfig.QUEUE)));    }
 

@@ -44,6 +44,7 @@ public final class WritingSubmission {
     private Instant gradedAt;
     private UUID previousSubmissionId;
     private int revisionNo = 1;
+    private UUID gradingRequestId;
 
     private WritingSubmission(UUID id, UUID userId, UUID lessonId, UUID blockId, UUID practiceAttemptId,
                               UUID requestId, String essayText,
@@ -185,9 +186,12 @@ public final class WritingSubmission {
         return revisionNo >= MAX_REVISION_NO;
     }
 
-    /** A grading that started before {@code staleBefore} outlived its request (for example a crash). */
+    /**
+     * A grading that started before {@code staleBefore} outlived its request (for example a crash). One that waits for
+     * grading-service is never stale: its request always ends, with an answer or by being given up.
+     */
     public boolean isStale(Instant staleBefore) {
-        return status == GRADING && gradingStartedAt.isBefore(staleBefore);
+        return status == GRADING && gradingRequestId == null && gradingStartedAt.isBefore(staleBefore);
     }
 
     /** GRADING → FAILED ({@link #ABANDONED}), so the block can be graded again. */
@@ -310,6 +314,15 @@ public final class WritingSubmission {
 
     /** When the essay became GRADED; null before that, and for a submission not read from storage. */
     public Instant gradedAt() { return gradedAt; }
+
+    /** Restores the request to grading-service this essay was last sent with. */
+    public WritingSubmission gradingRequest(UUID gradingRequestId) {
+        this.gradingRequestId = gradingRequestId;
+        return this;
+    }
+
+    /** The request to grading-service this essay was last sent with; null when Learning grades it itself. */
+    public UUID gradingRequestId() { return gradingRequestId; }
 
     /** The graded essay this one revises; null for a first essay. */
     public UUID previousSubmissionId() { return previousSubmissionId; }

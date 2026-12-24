@@ -11,6 +11,7 @@ import com.ieltspath.learning.domain.writing.aggregate.WritingSubmission;
 import com.ieltspath.learning.domain.writing.repository.WritingSubmissionRepository;
 import com.ieltspath.learning.domain.writing.service.WritingScore;
 import com.ieltspath.learning.domain.writing.vo.EssayPrompt;
+import com.ieltspath.learning.domain.writing.vo.WritingGrade;
 import io.micrometer.core.instrument.DistributionSummary;
 import io.micrometer.core.instrument.MeterRegistry;
 import org.slf4j.Logger;
@@ -32,6 +33,7 @@ import java.util.function.BiFunction;
 @Component
 public class EssaySubmissionFlow {
     public static final String USAGE_KIND = "writing_grading";
+    public static final String DAILY_LIMIT_REACHED = "DAILY_LIMIT_REACHED";
     /** A short writing answer may not be longer than this many characters per word of its {@code maxWords}. */
     static final int CHARS_PER_MAX_WORD = 15;
     private static final Logger log = LoggerFactory.getLogger(EssaySubmissionFlow.class);
@@ -41,17 +43,20 @@ public class EssaySubmissionFlow {
     private final EssayGrader grader;
     private final AccessClient points;
     private final WritingSettings settings;
+    private final GradingServiceSettings gradingService;
     private final MeterRegistry metrics;
     private final Clock clock = Clock.systemUTC();
 
     @Autowired
     public EssaySubmissionFlow(WritingSubmissionRepository essays, LlmUsageQuota quota, EssayGrader grader,
-                               AccessClient points, WritingSettings settings, MeterRegistry metrics) {
+                               AccessClient points, WritingSettings settings, GradingServiceSettings gradingService,
+                               MeterRegistry metrics) {
         this.essays = essays;
         this.quota = quota;
         this.grader = grader;
         this.points = points;
         this.settings = settings;
+        this.gradingService = gradingService;
         this.metrics = metrics;
     }
 
@@ -103,7 +108,11 @@ public class EssaySubmissionFlow {
         return words;
     }
 
-    public boolean graderUnavailable() { return !grader.available(); }
+    /**
+     * True when an essay sent now could not be graded at all. Only known for essays graded here; grading-service answers
+     * for itself, with a failure the learner sees like any other.
+     */
+    public boolean graderUnavailable() { return !gradingService.writingEnabled() && !grader.available(); }
 
     /** Called in the submission transaction so the job cannot claim an unavailable submission. */
     public WritingSubmission preserveUnavailable(WritingSubmission submission, boolean unavailable) {
@@ -115,7 +124,7 @@ public class EssaySubmissionFlow {
     }
 
     public void requireGraderAvailable() {
-        if (!grader.available()) throw gradingUnavailable(null);
+        if (graderUnavailable()) throw gradingUnavailable(null);
     }
 
     /** An unreadable subscription is not taken for "no Premium": a Premium learner must not be charged points. */
@@ -148,13 +157,10 @@ public class EssaySubmissionFlow {
 
     /** Daily quota, then the LLM grade stored as PAYMENT_PENDING; no transaction or lock is held. */
     public void grade(WritingSubmission grading, boolean premium) {
-        LocalDate quotaDay = LocalDate.now(clock.withZone(ZoneId.of(settings.quotaTimezone())));
-        int dailyLimit = premium ? settings.premiumDailyGradingLimit() : settings.dailyGradingLimit();
-        if (!quota.tryConsume(grading.userId(), quotaDay, USAGE_KIND, dailyLimit)) {
-            grading.fail("DAILY_LIMIT_REACHED");
-            essays.save(grading);
-            recordOutcome("DAILY_LIMIT_REACHED", grading);
-            throw new LearningRequestException(429, "DAILY_LIMIT_REACHED", "Bạn đã đạt giới hạn số lần chấm bài trong hôm nay.");
+        LocalDate quotaDay = quotaDay();
+        if (!takeDailyUnit(grading, quotaDay, premium)) {
+            storeFailure(grading, DAILY_LIMIT_REACHED);
+            throw new LearningRequestException(429, DAILY_LIMIT_REACHED, "Bạn đã đạt giới hạn số lần chấm bài trong hôm nay.");
         }
         boolean stored = false;
         try {
@@ -162,29 +168,54 @@ public class EssaySubmissionFlow {
             try {
                 graded = grader.grade(grading.prompt(), grading.essayText());
             } catch (WritingGradingException exception) {
-                grading.fail(exception.getCode());
-                essays.save(grading);
+                storeFailure(grading, exception.getCode());
                 log.warn("Essay grading failed: submissionId={}, code={}", grading.id(), exception.getCode());
-                recordOutcome(exception.getCode(), grading);
                 throw gradingUnavailable(grading.id());
             } catch (LearningRequestException exception) {
                 if (!"AI_BUSY".equals(exception.getCode())) throw exception;
-                grading.fail("AI_BUSY");
-                essays.save(grading);
+                storeFailure(grading, "AI_BUSY");
                 log.warn("Essay grading failed: submissionId={}, code=AI_BUSY", grading.id());
-                recordOutcome("AI_BUSY", grading);
                 throw exception;
             }
-            grading.recordGrade(graded.grade(), graded.promptVersion());
-            // False when the grading was abandoned and taken over by another request meanwhile.
-            if (!essays.save(grading)) throw gradingInProgress();
+            if (!storeGrade(grading, graded.grade(), graded.promptVersion())) throw gradingInProgress();
             stored = true;
-            recordOutcome("GRADED", grading);
-            DistributionSummary.builder("learning.writing.corrections")
-                    .register(metrics).record(graded.grade().corrections().size());
         } finally {
-            if (!stored) releaseQuota(grading.userId(), quotaDay);
+            if (!stored) giveDailyUnitBack(grading.userId(), quotaDay);
         }
+    }
+
+    /** The calendar day an essay taken now counts against. */
+    public LocalDate quotaDay() {
+        return LocalDate.now(clock.withZone(ZoneId.of(settings.quotaTimezone())));
+    }
+
+    /** Counts the essay against its learner's day; false when the day is used up. An essay that costs nothing is Premium's. */
+    public boolean takeDailyUnit(WritingSubmission submission, LocalDate day) {
+        return takeDailyUnit(submission, day, submission.pointCost() == 0);
+    }
+
+    private boolean takeDailyUnit(WritingSubmission submission, LocalDate day, boolean premium) {
+        int dailyLimit = premium ? settings.premiumDailyGradingLimit() : settings.dailyGradingLimit();
+        return quota.tryConsume(submission.userId(), day, USAGE_KIND, dailyLimit);
+    }
+
+    /**
+     * GRADING → PAYMENT_PENDING with the grade; false when the grading was abandoned and taken over by another request
+     * meanwhile.
+     */
+    public boolean storeGrade(WritingSubmission submission, WritingGrade grade, String promptVersion) {
+        submission.recordGrade(grade, promptVersion);
+        if (!essays.save(submission)) return false;
+        recordOutcome("GRADED", submission);
+        DistributionSummary.builder("learning.writing.corrections").register(metrics).record(grade.corrections().size());
+        return true;
+    }
+
+    /** GRADING → FAILED with the reason; nothing is charged. */
+    public void storeFailure(WritingSubmission submission, String code) {
+        submission.fail(code);
+        essays.save(submission);
+        recordOutcome(code, submission);
     }
 
     /**
@@ -220,7 +251,8 @@ public class EssaySubmissionFlow {
         return settings.staleGradingSeconds();
     }
 
-    private void releaseQuota(UUID userId, LocalDate day) {
+    /** Gives back a unit taken by {@link #takeDailyUnit} for an essay that got no grade. */
+    public void giveDailyUnitBack(UUID userId, LocalDate day) {
         try {
             quota.release(userId, day, USAGE_KIND);
         } catch (RuntimeException exception) {

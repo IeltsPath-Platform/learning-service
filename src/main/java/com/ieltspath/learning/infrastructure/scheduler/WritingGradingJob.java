@@ -2,6 +2,7 @@ package com.ieltspath.learning.infrastructure.scheduler;
 
 import com.ieltspath.learning.application.shared.exception.LearningRequestException;
 import com.ieltspath.learning.application.writing.service.EssaySubmissionFlow;
+import com.ieltspath.learning.application.writing.service.GradingServiceSettings;
 import com.ieltspath.learning.application.writing.usecase.SettleWritingSubmissionUseCase;
 import com.ieltspath.learning.domain.writing.aggregate.WritingSubmission;
 import com.ieltspath.learning.domain.writing.repository.WritingSubmissionRepository;
@@ -19,7 +20,8 @@ import java.util.List;
  * Grades the lesson, practice and free-writing essays learners have sent, so no learner waits on an open request for
  * the model. A claim holds a row for {@code lease-seconds}: a job that dies leaves it to the next claim, and an essay
  * claimed {@code max-attempts} times without an answer is given up as FAILED, which the learner can send again. The LLM
- * runs outside every transaction; claims skip rows other instances hold.
+ * runs outside every transaction; claims skip rows other instances hold. While essays go to grading-service
+ * ({@code learning.grading-service.writing-enabled}), {@link GradingServiceJob} takes them instead.
  */
 @Component
 @EnableScheduling
@@ -36,7 +38,7 @@ public class WritingGradingJob {
     private final int maxAttempts;
 
     public WritingGradingJob(WritingSubmissionRepository essays, EssaySubmissionFlow flow,
-                             SettleWritingSubmissionUseCase settlement,
+                             SettleWritingSubmissionUseCase settlement, GradingServiceSettings gradingService,
                              @Value("${learning.writing.job.enabled:true}") boolean enabled,
                              @Value("${learning.writing.job.batch-size:3}") int batchSize,
                              @Value("${learning.writing.job.lease-seconds:120}") int leaseSeconds,
@@ -44,7 +46,7 @@ public class WritingGradingJob {
         this.essays = essays;
         this.flow = flow;
         this.settlement = settlement;
-        this.enabled = enabled;
+        this.enabled = enabled && !gradingService.writingEnabled();
         this.batchSize = batchSize;
         this.leaseSeconds = leaseSeconds;
         this.maxAttempts = maxAttempts;

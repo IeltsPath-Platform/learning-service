@@ -100,7 +100,7 @@ class ReviewAndTestAssignmentIntegrationTest {
         jdbc.execute("""
                 TRUNCATE review_theory_checks, diagnostic_probes, diagnostic_sessions,review_sets, review_items, practice_attempts, lesson_practice_passes,
                 lesson_exercise_submissions, kp_evidence, human_review_outcomes, human_review_requests,
-                lesson_writing_submissions,
+                writing_grading_requests, lesson_writing_submissions,
                 lesson_progress, topic_progress, knowledge_point_catalog, topic_test_assignments,
                 assessment_result_versions, kp_mastery_profiles RESTART IDENTITY
                 """);

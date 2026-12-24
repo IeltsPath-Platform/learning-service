@@ -35,7 +35,8 @@ class EssaySubmissionFlowTest {
     private final AccessClient points = mock(AccessClient.class);
     private final SimpleMeterRegistry metrics = new SimpleMeterRegistry();
     private final EssaySubmissionFlow flow = new EssaySubmissionFlow(essays, quota, grader, points,
-            WritingSettings.defaults(), metrics);
+            WritingSettings.defaults(),
+            new GradingServiceSettings(false, 50, java.time.Duration.ofMinutes(5), java.time.Duration.ofMinutes(15)), metrics);
 
     @BeforeEach
     void setUp() {
