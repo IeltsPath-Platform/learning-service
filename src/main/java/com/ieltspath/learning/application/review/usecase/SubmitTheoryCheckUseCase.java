@@ -11,7 +11,7 @@ import com.ieltspath.learning.application.shared.exception.LearningRequestExcept
 import com.ieltspath.learning.application.shared.port.LearnerLock;
 import com.ieltspath.learning.application.shared.port.LearningContentClient.Lesson;
 import com.ieltspath.learning.application.shared.port.LearningContentClient.Question;
-import com.ieltspath.learning.domain.practice.service.AnswerSpecGrader;
+import com.ieltspath.commongrading.AnswerSpecGrader;
 import com.ieltspath.learning.domain.review.aggregate.ReviewItem;
 import com.ieltspath.learning.domain.review.repository.ReviewItemRepository;
 import com.ieltspath.learning.domain.review.vo.ReviewStage;

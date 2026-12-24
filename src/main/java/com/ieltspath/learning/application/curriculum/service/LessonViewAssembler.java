@@ -7,7 +7,7 @@ import com.ieltspath.learning.application.shared.port.LearningContentClient.Less
 import com.ieltspath.learning.application.shared.port.LearningContentClient.Question;
 import com.ieltspath.learning.application.shared.port.LearningContentClient.QuestionAsset;
 import com.ieltspath.learning.domain.curriculum.service.LessonHintPolicy;
-import com.ieltspath.learning.domain.practice.service.AnswerSpecGrader;
+import com.ieltspath.commongrading.AnswerSpecGrader;
 import com.ieltspath.learning.domain.writing.repository.WritingSubmissionRepository.BlockSummary;
 import com.ieltspath.learning.domain.writing.vo.EssayPrompt;
 import org.springframework.stereotype.Component;
