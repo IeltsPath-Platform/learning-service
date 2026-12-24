@@ -59,6 +59,7 @@ public class UserDeletionJobWorker {
             "gamification_purchases",
             "learner_settings",
             "llm_daily_usage",
+            "writing_grading_requests",
             "examiner_fallback_sends",
             "reward_grants",
             "ai_result_reports",

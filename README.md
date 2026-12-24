@@ -19,9 +19,11 @@ For container execution, run `docker compose up -d --build`. To run Learning fro
 RabbitMQ credentials.
 Content defaults to `http://localhost:8082`; override it with `CONTENT_SERVICE_URL`.
 Access (points) defaults to `http://localhost:8084`; override it with `ACCESS_SERVICE_URL`.
+Practice essays are graded by grading-service, which must run too; it reads the same model settings. Set
+`LEARNING_GRADING_SERVICE_WRITING_ENABLED=false` to grade them here instead, for example when only Learning runs.
 Essay grading needs an OpenAI-compatible endpoint: `LEARNING_LLM_BASE_URL`, `LEARNING_LLM_API_KEY`
-(secret, `.env` only), `LEARNING_LLM_MODEL`, optional `LEARNING_LLM_REASONING_EFFORT`. Without them essay
-submissions return `503 GRADING_UNAVAILABLE`; everything else works. `LEARNING_WRITING_POINT_COST` (3) and
+(secret, `.env` only), `LEARNING_LLM_MODEL`, optional `LEARNING_LLM_REASONING_EFFORT`. Without them essays fail
+with `LLM_UNAVAILABLE` and can be sent to an examiner; everything else works. `LEARNING_WRITING_POINT_COST` (3) and
 `LEARNING_WRITING_DAILY_GRADING_LIMIT` (10) tune the price and the daily limit.
 When running from the host, start Config Server, Eureka, Gateway, User and Content (and Access for essays) before using
 the learner APIs. The full Compose stack includes these services.
@@ -245,6 +247,13 @@ and `TR`, `CC`, `LR`, `GRA` for `TASK_2` (Task Response). It accepts 0–9 half 
 retries one malformed reply with low reasoning effort, trims free
 text, and computes the overall band itself. Essays, prompts and LLM output are never logged. The essay block in
 `GET /lessons/{id}` shows `latestSubmission` (grade only once `GRADED`) and `sampleAnswer` after the block is passed.
+
+While `learning.grading-service.writing-enabled` is on (the default of the config repository), the grading step runs in
+grading-service. `GradingServiceJob` takes a unit of the learner's day, stores a `writing_grading_requests` row and
+queues `grading.writing-requested.v1` in one transaction; `WritingGradingCompletedListener` records the answer once per
+request. A failed answer gives the unit back. A request without an answer is sent again after 5 minutes under the same id
+and fails as `GRADING_ABANDONED` after 15. An essay that waits for an answer is never stale and is never graded here,
+even after the switch is turned off.
 
 The stored `EssayPrompt` snapshot contains `questionVersionId`, `stem`, `task`, `minWords`, `passBand`,
 `chartFacts`, `sampleAnswer`, `images` and `knowledgePointIds`, so retries keep the original prompt.
