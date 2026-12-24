@@ -94,7 +94,9 @@ public class JdbcAiResultReportRepository implements AiResultReportRepository {
                     WHEN 'ASSESSMENT_ESSAY' THEN (SELECT left(e.stem, 200)
                         FROM assessment_essays e
                         WHERE e.user_id = r.user_id AND e.attempt_item_id = r.subject_id LIMIT 1)
-                    WHEN 'PLACEMENT_SPEAKING' THEN (SELECT left(j.payload -> 'data' -> 'items' -> 0 ->> 'question', 200)
+                    WHEN 'PLACEMENT_SPEAKING' THEN (SELECT left(coalesce(
+                                j.payload -> 'data' -> 'items' -> 0 ->> 'question',
+                                j.payload -> 'data' -> 'recordings' -> 0 ->> 'question'), 200)
                         FROM placement_speaking_jobs j WHERE j.attempt_id = r.subject_id AND j.user_id = r.user_id)
                 END AS prompt_preview,
                 CASE subject_type WHEN 'ASSESSMENT_ESSAY' THEN (SELECT e.attempt_id

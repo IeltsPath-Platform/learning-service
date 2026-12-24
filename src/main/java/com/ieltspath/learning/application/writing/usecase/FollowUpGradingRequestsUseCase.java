@@ -2,7 +2,7 @@ package com.ieltspath.learning.application.writing.usecase;
 
 import com.ieltspath.learning.application.writing.port.WritingGradingRequestStore;
 import com.ieltspath.learning.application.writing.port.WritingGradingRequestStore.Request;
-import com.ieltspath.learning.application.writing.service.GradingServiceSettings;
+import com.ieltspath.learning.application.shared.service.GradingServiceSettings;
 import com.ieltspath.learning.application.writing.service.WritingGradingContractMapper;
 import com.ieltspath.learning.domain.writing.aggregate.WritingSubmission;
 import com.ieltspath.learning.domain.writing.repository.WritingSubmissionRepository;

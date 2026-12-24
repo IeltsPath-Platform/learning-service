@@ -38,6 +38,11 @@ public class JdbcSpeakingSubmissionRepository implements SpeakingSubmissionRepos
     /** How much longer than the retention window an answer waiting for its examiner is kept. */
     private static final java.time.Duration EXAMINER_GRACE = java.time.Duration.ofDays(30);
 
+    /** The submissions that wait for a grade: new, due for another try, or left by a grading that stopped. */
+    private static final String AWAITING_GRADE = "(status = 'QUEUED' OR (status = 'FAILED_RETRYABLE' AND updated_at < ?) "
+            + "OR (status IN ('ANALYZING', 'GRADING') AND updated_at < ?)) AND NOT EXISTS ("
+            + "SELECT 1 FROM speaking_grading_requests r WHERE r.submission_id = speaking_submissions.id)";
+
     private final JdbcTemplate jdbc;
     @org.springframework.beans.factory.annotation.Value("${learning.speaking.retention-days:90}")
     private int retentionDays = 90;
@@ -92,15 +97,13 @@ public class JdbcSpeakingSubmissionRepository implements SpeakingSubmissionRepos
         Timestamp staleCutoff = Timestamp.from(staleBefore);
         Timestamp retryCutoff = Timestamp.from(retryBefore);
         jdbc.update("UPDATE speaking_submissions SET status='NEEDS_EXAMINER', failure_code='MAX_ATTEMPTS_REACHED', "
-                        + "updated_at=CURRENT_TIMESTAMP WHERE grading_attempts >= ? AND (status = 'QUEUED' "
-                        + "OR (status = 'FAILED_RETRYABLE' AND updated_at < ?) "
-                        + "OR (status IN ('ANALYZING','GRADING') AND updated_at < ?))",
+                        + "updated_at=CURRENT_TIMESTAMP WHERE grading_attempts >= ? AND " + AWAITING_GRADE,
                 maxAttempts, retryCutoff, staleCutoff);
         List<UUID> ids = jdbc.query("""
                 WITH candidate AS (
-                    SELECT id FROM speaking_submissions
-                    WHERE (status = 'QUEUED' OR (status = 'FAILED_RETRYABLE' AND updated_at < ?)
-                           OR (status IN ('ANALYZING', 'GRADING') AND updated_at < ?))
+                    SELECT id FROM speaking_submissions WHERE
+                """ + AWAITING_GRADE + """
+
                     ORDER BY queued_at NULLS LAST, created_at
                     FOR UPDATE SKIP LOCKED LIMIT 1
                 )
@@ -113,6 +116,20 @@ public class JdbcSpeakingSubmissionRepository implements SpeakingSubmissionRepos
                 RETURNING s.id
                 """, (rs, row) -> rs.getObject(1, UUID.class), retryCutoff, staleCutoff);
         return ids.stream().findFirst().flatMap(this::findById);
+    }
+
+    @Override
+    public List<Unsent> findUnsent(Instant staleBefore, Instant retryBefore, int limit) {
+        return jdbc.query("SELECT id, user_id FROM speaking_submissions WHERE " + AWAITING_GRADE
+                        + " ORDER BY queued_at NULLS LAST, created_at LIMIT ?",
+                (rs, row) -> new Unsent(rs.getObject(1, UUID.class), rs.getObject(2, UUID.class)),
+                Timestamp.from(retryBefore), Timestamp.from(staleBefore), limit);
+    }
+
+    @Override
+    public Optional<SpeakingSubmission> lockUnsent(UUID id, Instant staleBefore, Instant retryBefore) {
+        return load("WHERE id = ? AND " + AWAITING_GRADE + " FOR UPDATE SKIP LOCKED", id, Timestamp.from(retryBefore),
+                Timestamp.from(staleBefore)).stream().findFirst();
     }
 
     @Override

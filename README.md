@@ -19,8 +19,9 @@ For container execution, run `docker compose up -d --build`. To run Learning fro
 RabbitMQ credentials.
 Content defaults to `http://localhost:8082`; override it with `CONTENT_SERVICE_URL`.
 Access (points) defaults to `http://localhost:8084`; override it with `ACCESS_SERVICE_URL`.
-Practice essays are graded by grading-service, which must run too; it reads the same model settings. Set
-`LEARNING_GRADING_SERVICE_WRITING_ENABLED=false` to grade them here instead, for example when only Learning runs.
+Practice essays and Speaking are graded by grading-service, which must run too; it has its own model and speech settings.
+Set `LEARNING_GRADING_SERVICE_WRITING_ENABLED=false` and `LEARNING_GRADING_SERVICE_SPEAKING_ENABLED=false` to grade them
+here instead, for example when only Learning runs.
 Essay grading needs an OpenAI-compatible endpoint: `LEARNING_LLM_BASE_URL`, `LEARNING_LLM_API_KEY`
 (secret, `.env` only), `LEARNING_LLM_MODEL`, optional `LEARNING_LLM_REASONING_EFFORT`. Without them essays fail
 with `LLM_UNAVAILABLE` and can be sent to an examiner; everything else works. `LEARNING_WRITING_POINT_COST` (3) and
@@ -289,6 +290,17 @@ attempt is submitted, on the question's points, on each criterion's point (FC, L
 trap point, as `error_trap` evidence. A criterion below the pass band earns an optional `SPEAKING_CRITERION` review. An AI grade never
 blocks: only a human examiner's grade escalates a waiting Writing criterion review, and only from another essay. The scheduler and submission endpoint are disabled by
 default until the starter rubric is reviewed. See the [Speaking grading contract](../../docs/contracts/speaking-practice-grading-v1.md).
+
+While `learning.grading-service.speaking-enabled` is on (the default of the config repository), the analysis and the grading
+run in grading-service. `SpeakingGradingServiceJob` takes a unit of the learner's day, stores a `speaking_grading_requests`
+row and queues `grading.speaking-requested.v1` in one transaction; the learner's standing goes with it.
+`SpeakingGradeCompletedListener` records the answer once per request, and an answer without a grade gives the unit back. A
+request without an answer is sent again after 5 minutes under the same id and ends as `MAX_ATTEMPTS_REACHED` after 30. A
+submission that was sent is never graded here, even after the switch is turned off.
+
+Test Speaking is sent by Assessment. Learning listens to those requests and their answers on
+`learning.test-speaking-grading.v1` and keeps them in `placement_speaking_jobs`, which the learner reads in detail. Learning
+still grades the ones Assessment sends it while `ASSESSMENT_GRADING_SERVICE_SPEAKING_ENABLED` is off.
 
 ## Assessment results
 

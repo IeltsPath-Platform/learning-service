@@ -7,8 +7,10 @@ import com.ieltspath.learning.application.shared.exception.LlmUnavailableExcepti
 import com.ieltspath.learning.application.shared.port.AccessClient;
 import com.ieltspath.learning.application.shared.port.LearningContentClient;
 import com.ieltspath.learning.application.shared.port.LlmUsageQuota;
+import com.ieltspath.learning.application.shared.service.GradingServiceSettingsFixture;
 import com.ieltspath.learning.application.speaking.exception.SpeechUnavailableException;
 import com.ieltspath.learning.application.speaking.port.SpeechAnalysisClient;
+import com.ieltspath.learning.application.speaking.service.SpeakingDailyAllowance;
 import com.ieltspath.learning.application.speaking.service.SpeakingGrader;
 import com.ieltspath.learning.application.speaking.service.SpeakingGradingContext;
 import com.ieltspath.learning.application.speaking.service.SpeakingGradingContextCapture;
@@ -73,8 +75,8 @@ class SpeakingGradingJobTest {
 
     @BeforeEach
     void setUp() {
-        job = new SpeakingGradingJob(submissions, storage, speech, grader, quota, SpeakingSettingsFixture.enabled(), access, json,
-                contexts, history);
+        job = new SpeakingGradingJob(submissions, storage, speech, grader, allowance(), SpeakingSettingsFixture.enabled(),
+                GradingServiceSettingsFixture.off(), json, contexts, history);
         when(grader.available()).thenReturn(true);
         when(speech.available()).thenReturn(true);
         when(storage.download(anyString(), anyString())).thenReturn(new byte[] {1});
@@ -285,8 +287,25 @@ class SpeakingGradingJobTest {
     // ---- workers ------------------------------------------------------------------------------------------------------
 
     private SpeakingGradingJob jobWith(int workers, boolean wakeOnSubmit) {
-        return new SpeakingGradingJob(submissions, storage, speech, grader, quota,
-                SpeakingSettingsFixture.withWorkers(true, 5L * 1024 * 1024, workers, 4, wakeOnSubmit), access, json, contexts, history);
+        return new SpeakingGradingJob(submissions, storage, speech, grader, allowance(),
+                SpeakingSettingsFixture.withWorkers(true, 5L * 1024 * 1024, workers, 4, wakeOnSubmit),
+                GradingServiceSettingsFixture.off(), json, contexts, history);
+    }
+
+    private SpeakingDailyAllowance allowance() {
+        return new SpeakingDailyAllowance(quota, access, SpeakingSettingsFixture.enabled());
+    }
+
+    @Test
+    void nothingIsClaimedWhileGradingServiceGradesSpeaking() {
+        var idle = new SpeakingGradingJob(submissions, storage, speech, grader, allowance(),
+                SpeakingSettingsFixture.enabled(), GradingServiceSettingsFixture.speaking(true), json, contexts, history);
+
+        idle.poll();
+        idle.runOne();
+        idle.wake();
+
+        verify(submissions, never()).claimNext(any(), any(), anyInt());
     }
 
     /** A claimed submission with one recording, so what runs at the same time is whole submissions. */

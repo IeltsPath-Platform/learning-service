@@ -8,6 +8,7 @@ import com.ieltspath.events.assessment.AssessmentMessaging;
 import com.ieltspath.events.assessment.EssayGradingCompletedV1;
 import com.ieltspath.events.assessment.SpeakingGradingCompletedV1;
 import com.ieltspath.events.grading.GradingMessaging;
+import com.ieltspath.events.grading.SpeakingGradeRequestedV1;
 import com.ieltspath.events.grading.WritingGradingRequestedV1;
 import com.ieltspath.events.learning.AiResultReportCreatedV1;
 import com.ieltspath.events.learning.AiResultReportResolvedV1;
@@ -22,7 +23,7 @@ import java.time.Duration;
 
 /**
  * What learning-service tells the shared outbox relay about {@code placement_speaking_outbox}: where each kind of event
- * leaves. Grade results go to Assessment, essays to be graded go to grading-service, and a new or decided AI result
+ * leaves. Grade results go to Assessment, essays and Speaking to be graded go to grading-service, and a new or decided AI result
  * report goes to Notification. The table carries more than Speaking results; its name is kept.
  */
 @Configuration
@@ -51,6 +52,10 @@ class LearningOutboxConfig {
         if (WritingGradingRequestedV1.EVENT_TYPE.equals(eventType)) {
             return new AmqpOutboxPublisher.Route(GradingMessaging.EXCHANGE,
                     GradingMessaging.WRITING_REQUESTED_ROUTING_KEY, eventType);
+        }
+        if (SpeakingGradeRequestedV1.EVENT_TYPE.equals(eventType)) {
+            return new AmqpOutboxPublisher.Route(GradingMessaging.EXCHANGE,
+                    GradingMessaging.SPEAKING_REQUESTED_ROUTING_KEY, eventType);
         }
         if (AiResultReportResolvedV1.EVENT_TYPE.equals(eventType)) {
             return new AmqpOutboxPublisher.Route(LearningMessaging.EXCHANGE,

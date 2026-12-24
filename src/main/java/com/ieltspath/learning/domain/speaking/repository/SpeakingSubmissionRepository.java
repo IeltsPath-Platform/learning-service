@@ -29,9 +29,20 @@ public interface SpeakingSubmissionRepository {
     /**
      * Claims one queued, retryable or stale grading row atomically across service instances. A retryable row is claimed
      * once it has not changed since {@code retryBefore}; a row still marked as being worked on, once it has not changed
-     * since {@code staleBefore}.
+     * since {@code staleBefore}. A submission sent to grading-service is never claimed.
      */
     Optional<SpeakingSubmission> claimNext(Instant staleBefore, Instant retryBefore, int maxAttempts);
+
+    /**
+     * The submissions waiting for a grade that were not sent to grading-service, oldest first, under the same two limits
+     * as {@link #claimNext}.
+     */
+    List<Unsent> findUnsent(Instant staleBefore, Instant retryBefore, int limit);
+
+    /** Locks a submission of {@link #findUnsent}; empty when it no longer waits to be sent. Needs a transaction. */
+    Optional<SpeakingSubmission> lockUnsent(UUID id, Instant staleBefore, Instant retryBefore);
+
+    record Unsent(UUID id, UUID userId) { }
 
     /** Moves {@code updated_at} of a submission being graded to now, so a long run is not taken for a stuck one. */
     void touch(UUID id);
