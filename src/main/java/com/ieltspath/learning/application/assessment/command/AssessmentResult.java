@@ -35,12 +35,23 @@ public record AssessmentResult(UUID eventId, UUID userId, UUID packageVersionId,
         items = List.copyOf(items);
     }
 
-    /** {@code isCorrect} is null when the item was not graded right or wrong (for example an essay). */
+    /**
+     * {@code isCorrect} is null when the item was not graded right or wrong (for example an essay).
+     * {@code essaySentToAi} is true for an essay that was sent to AI grading.
+     */
     public record ItemResult(UUID itemResultId, UUID questionVersionId, Boolean isCorrect, BigDecimal score,
                              BigDecimal maxScore, List<KnowledgePointJudgment> knowledgePoints,
-                             Long durationMs, String errorCode) {
+                             Long durationMs, String errorCode, boolean essaySentToAi) {
         public ItemResult {
             knowledgePoints = List.copyOf(knowledgePoints);
+        }
+
+        /** The v2 shape before {@code essay_sent_to_ai} was added. */
+        public ItemResult(UUID itemResultId, UUID questionVersionId, Boolean isCorrect, BigDecimal score,
+                          BigDecimal maxScore, List<KnowledgePointJudgment> knowledgePoints,
+                          Long durationMs, String errorCode) {
+            this(itemResultId, questionVersionId, isCorrect, score, maxScore, knowledgePoints, durationMs, errorCode,
+                    false);
         }
 
         /** The v2 shape before {@code duration_ms} and {@code error_code} were added. */

@@ -84,24 +84,22 @@ public class JdbcAiResultReportRepository implements AiResultReportRepository {
     @Override
     public List<Listing> findByUser(UUID userId, int limit, int offset) {
         // The preview is read in the same statement: the writing prompt snapshot, the title the Speaking submission kept, or
-        // the stem of the essay in the request of the grading job, which also names the attempt of an Assessment essay.
+        // the stem kept with an Assessment essay, which also names its attempt.
         return jdbc.query("SELECT " + COLUMNS + ", " + """
                 CASE subject_type
                     WHEN 'WRITING_SUBMISSION' THEN (SELECT left(s.prompt_snapshot ->> 'stem', 200)
                         FROM lesson_writing_submissions s WHERE s.id = r.subject_id AND s.user_id = r.user_id)
                     WHEN 'SPEAKING_SUBMISSION' THEN (SELECT left(p.prompt_snapshot ->> 'title', 200)
                         FROM speaking_submissions p WHERE p.id = r.subject_id AND p.user_id = r.user_id)
-                    WHEN 'ASSESSMENT_ESSAY' THEN (SELECT left(i.item ->> 'stem', 200)
-                        FROM essay_grading_jobs j
-                        CROSS JOIN LATERAL jsonb_array_elements(j.payload -> 'data' -> 'items') AS i(item)
-                        WHERE j.user_id = r.user_id AND i.item ->> 'attempt_item_id' = r.subject_id::text LIMIT 1)
+                    WHEN 'ASSESSMENT_ESSAY' THEN (SELECT left(e.stem, 200)
+                        FROM assessment_essays e
+                        WHERE e.user_id = r.user_id AND e.attempt_item_id = r.subject_id LIMIT 1)
                     WHEN 'PLACEMENT_SPEAKING' THEN (SELECT left(j.payload -> 'data' -> 'items' -> 0 ->> 'question', 200)
                         FROM placement_speaking_jobs j WHERE j.attempt_id = r.subject_id AND j.user_id = r.user_id)
                 END AS prompt_preview,
-                CASE subject_type WHEN 'ASSESSMENT_ESSAY' THEN (SELECT j.attempt_id
-                        FROM essay_grading_jobs j
-                        CROSS JOIN LATERAL jsonb_array_elements(j.payload -> 'data' -> 'items') AS i(item)
-                        WHERE j.user_id = r.user_id AND i.item ->> 'attempt_item_id' = r.subject_id::text LIMIT 1)
+                CASE subject_type WHEN 'ASSESSMENT_ESSAY' THEN (SELECT e.attempt_id
+                        FROM assessment_essays e
+                        WHERE e.user_id = r.user_id AND e.attempt_item_id = r.subject_id LIMIT 1)
                     WHEN 'PLACEMENT_SPEAKING' THEN r.subject_id
                 END AS attempt_id
                 FROM ai_result_reports r WHERE user_id = :userId

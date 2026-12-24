@@ -70,9 +70,14 @@ public class AssessmentCompletedParser {
 
     /** Optional: only a mock exam that could not be fully graded sends it, as true. */
     private static boolean partial(JsonNode data) {
-        JsonNode value = data.get("partial");
+        return flag(data, "partial");
+    }
+
+    /** Optional: sent only when it is true. */
+    private static boolean flag(JsonNode node, String field) {
+        JsonNode value = node.get(field);
         if (value == null || value.isNull()) return false;
-        if (!value.isBoolean()) throw new ContractViolationException("partial must be a boolean or null");
+        if (!value.isBoolean()) throw new ContractViolationException(field + " must be a boolean or null");
         return value.booleanValue();
     }
 
@@ -107,7 +112,7 @@ public class AssessmentCompletedParser {
         }
         return new AssessmentResult.ItemResult(uuid(item, "item_result_id"), uuid(item, "question_version_id"),
                 correct == null || correct.isNull() ? null : correct.booleanValue(), score, max, judgments,
-                optionalDuration(item), optionalText(item, "error_code"));
+                optionalDuration(item), optionalText(item, "error_code"), flag(item, "essay_sent_to_ai"));
     }
 
     /** Optional on every payload: older producers never sent it. A negative or fractional value is a contract violation. */

@@ -6,7 +6,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ieltspath.learning.application.assessment.port.PlacementSpeakingJobStore;
 import com.ieltspath.learning.application.assessment.result.TestEssayGrade;
 import com.ieltspath.learning.application.assessment.result.TestGradesResult;
-import com.ieltspath.learning.application.writing.port.EssayGradingJobStore;
+import com.ieltspath.learning.application.writing.port.AssessmentEssayLookup;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -19,7 +19,7 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class GetTestGradesUseCase {
     private final PlacementSpeakingJobStore speakingJobs;
-    private final EssayGradingJobStore writingJobs;
+    private final AssessmentEssayLookup essays;
     private final ObjectMapper json;
 
     public TestGradesResult execute(UUID userId, UUID attemptId) {
@@ -28,14 +28,13 @@ public class GetTestGradesUseCase {
                         // A job waiting for another try keeps the code of the last one, which is no outcome yet.
                         "FAILED".equals(job.status()) ? job.failureCode() : null))
                 .orElse(null),
-                writingJobs.findOwned(attemptId, userId).map(job -> essays(job.result())).orElse(List.of()));
+                essays.results(userId, attemptId).stream().map(this::essay).filter(essay -> essay.grade() != null)
+                        .toList());
     }
 
-    private List<TestEssayGrade> essays(String stored) {
-        if (stored == null) return List.of();
+    private TestEssayGrade essay(String stored) {
         try {
-            List<TestEssayGrade> essays = json.readValue(stored, new TypeReference<>() { });
-            return essays.stream().filter(essay -> essay.grade() != null).toList();
+            return json.readValue(stored, TestEssayGrade.class);
         } catch (JsonProcessingException exception) {
             throw new IllegalStateException("Không đọc được kết quả chấm đã lưu.", exception);
         }

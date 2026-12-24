@@ -93,12 +93,14 @@ public final class RowSeeder {
         return length.find() ? text.substring(0, Math.min(text.length(), Integer.parseInt(length.group(1)))) : text;
     }
 
-    /** Every table with one of {@code userColumns}, mapped to the matching columns. */
+    /** Every table with one of {@code userColumns}, mapped to the matching columns; a view holds no rows of its own. */
     Map<String, List<String>> userColumns(Set<String> userColumns) {
         Map<String, List<String>> tables = new TreeMap<>();
         jdbc.query("""
                 SELECT table_name, column_name FROM information_schema.columns
-                WHERE table_schema = 'public' AND data_type = 'uuid' AND column_name = ANY (?)
+                JOIN information_schema.tables USING (table_schema, table_name)
+                WHERE table_schema = 'public' AND table_type = 'BASE TABLE' AND data_type = 'uuid'
+                  AND column_name = ANY (?)
                 ORDER BY 1, 2
                 """, rs -> {
             tables.computeIfAbsent(rs.getString(1), key -> new ArrayList<>()).add(rs.getString(2));

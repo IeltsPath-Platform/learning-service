@@ -255,6 +255,11 @@ request. A failed answer gives the unit back. A request without an answer is sen
 and fails as `GRADING_ABANDONED` after 15. An essay that waits for an answer is never stale and is never graded here,
 even after the switch is turned off.
 
+Test essays are sent by Assessment. Learning listens to those requests and their answers on
+`learning.test-essay-grading.v1` and keeps one `test_essay_grades` row per essay, which the learner reads in detail. The
+view `assessment_essays` joins them with the essays Learning graded itself (`essay_grading_jobs`), which still happens
+while `ASSESSMENT_GRADING_SERVICE_WRITING_ENABLED` is off.
+
 The stored `EssayPrompt` snapshot contains `questionVersionId`, `stem`, `task`, `minWords`, `passBand`,
 `chartFacts`, `sampleAnswer`, `images` and `knowledgePointIds`, so retries keep the original prompt.
 Writing in final topic tests remains outside the MVP pending the fee policy; essay blocks do not block lesson completion.

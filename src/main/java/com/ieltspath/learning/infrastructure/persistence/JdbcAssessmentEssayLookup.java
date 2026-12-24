@@ -24,20 +24,13 @@ public class JdbcAssessmentEssayLookup implements AssessmentEssayLookup {
 
     @Override
     public Optional<EssayRecord> find(UUID userId, UUID attemptItemId) {
-        // The request payload lists every essay of the attempt from the start; the stored result lists the graded ones.
         return jdbc.query("""
-                SELECT j.attempt_id, j.status, j.completed_at, p.item ->> 'question_version_id' AS question_version_id,
-                       p.item ->> 'stem' AS stem, r.item::text AS graded_item
-                FROM essay_grading_jobs j
-                CROSS JOIN LATERAL jsonb_array_elements(j.payload -> 'data' -> 'items') AS p(item)
-                LEFT JOIN LATERAL jsonb_array_elements(
-                        CASE WHEN jsonb_typeof(j.result) = 'array' THEN j.result ELSE '[]'::jsonb END) AS r(item)
-                    ON r.item ->> 'attemptItemId' = p.item ->> 'attempt_item_id'
-                WHERE j.user_id = :userId AND p.item ->> 'attempt_item_id' = :attemptItemId
+                SELECT attempt_id, status, completed_at, question_version_id, stem, result::text AS graded_item
+                FROM assessment_essays WHERE user_id = :userId AND attempt_item_id = :attemptItemId
                 LIMIT 1
                 """, new MapSqlParameterSource().addValue("userId", userId)
-                .addValue("attemptItemId", attemptItemId.toString()), (row, index) -> new EssayRecord(
-                row.getObject("attempt_id", UUID.class), UUID.fromString(row.getString("question_version_id")),
+                .addValue("attemptItemId", attemptItemId), (row, index) -> new EssayRecord(
+                row.getObject("attempt_id", UUID.class), row.getObject("question_version_id", UUID.class),
                 row.getString("stem"), row.getString("status"), row.getString("graded_item"),
                 row.getTimestamp("completed_at") == null ? null : row.getTimestamp("completed_at").toInstant()))
                 .stream().findFirst();
@@ -62,13 +55,20 @@ public class JdbcAssessmentEssayLookup implements AssessmentEssayLookup {
     @Override
     public Set<UUID> essayQuestionVersions(UUID userId, UUID attemptId) {
         return new HashSet<>(jdbc.query("""
-                SELECT DISTINCT p.item ->> 'question_version_id' AS question_version_id
-                FROM essay_grading_jobs j
-                CROSS JOIN LATERAL jsonb_array_elements(j.payload -> 'data' -> 'items') AS p(item)
-                WHERE j.user_id = :userId AND j.attempt_id = :attemptId
-                  AND p.item ->> 'question_version_id' IS NOT NULL
+                SELECT DISTINCT question_version_id FROM assessment_essays
+                WHERE user_id = :userId AND attempt_id = :attemptId AND question_version_id IS NOT NULL
                 """, new MapSqlParameterSource().addValue("userId", userId).addValue("attemptId", attemptId),
-                (row, index) -> UUID.fromString(row.getString("question_version_id"))));
+                (row, index) -> row.getObject("question_version_id", UUID.class)));
+    }
+
+    @Override
+    public List<String> results(UUID userId, UUID attemptId) {
+        return jdbc.query("""
+                SELECT result::text AS result FROM assessment_essays
+                WHERE user_id = :userId AND attempt_id = :attemptId AND result IS NOT NULL
+                ORDER BY position, task, attempt_item_id
+                """, new MapSqlParameterSource().addValue("userId", userId).addValue("attemptId", attemptId),
+                (row, index) -> row.getString("result"));
     }
 
     private static List<UUID> uuids(Array array) throws SQLException {

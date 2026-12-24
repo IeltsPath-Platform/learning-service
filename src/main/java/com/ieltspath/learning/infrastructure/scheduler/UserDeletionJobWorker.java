@@ -52,6 +52,7 @@ public class UserDeletionJobWorker {
             "placement_assignments",
             "placement_speaking_jobs",
             "essay_grading_jobs",
+            "test_essay_grades",
             "xp_ledger",
             "learner_xp",
             "learner_hearts",

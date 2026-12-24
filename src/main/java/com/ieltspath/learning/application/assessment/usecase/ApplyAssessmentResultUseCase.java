@@ -173,7 +173,10 @@ public class ApplyAssessmentResultUseCase {
         Set<UUID> wrong = new HashSet<>();
         Set<UUID> newlyConsidered = new LinkedHashSet<>();
         Set<UUID> newlyWrong = new HashSet<>();
-        Set<UUID> essayQuestions = essays.essayQuestionVersions(userId, result.attemptId());
+        // The result names its essays itself: Learning's own copy of them may arrive later than the result.
+        Set<UUID> essayQuestions = new HashSet<>(essays.essayQuestionVersions(userId, result.attemptId()));
+        result.items().stream().filter(ItemResult::essaySentToAi).map(ItemResult::questionVersionId)
+                .forEach(essayQuestions::add);
         // Objective Writing answers contribute evidence but never raise ordinary reviews. Read the catalog once.
         var objectiveScope = writingFilter.scope(result.items().stream()
                 .filter(item -> !essayQuestions.contains(item.questionVersionId()))

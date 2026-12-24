@@ -14,5 +14,4 @@ public interface EssayGradingJobStore {
     /** @param result every essay with its grade, as JSON */
     void complete(UUID eventId, String status, String failureCode, String result,
                   PlacementSpeakingJobStore.OutboxEvent event);
-    Optional<PlacementSpeakingJobStore.Stored> findOwned(UUID attemptId, UUID userId);
 }
