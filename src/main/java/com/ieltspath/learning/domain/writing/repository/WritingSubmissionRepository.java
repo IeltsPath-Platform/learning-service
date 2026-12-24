@@ -67,20 +67,10 @@ public interface WritingSubmissionRepository {
     boolean save(WritingSubmission submission);
 
     /**
-     * Claims up to {@code limit} GRADING submissions for the grading job, oldest first: ones never claimed and ones
-     * whose claim is older than {@code leaseBefore}, while they have been claimed fewer than {@code maxAttempts} times.
-     * Rows other workers hold are skipped, and so are essays sent to grading-service.
+     * Locks the oldest GRADING submission not yet sent to grading-service; requires a transaction. Rows other workers
+     * hold are skipped.
      */
-    List<WritingSubmission> claimGrading(int limit, java.time.Instant now, java.time.Instant leaseBefore, int maxAttempts);
-
-    /**
-     * Locks the oldest GRADING submission not yet sent to grading-service, leaving out one Learning claimed for its own
-     * grading after {@code leaseBefore}; requires a transaction. Rows other workers hold are skipped.
-     */
-    Optional<WritingSubmission> lockUnsentGrading(java.time.Instant leaseBefore);
-
-    /** GRADING submissions claimed {@code maxAttempts} times whose last claim expired become FAILED; returns how many. */
-    int failUnfinishedGrading(java.time.Instant leaseBefore, int maxAttempts, String failureCode);
+    Optional<WritingSubmission> lockUnsentGrading();
 
     /** Whether a revision of the submission exists that is not FAILED (graded, or being graded). */
     boolean hasActiveRevision(UUID submissionId);

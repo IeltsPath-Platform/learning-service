@@ -27,13 +27,6 @@ class WritingScoreTest {
     }
 
     @Test
-    void bandsAreZeroToNineInHalfSteps() {
-        for (String band : List.of("0", "0.5", "6.5", "9", "9.0")) assertTrue(WritingScore.isBand(new BigDecimal(band)));
-        for (String band : List.of("-0.5", "9.5", "6.3", "6.25")) assertFalse(WritingScore.isBand(new BigDecimal(band)));
-        assertFalse(WritingScore.isBand(null));
-    }
-
-    @Test
     void wordsJoinApostrophesAndHyphensButNotPunctuation() {
         assertEquals(0, WritingScore.countWords("  \n "));
         assertEquals(0, WritingScore.countWords(null));

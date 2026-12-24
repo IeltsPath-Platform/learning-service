@@ -1,32 +1,22 @@
 package com.ieltspath.learning.application.assessment.port;
 
 import java.time.Instant;
-import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
 /**
- * Durable queue and outbox boundary for placement Speaking grading. It also keeps Learning's copy of the test Speaking
- * grading-service grades: such a row is never claimed here, it only waits for its answer.
+ * Learning's copy of the test Speaking grading-service grades, and the outbox of the events Learning sends to other
+ * services.
  */
 public interface PlacementSpeakingJobStore {
-    record Job(UUID eventId, UUID attemptId, UUID userId, String payload, int attempts,
-               String correlationId, String traceContext) { }
     /**
      * What the learner may read of a job; {@code result} is JSON and null unless graded, {@code completedAt} is when the
-     * job finished and null while it has not. {@code failureCode} is why the last try gave no grade.
+     * job finished and null while it has not. {@code failureCode} is why there is no grade.
      */
     record Stored(String status, String result, Instant completedAt, String failureCode) {
         public Stored(String status, String result) { this(status, result, null, null); }
     }
-    record OutboxEvent(UUID id, String eventType, String payload, Instant createdAt,
-                       String correlationId, String traceContext) { }
 
-    boolean enqueue(UUID eventId, UUID attemptId, UUID userId, String payload, String correlationId, String traceContext);
-    List<Job> claimDue(int limit, int maxAttempts, Instant now, Instant staleBefore);
-    void retry(UUID eventId, String failureCode, Instant nextAttempt);
-    /** @param result the graded result as JSON, or null when grading failed */
-    void complete(UUID eventId, String status, String failureCode, String result, OutboxEvent event);
     Optional<Stored> findOwned(UUID attemptId, UUID userId);
 
     /** Keeps the recordings Assessment sent to grading-service, waiting for their answer; a known attempt is left as it is. */

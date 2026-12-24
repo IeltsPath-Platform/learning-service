@@ -9,9 +9,8 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 /**
- * Sends completed Speaking submissions to grading-service while {@code learning.grading-service.speaking-enabled} is on;
- * {@link SpeakingGradingJob} grades them here while it is off. Several instances can run it together: each submission is
- * locked while it is sent.
+ * Sends completed Speaking submissions to grading-service. Several instances can run it together: each submission is locked
+ * while it is sent.
  */
 @Component
 @RequiredArgsConstructor
@@ -23,7 +22,7 @@ public class SpeakingGradingServiceJob {
 
     @Scheduled(fixedDelayString = "${learning.grading-service.poll-ms:1000}")
     public void send() {
-        if (speaking.enabled() && gradingService.speakingEnabled()) send.execute(gradingService.batchSize());
+        if (speaking.enabled()) send.execute(gradingService.batchSize());
     }
 
     @Scheduled(fixedDelayString = "${learning.grading-service.follow-up-ms:30000}")

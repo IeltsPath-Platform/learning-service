@@ -38,9 +38,12 @@ public class JdbcSpeakingSubmissionRepository implements SpeakingSubmissionRepos
     /** How much longer than the retention window an answer waiting for its examiner is kept. */
     private static final java.time.Duration EXAMINER_GRACE = java.time.Duration.ofDays(30);
 
-    /** The submissions that wait for a grade: new, due for another try, or left by a grading that stopped. */
-    private static final String AWAITING_GRADE = "(status = 'QUEUED' OR (status = 'FAILED_RETRYABLE' AND updated_at < ?) "
-            + "OR (status IN ('ANALYZING', 'GRADING') AND updated_at < ?)) AND NOT EXISTS ("
+    /**
+     * The submissions that wait for a grade: new, due for another try, or left half way by the grading Learning once did
+     * itself. One that was sent has a request and is never among them.
+     */
+    private static final String AWAITING_GRADE = "(status IN ('QUEUED', 'ANALYZING', 'GRADING') "
+            + "OR (status = 'FAILED_RETRYABLE' AND updated_at < ?)) AND NOT EXISTS ("
             + "SELECT 1 FROM speaking_grading_requests r WHERE r.submission_id = speaking_submissions.id)";
 
     private final JdbcTemplate jdbc;
@@ -93,49 +96,17 @@ public class JdbcSpeakingSubmissionRepository implements SpeakingSubmissionRepos
     }
 
     @Override
-    public Optional<SpeakingSubmission> claimNext(Instant staleBefore, Instant retryBefore, int maxAttempts) {
-        Timestamp staleCutoff = Timestamp.from(staleBefore);
-        Timestamp retryCutoff = Timestamp.from(retryBefore);
-        jdbc.update("UPDATE speaking_submissions SET status='NEEDS_EXAMINER', failure_code='MAX_ATTEMPTS_REACHED', "
-                        + "updated_at=CURRENT_TIMESTAMP WHERE grading_attempts >= ? AND " + AWAITING_GRADE,
-                maxAttempts, retryCutoff, staleCutoff);
-        List<UUID> ids = jdbc.query("""
-                WITH candidate AS (
-                    SELECT id FROM speaking_submissions WHERE
-                """ + AWAITING_GRADE + """
-
-                    ORDER BY queued_at NULLS LAST, created_at
-                    FOR UPDATE SKIP LOCKED LIMIT 1
-                )
-                UPDATE speaking_submissions s SET
-                    status = 'ANALYZING',
-                    failure_code = NULL,
-                    grading_attempts = s.grading_attempts + 1,
-                    grading_started_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
-                FROM candidate WHERE s.id = candidate.id
-                RETURNING s.id
-                """, (rs, row) -> rs.getObject(1, UUID.class), retryCutoff, staleCutoff);
-        return ids.stream().findFirst().flatMap(this::findById);
-    }
-
-    @Override
-    public List<Unsent> findUnsent(Instant staleBefore, Instant retryBefore, int limit) {
+    public List<Unsent> findUnsent(Instant retryBefore, int limit) {
         return jdbc.query("SELECT id, user_id FROM speaking_submissions WHERE " + AWAITING_GRADE
                         + " ORDER BY queued_at NULLS LAST, created_at LIMIT ?",
                 (rs, row) -> new Unsent(rs.getObject(1, UUID.class), rs.getObject(2, UUID.class)),
-                Timestamp.from(retryBefore), Timestamp.from(staleBefore), limit);
+                Timestamp.from(retryBefore), limit);
     }
 
     @Override
-    public Optional<SpeakingSubmission> lockUnsent(UUID id, Instant staleBefore, Instant retryBefore) {
-        return load("WHERE id = ? AND " + AWAITING_GRADE + " FOR UPDATE SKIP LOCKED", id, Timestamp.from(retryBefore),
-                Timestamp.from(staleBefore)).stream().findFirst();
-    }
-
-    @Override
-    public void touch(UUID id) {
-        jdbc.update("UPDATE speaking_submissions SET updated_at = CURRENT_TIMESTAMP "
-                + "WHERE id = ? AND status IN ('ANALYZING', 'GRADING')", id);
+    public Optional<SpeakingSubmission> lockUnsent(UUID id, Instant retryBefore) {
+        return load("WHERE id = ? AND " + AWAITING_GRADE + " FOR UPDATE SKIP LOCKED", id,
+                Timestamp.from(retryBefore)).stream().findFirst();
     }
 
     @Override
@@ -150,23 +121,6 @@ public class JdbcSpeakingSubmissionRepository implements SpeakingSubmissionRepos
                 INSERT INTO speaking_grading_contexts (submission_id, context) VALUES (?, CAST(? AS JSONB))
                 ON CONFLICT (submission_id) DO NOTHING
                 """, submissionId, contextJson);
-    }
-
-    @Override
-    public Optional<String> findAnalysis(UUID submissionId, UUID questionVersionId) {
-        return jdbc.query("SELECT result::text FROM speaking_analyses WHERE submission_id=? AND question_version_id=? "
-                        + "AND status='ANALYZED'", (rs, row) -> rs.getString(1), submissionId, questionVersionId)
-                .stream().findFirst();
-    }
-
-    @Override
-    public void saveAnalysis(UUID submissionId, UUID questionVersionId, String analysisJson) {
-        jdbc.update("""
-                INSERT INTO speaking_analyses (submission_id, question_version_id, status, result, updated_at)
-                VALUES (?, ?, 'ANALYZED', CAST(? AS JSONB), CURRENT_TIMESTAMP)
-                ON CONFLICT (submission_id, question_version_id) DO UPDATE
-                    SET status='ANALYZED', result=EXCLUDED.result, updated_at=CURRENT_TIMESTAMP
-                """, submissionId, questionVersionId, analysisJson);
     }
 
     @Override

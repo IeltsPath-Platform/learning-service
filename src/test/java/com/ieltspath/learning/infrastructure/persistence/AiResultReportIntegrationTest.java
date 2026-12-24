@@ -1,7 +1,6 @@
 package com.ieltspath.learning.infrastructure.persistence;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.ieltspath.events.assessment.EssayGradingRequestedV1;
 import com.ieltspath.learning.application.assessment.result.TestEssayGrade;
 import com.ieltspath.learning.application.mastery.port.QuestionEventLog.PracticeAnswer;
 import com.ieltspath.learning.application.mastery.service.LessonEvidenceReference;
@@ -437,17 +436,15 @@ class AiResultReportIntegrationTest {
                         seed.resultId(), 1, seed.essayItemResult(), seed.essayPoint()), seed.attemptId(), 1),
                 KnowledgeEvidence.assessment(seed.sharedPoint(), true, LessonEvidenceReference.forAssessment(
                         seed.resultId(), 1, seed.objectiveItemResult(), seed.sharedPoint()), seed.attemptId(), 1)));
-        var request = new EssayGradingRequestedV1(UUID.randomUUID(), EssayGradingRequestedV1.EVENT_TYPE, Instant.now(),
-                EssayGradingRequestedV1.SOURCE, new EssayGradingRequestedV1.Data(seed.attemptId(), user, List.of(
-                new EssayGradingRequestedV1.Item(seed.attemptItemId(), seed.essayQuestion(), "Some people think...",
-                        "TASK_2", 250, new BigDecimal("6.0"), null, List.of(seed.sharedPoint(), seed.essayPoint()),
-                        "My topic test essay"))));
+        var request = StoredEssayRequests.payload(seed.attemptId(), user, seed.attemptItemId(), seed.essayQuestion(),
+                "Some people think...", new BigDecimal("6.0"), List.of(seed.sharedPoint(), seed.essayPoint()),
+                "My topic test essay");
         TestEssayGrade grade = graded
                 ? new TestEssayGrade(seed.attemptItemId(), "TASK_2", 120, false, "My topic test essay",
                         AiResultReportFixtures.grade(seed.essayPoint()), null)
                 : new TestEssayGrade(seed.attemptItemId(), "TASK_2", 120, null, "My topic test essay", null, "NOT_CONFIGURED");
         jdbc.update("INSERT INTO essay_grading_jobs (event_id, attempt_id, user_id, payload, status, result) "
-                        + "VALUES (?, ?, ?, CAST(? AS jsonb), ?, CAST(? AS jsonb))", request.eventId(), seed.attemptId(), user,
+                        + "VALUES (?, ?, ?, CAST(? AS jsonb), ?, CAST(? AS jsonb))", UUID.randomUUID(), seed.attemptId(), user,
                 JSON.writeValueAsString(request), jobStatus, JSON.writeValueAsString(List.of(grade)));
         return seed;
     }

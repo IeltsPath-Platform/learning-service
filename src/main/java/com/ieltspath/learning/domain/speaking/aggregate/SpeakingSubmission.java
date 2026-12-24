@@ -272,14 +272,6 @@ public class SpeakingSubmission {
         updatedAt = now;
     }
 
-    public void startAnalysis(Instant now) {
-        status = SpeakingSubmissionStatus.ANALYZING;
-        failureCode = null;
-        gradingAttempts++;
-        gradingStartedAt = now;
-        updatedAt = now;
-    }
-
     /** The recordings were handed to grading-service; its answer ends this state. */
     public void sentForGrading(Instant now) {
         status = SpeakingSubmissionStatus.GRADING;
@@ -329,15 +321,6 @@ public class SpeakingSubmission {
         status = SpeakingSubmissionStatus.FAILED_RETRYABLE;
         failureCode = code;
         updatedAt = now;
-    }
-
-    /**
-     * A failure that is not the grading's fault (a daily limit, say): the submission waits again, and the claim that led
-     * here does not count against {@code maxAttempts}.
-     */
-    public void deferred(String code, Instant now) {
-        gradingAttempts = Math.max(0, gradingAttempts - 1);
-        retryable(code, now);
     }
 
     /**

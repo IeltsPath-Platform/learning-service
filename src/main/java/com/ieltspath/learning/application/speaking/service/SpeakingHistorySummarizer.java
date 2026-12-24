@@ -65,22 +65,6 @@ public class SpeakingHistorySummarizer {
         public static LearnerContext empty() {
             return new LearnerContext(List.of(), List.of());
         }
-
-        /** The id of every point the grader may name, by its code. */
-        public java.util.Map<String, UUID> idsByCode() {
-            java.util.Map<String, UUID> ids = new java.util.HashMap<>();
-            catalog.forEach(point -> ids.put(point.code(), point.id()));
-            history.forEach(line -> ids.putIfAbsent(line.code(), line.id()));
-            return ids;
-        }
-
-        /** Every code the grader is allowed to name: the catalog and the history. */
-        public Set<String> allowedKpCodes() {
-            Set<String> codes = new HashSet<>();
-            catalog.forEach(point -> codes.add(point.code()));
-            history.forEach(line -> codes.add(line.code()));
-            return codes;
-        }
     }
 
     private final MasteryProfileRepository profiles;

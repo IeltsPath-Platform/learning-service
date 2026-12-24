@@ -27,35 +27,21 @@ public interface SpeakingSubmissionRepository {
     Optional<SpeakingSubmission> findLatestForAttempt(UUID userId, UUID practiceAttemptId);
 
     /**
-     * Claims one queued, retryable or stale grading row atomically across service instances. A retryable row is claimed
-     * once it has not changed since {@code retryBefore}; a row still marked as being worked on, once it has not changed
-     * since {@code staleBefore}. A submission sent to grading-service is never claimed.
+     * The submissions waiting for a grade that were not sent to grading-service, oldest first. A retryable one is taken
+     * once it has not changed since {@code retryBefore}.
      */
-    Optional<SpeakingSubmission> claimNext(Instant staleBefore, Instant retryBefore, int maxAttempts);
-
-    /**
-     * The submissions waiting for a grade that were not sent to grading-service, oldest first, under the same two limits
-     * as {@link #claimNext}.
-     */
-    List<Unsent> findUnsent(Instant staleBefore, Instant retryBefore, int limit);
+    List<Unsent> findUnsent(Instant retryBefore, int limit);
 
     /** Locks a submission of {@link #findUnsent}; empty when it no longer waits to be sent. Needs a transaction. */
-    Optional<SpeakingSubmission> lockUnsent(UUID id, Instant staleBefore, Instant retryBefore);
+    Optional<SpeakingSubmission> lockUnsent(UUID id, Instant retryBefore);
 
     record Unsent(UUID id, UUID userId) { }
-
-    /** Moves {@code updated_at} of a submission being graded to now, so a long run is not taken for a stuck one. */
-    void touch(UUID id);
 
     /** The questions' context captured when the learner completed the submission; empty for an older submission. */
     Optional<String> findGradingContext(UUID submissionId);
 
     /** Keeps the first context saved for the submission; a later call changes nothing. */
     void saveGradingContext(UUID submissionId, String contextJson);
-
-    Optional<String> findAnalysis(UUID submissionId, UUID questionVersionId);
-
-    void saveAnalysis(UUID submissionId, UUID questionVersionId, String analysisJson);
 
     List<SpeakingSubmission> findExpiredBefore(Instant cutoff, int limit);
 

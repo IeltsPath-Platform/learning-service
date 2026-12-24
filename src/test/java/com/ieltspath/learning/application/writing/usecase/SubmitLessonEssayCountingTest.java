@@ -2,10 +2,8 @@ package com.ieltspath.learning.application.writing.usecase;
 
 import com.ieltspath.learning.application.curriculum.usecase.RefreshLearningTopicsUseCase;
 import com.ieltspath.learning.application.shared.exception.LearningRequestException;
-import com.ieltspath.learning.application.shared.exception.LlmUnavailableException;
 import com.ieltspath.learning.application.shared.port.AccessClient;
 import com.ieltspath.learning.application.shared.port.LearningContentClient;
-import com.ieltspath.learning.application.shared.port.LlmClient;
 import com.ieltspath.learning.application.writing.result.WritingSubmissionResult;
 import com.ieltspath.learning.application.writing.service.WritingMasteryCounting;
 import com.ieltspath.learning.domain.shared.vo.LearningSkill;
@@ -14,6 +12,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
+import com.ieltspath.learning.infrastructure.persistence.GradingServiceStandIn;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -35,14 +35,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.reset;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
  * Only the first successfully graded essay of a learner on a prompt is mastery evidence; everything after it is graded
- * and commented but writes none. Real PostgreSQL; Content, Access and the LLM are stubs.
+ * and commented but writes none. Real PostgreSQL; Content, Access and grading-service are stubs.
  */
 @SpringBootTest(properties = {
         "spring.config.import=",
@@ -55,6 +53,7 @@ import static org.mockito.Mockito.when;
         "app.auth.internal-jwt-issuer=urn:code-base:api-gateway"
 })
 @Testcontainers(disabledWithoutDocker = true)
+@Import(GradingServiceStandIn.class)
 class SubmitLessonEssayCountingTest {
     @Container
     static final PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:15-alpine")
@@ -92,10 +91,9 @@ class SubmitLessonEssayCountingTest {
     @Autowired GetWritingSubmissionUseCase getWritingSubmissionUseCase;
     @Autowired RefreshLearningTopicsUseCase topics;
     @Autowired WritingMasteryCounting counting;
-    @Autowired com.ieltspath.learning.infrastructure.scheduler.WritingGradingJob writingGradingJob;
+    @Autowired GradingServiceStandIn grading;
     @MockitoBean LearningContentClient content;
     @MockitoBean AccessClient access;
-    @MockitoBean LlmClient llm;
 
     @BeforeEach
     void seed() {
@@ -106,7 +104,8 @@ class SubmitLessonEssayCountingTest {
                 human_review_requests, writing_grading_requests, lesson_writing_submissions, llm_daily_usage, kp_mastery_profiles,
                 question_attempt_events RESTART IDENTITY
                 """);
-        reset(content, access, llm);
+        reset(content, access);
+        grading.reset();
         LearningContentClientTestSupport.stubLessonAccessSummaries(content);
         when(content.getActiveRubric(anyString())).thenAnswer(invocation -> rubric(invocation.getArgument(0)));
         when(content.activeErrorTypes("WRITING")).thenReturn(List.of(new LearningContentClient.ErrorType("GRAMMAR",
@@ -116,7 +115,6 @@ class SubmitLessonEssayCountingTest {
         when(content.getTopicLessons(TOPIC)).thenReturn(List.of(new LearningContentClient.LessonSummary(LESSON, TOPIC,
                 "L4", "Essay lesson", null, 1, List.of(KP, ESSAY_KP), List.of(EXERCISE_BLOCK))));
         stubLesson(FIRST_VERSION, QUESTION);
-        when(llm.configured()).thenReturn(true);
         when(access.balance()).thenReturn(60L);
         when(access.debit(any(), anyInt(), any(), anyString(), any())).thenAnswer(invocation -> UUID.randomUUID());
         topics.execute(USER);
@@ -124,7 +122,7 @@ class SubmitLessonEssayCountingTest {
 
     @Test
     void theFirstGradedEssayIsEvidenceEvenWhenItFailsAndHoldsThePrompt() {
-        llmReplies(grade("5.0"));
+        grading.replies(grade("5.0"));
 
         WritingSubmissionResult first = sendEssay(UUID.randomUUID());
 
@@ -138,7 +136,7 @@ class SubmitLessonEssayCountingTest {
 
     @Test
     void aSecondEssayOnTheSameBlockThatPassesWritesNoEvidenceAndIsLoggedAsARepeat() {
-        llmReplies(grade("5.0"), grade("7.0"));
+        grading.replies(grade("5.0"), grade("7.0"));
         sendEssay(UUID.randomUUID());
 
         WritingSubmissionResult second = sendEssay(UUID.randomUUID());
@@ -152,7 +150,7 @@ class SubmitLessonEssayCountingTest {
 
     @Test
     void aRevisionOfTheCountedEssayWritesNoEvidence() {
-        llmReplies(grade("5.0"), grade("7.0"));
+        grading.replies(grade("5.0"), grade("7.0"));
         WritingSubmissionResult first = sendEssay(UUID.randomUUID());
 
         WritingSubmissionResult revised = graded(submitEssayRevisionUseCase.execute(USER, first.submissionId(),
@@ -165,15 +163,13 @@ class SubmitLessonEssayCountingTest {
 
     @Test
     void aFailedGradingNeverCountsSoTheNextSuccessfulEssayDoes() {
-        when(llm.completeJson(any(), any())).thenThrow(new LlmUnavailableException(500));
+        grading.fails("LLM_UNAVAILABLE");
         WritingSubmissionResult failed = sendEssay(UUID.randomUUID());
         assertEquals("FAILED", failed.status());
         assertEquals(0, count("writing_counted_prompts"));
         assertEquals(0, count("kp_evidence"));
 
-        reset(llm);
-        when(llm.configured()).thenReturn(true);
-        llmReplies(grade("6.5"));
+        grading.replies(grade("6.5"));
         WritingSubmissionResult next = sendEssay(UUID.randomUUID());
 
         assertEquals("GRADED", next.status());
@@ -184,7 +180,7 @@ class SubmitLessonEssayCountingTest {
 
     @Test
     void anEssayOnANewVersionOfTheSameQuestionDoesNotCountAgain() {
-        llmReplies(grade("5.0"), grade("7.0"));
+        grading.replies(grade("5.0"), grade("7.0"));
         sendEssay(UUID.randomUUID());
         stubLesson(UUID.randomUUID(), QUESTION);
 
@@ -197,7 +193,7 @@ class SubmitLessonEssayCountingTest {
 
     @Test
     void theEvidenceNamesTheQuestionVersionOfTheEssay() {
-        llmReplies(grade("6.5"));
+        grading.replies(grade("6.5"));
 
         sendEssay(UUID.randomUUID());
 
@@ -216,12 +212,12 @@ class SubmitLessonEssayCountingTest {
         assertEquals(503, refused.getStatus());
         assertEquals("ESSAY_PROMPT_UNIDENTIFIED", refused.getCode());
         assertEquals(0, count("lesson_writing_submissions"));
-        verify(llm, never()).completeJson(any(), any());
+        assertEquals(0, grading.asked());
     }
 
     @Test
     void aPromptGivenBackByAnAcceptedReportIsCountedByTheNextEssay() {
-        llmReplies(grade("5.0"), grade("7.0"));
+        grading.replies(grade("5.0"), grade("7.0"));
         WritingSubmissionResult first = sendEssay(UUID.randomUUID());
         jdbc.update("DELETE FROM kp_evidence WHERE source = 'lesson_writing'");
         assertTrue(counting.release(USER, first.submissionId()));
@@ -236,7 +232,7 @@ class SubmitLessonEssayCountingTest {
 
     @Test
     void anEssayWhosePromptHasNoKnownKnowledgePointDoesNotKeepThePrompt() {
-        llmReplies(grade("5.0"), grade("6.5"));
+        grading.replies(grade("5.0"), grade("6.5"));
         stubLesson(FIRST_VERSION, QUESTION, UUID.randomUUID());
 
         WritingSubmissionResult first = sendEssay(UUID.randomUUID());
@@ -279,7 +275,7 @@ class SubmitLessonEssayCountingTest {
 
     private WritingSubmissionResult graded(WritingSubmissionResult sent) {
         if (!"GRADING".equals(sent.status())) return sent;
-        writingGradingJob.gradeDue();
+        grading.gradeDue();
         return getWritingSubmissionUseCase.execute(USER, sent.submissionId());
     }
 
@@ -295,10 +291,6 @@ class SubmitLessonEssayCountingTest {
 
     private int count(String tableAndFilter) {
         return jdbc.queryForObject("SELECT count(*) FROM " + tableAndFilter, Integer.class);
-    }
-
-    private void llmReplies(String first, String... rest) {
-        when(llm.completeJson(any(), any())).thenReturn(first, rest);
     }
 
     private static String grade(String band) {

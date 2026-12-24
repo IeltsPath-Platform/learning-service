@@ -1,7 +1,6 @@
 package com.ieltspath.learning.infrastructure.messaging;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.ieltspath.events.assessment.EssayGradingRequestedV1;
 import com.ieltspath.events.grading.GradingMessaging;
 import com.ieltspath.events.grading.WritingGradeV1;
 import com.ieltspath.events.grading.WritingGradingCompletedV1;
@@ -12,6 +11,7 @@ import com.ieltspath.learning.application.staff.service.AiResultSubjects;
 import com.ieltspath.learning.application.writing.port.AssessmentEssayLookup;
 import com.ieltspath.learning.domain.shared.repository.DeletedUserRepository;
 import com.ieltspath.learning.domain.staff.vo.AiResultSubjectType;
+import com.ieltspath.learning.infrastructure.persistence.StoredEssayRequests;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.amqp.core.AmqpAdmin;
@@ -194,14 +194,11 @@ class TestEssayGradingIntegrationTest {
     void theEssaysLearningGradedItselfAreStillRead() throws Exception {
         UUID item = UUID.randomUUID();
         UUID question = UUID.randomUUID();
-        var old = new EssayGradingRequestedV1(UUID.randomUUID(), EssayGradingRequestedV1.EVENT_TYPE, Instant.now(),
-                EssayGradingRequestedV1.SOURCE, new EssayGradingRequestedV1.Data(attempt, user, List.of(
-                new EssayGradingRequestedV1.Item(item, question, "Discuss.", "TASK_2", 250, null, null, List.of(),
-                        "An old essay."))));
+        var old = StoredEssayRequests.payload(attempt, user, item, question, "Discuss.", null, List.of(), "An old essay.");
         String grade = "[{\"attemptItemId\":\"" + item + "\",\"task\":\"TASK_2\",\"wordCount\":3,\"essayText\":"
                 + "\"An old essay.\",\"grade\":{\"criteria\":[],\"corrections\":[],\"summary\":\"ok\",\"overallBand\":6.0}}]";
         jdbc.update("INSERT INTO essay_grading_jobs (event_id, attempt_id, user_id, payload, status, result, completed_at) "
-                + "VALUES (?, ?, ?, CAST(? AS jsonb), 'GRADED', CAST(? AS jsonb), now())", old.eventId(), attempt, user,
+                + "VALUES (?, ?, ?, CAST(? AS jsonb), 'GRADED', CAST(? AS jsonb), now())", UUID.randomUUID(), attempt, user,
                 json.writeValueAsString(old), grade);
 
         assertEquals(item, testGrades.execute(user, attempt).writing().getFirst().attemptItemId());

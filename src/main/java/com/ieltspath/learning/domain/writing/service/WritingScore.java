@@ -19,12 +19,6 @@ public final class WritingScore {
         return (int) WORD.matcher(text).results().count();
     }
 
-    /** A criterion band: 0 to 9 in steps of 0.5. */
-    public static boolean isBand(BigDecimal band) {
-        return band != null && band.signum() >= 0 && band.compareTo(NINE) <= 0
-                && band.multiply(TWO).stripTrailingZeros().scale() <= 0;
-    }
-
     /**
      * The mean of the criteria rounded to the nearest half band, with .25 rounding up to .5 and .75 up to the next
      * whole band: {@code floor(mean * 2 + 0.5) / 2}.

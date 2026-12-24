@@ -41,18 +41,15 @@ public class SendEssaysForGradingUseCase {
         this.clock = Clock.systemUTC();
     }
 
-    /**
-     * @param leaseBefore an essay Learning itself started to grade after this instant is left to that attempt
-     * @return how many essays were taken, sent or refused because the learner's day is used up
-     */
-    public int execute(int limit, Instant leaseBefore) {
+    /** @return how many essays were taken, sent or refused because the learner's day is used up */
+    public int execute(int limit) {
         int taken = 0;
-        while (taken < limit && Boolean.TRUE.equals(transaction.execute(status -> sendNext(leaseBefore)))) taken++;
+        while (taken < limit && Boolean.TRUE.equals(transaction.execute(status -> sendNext()))) taken++;
         return taken;
     }
 
-    private boolean sendNext(Instant leaseBefore) {
-        WritingSubmission submission = essays.lockUnsentGrading(leaseBefore).orElse(null);
+    private boolean sendNext() {
+        WritingSubmission submission = essays.lockUnsentGrading().orElse(null);
         if (submission == null) return false;
         LocalDate day = flow.quotaDay();
         if (!flow.takeDailyUnit(submission, day)) {

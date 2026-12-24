@@ -35,29 +35,6 @@ public final class WavFormat {
         return format && audio;
     }
 
-    /**
-     * The audio samples of a WAV that {@link #isPcm16kMono} accepts, without the header. The speech service is fed the
-     * samples through a stream, so no file with the learner's voice is written anywhere.
-     *
-     * @throws IllegalArgumentException when the bytes are not such a WAV
-     */
-    public static byte[] pcm(byte[] wav) {
-        if (!isPcm16kMono(wav)) throw new IllegalArgumentException("not a 16 kHz mono 16-bit PCM WAV");
-        int position = 12;
-        while (position + 8 <= wav.length) {
-            long size = littleEndian(wav, position + 4, 4);
-            int body = position + 8;
-            if (ascii(wav, position, "data")) {
-                int end = (int) Math.min(wav.length, body + size);
-                return java.util.Arrays.copyOfRange(wav, body, end - ((end - body) % 2));
-            }
-            long next = body + size + (size % 2);
-            if (next > wav.length) break;
-            position = (int) next;
-        }
-        throw new IllegalArgumentException("no audio in the WAV");
-    }
-
     private static boolean ascii(byte[] bytes, int offset, String text) {
         if (offset + text.length() > bytes.length) return false;
         for (int index = 0; index < text.length(); index++) {

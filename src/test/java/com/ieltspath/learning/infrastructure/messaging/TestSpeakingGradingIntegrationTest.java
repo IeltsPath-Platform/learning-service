@@ -4,7 +4,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ieltspath.events.grading.GradingMessaging;
 import com.ieltspath.events.grading.SpeakingGradeCompletedV1;
 import com.ieltspath.events.grading.SpeakingGradeRequestedV1;
-import com.ieltspath.learning.application.assessment.port.PlacementSpeakingJobStore;
 import com.ieltspath.learning.application.assessment.result.TestGradesResult;
 import com.ieltspath.learning.application.assessment.usecase.GetTestGradesUseCase;
 import com.ieltspath.learning.domain.shared.repository.DeletedUserRepository;
@@ -80,7 +79,6 @@ class TestSpeakingGradingIntegrationTest {
     @Autowired RabbitTemplate broker;
     @Autowired AmqpAdmin admin;
     @Autowired GetTestGradesUseCase testGrades;
-    @Autowired PlacementSpeakingJobStore jobs;
     @Autowired DeletedUserRepository deletedUsers;
     @Autowired AiResultReportRepository reports;
 
@@ -98,8 +96,6 @@ class TestSpeakingGradingIntegrationTest {
         sendRequest(request);
         await(() -> speaking() != null);
         assertEquals("PROCESSING", speaking().status());
-        assertTrue(jobs.claimDue(10, 9, Instant.now().plusSeconds(3600), Instant.now().plusSeconds(3600)).isEmpty(),
-                "Learning does not grade it too");
 
         sendAnswer(graded(request, "6.5"));
         await(() -> "GRADED".equals(speaking().status()));

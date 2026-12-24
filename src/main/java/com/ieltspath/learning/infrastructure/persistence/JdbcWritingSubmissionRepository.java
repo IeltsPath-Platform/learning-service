@@ -179,34 +179,15 @@ public class JdbcWritingSubmissionRepository implements WritingSubmissionReposit
     }
 
     @Override
-    public List<WritingSubmission> claimGrading(int limit, java.time.Instant now, java.time.Instant leaseBefore,
-                                                int maxAttempts) {
-        return jdbc.query("UPDATE lesson_writing_submissions SET claimed_at = ?, grading_attempts = grading_attempts + 1 "
-                        + "WHERE id IN (SELECT id FROM lesson_writing_submissions WHERE status = 'GRADING' "
-                        + "AND grading_request_id IS NULL AND grading_attempts < ? AND (claimed_at IS NULL OR claimed_at < ?) "
-                        + "ORDER BY grading_started_at, id LIMIT ? FOR UPDATE SKIP LOCKED) RETURNING " + COLUMNS,
-                this::submission, Timestamp.from(now), maxAttempts, Timestamp.from(leaseBefore), limit);
-    }
-
-    @Override
-    public Optional<WritingSubmission> lockUnsentGrading(java.time.Instant leaseBefore) {
+    public Optional<WritingSubmission> lockUnsentGrading() {
         return jdbc.query("SELECT " + COLUMNS + " FROM lesson_writing_submissions WHERE status = 'GRADING' "
-                        + "AND grading_request_id IS NULL AND (claimed_at IS NULL OR claimed_at < ?) "
-                        + "ORDER BY grading_started_at, id LIMIT 1 FOR UPDATE SKIP LOCKED",
-                this::submission, Timestamp.from(leaseBefore)).stream().findFirst();
-    }
-
-    @Override
-    public int failUnfinishedGrading(java.time.Instant leaseBefore, int maxAttempts, String failureCode) {
-        return jdbc.update("""
-                UPDATE lesson_writing_submissions SET status = 'FAILED', failure_code = ?
-                WHERE status = 'GRADING' AND grading_request_id IS NULL AND grading_attempts >= ? AND claimed_at < ?
-                """, failureCode, maxAttempts, Timestamp.from(leaseBefore));
+                        + "AND grading_request_id IS NULL ORDER BY grading_started_at, id LIMIT 1 FOR UPDATE SKIP LOCKED",
+                this::submission).stream().findFirst();
     }
 
     /**
-     * Compare-and-set on the status the submission was loaded with. A submission sent again (FAILED to GRADING) starts a
-     * new round of claims, and is no longer tied to its earlier request to grading-service.
+     * Compare-and-set on the status the submission was loaded with. A submission sent again (FAILED to GRADING) is no
+     * longer tied to its earlier request to grading-service.
      */
     private boolean update(WritingSubmission submission) {
         WritingGrade grade = submission.grade();
@@ -214,8 +195,6 @@ public class JdbcWritingSubmissionRepository implements WritingSubmissionReposit
                 UPDATE lesson_writing_submissions SET point_cost = ?, status = ?, failure_code = ?, result = CAST(? AS jsonb),
                 overall_band = ?, passed = ?, debit_ledger_entry_id = ?, grading_started_at = ?, prompt_version = ?,
                 graded_at = CASE WHEN ? = 'GRADED' THEN COALESCE(graded_at, clock_timestamp()) ELSE graded_at END,
-                claimed_at = CASE WHEN ? = 'GRADING' AND status <> 'GRADING' THEN NULL ELSE claimed_at END,
-                grading_attempts = CASE WHEN ? = 'GRADING' AND status <> 'GRADING' THEN 0 ELSE grading_attempts END,
                 grading_request_id = CASE WHEN ? = 'GRADING' AND status <> 'GRADING' THEN NULL ELSE grading_request_id END
                 WHERE id = ? AND status = ?
                 """, submission.pointCost(), submission.status().name(), submission.failureCode(),
@@ -225,7 +204,7 @@ public class JdbcWritingSubmissionRepository implements WritingSubmissionReposit
                         grade.taskKnowledgePointJudgments(), grade.checklist(), grade.rewrite())),
                 submission.overallBand(), submission.passed(), submission.ledgerEntryId(),
                 Timestamp.from(submission.gradingStartedAt()), submission.promptVersion(), submission.status().name(),
-                submission.status().name(), submission.status().name(), submission.status().name(), submission.id(),
+                submission.status().name(), submission.id(),
                 submission.persistedStatus().name()) == 1;
     }
 

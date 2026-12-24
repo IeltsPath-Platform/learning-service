@@ -79,26 +79,6 @@ public record WritingGrade(List<Criterion> criteria, List<Correction> correction
         this(criteria, corrections, summary, overallBand, studyPoints, judgmentVersion, null);
     }
 
-    public WritingGrade withModel(String model) {
-        return new WritingGrade(criteria, corrections, summary, overallBand, studyPoints, judgmentVersion, model,
-                bandLimits, priorities, errorExamples, task1Checks, task2Checks, taskKnowledgePointJudgments, checklist,
-                rewrite);
-    }
-
-    /** The same grade with the details only the second prompt template returns. */
-    public WritingGrade withDetails(List<Priority> priorities, List<ErrorExample> errorExamples) {
-        return new WritingGrade(criteria, corrections, summary, overallBand, studyPoints, judgmentVersion, model,
-                bandLimits, priorities, errorExamples, task1Checks, task2Checks, taskKnowledgePointJudgments, checklist,
-                rewrite);
-    }
-
-    /** The same grade with other criteria, for example after their bands or next bands changed. */
-    public WritingGrade withCriteria(List<Criterion> criteria) {
-        return new WritingGrade(criteria, corrections, summary, overallBand, studyPoints, judgmentVersion, model,
-                bandLimits, priorities, errorExamples, task1Checks, task2Checks, taskKnowledgePointJudgments, checklist,
-                rewrite);
-    }
-
     /** The same grade with the whole-essay checks of its task; the other task's checks stay null. */
     public WritingGrade withChecks(Task1Checks task1Checks, Task2Checks task2Checks) {
         return new WritingGrade(criteria, corrections, summary, overallBand, studyPoints, judgmentVersion, model,
@@ -275,16 +255,6 @@ public record WritingGrade(List<Criterion> criteria, List<Correction> correction
         public Criterion withKnowledgePointJudgments(List<KnowledgeJudgment> judgments) {
             return new Criterion(code, band, strengths, improvements, knowledgePointId, judgments, evidence, descriptor,
                     nextBand);
-        }
-
-        public Criterion withNextBand(NextBand next) {
-            return new Criterion(code, band, strengths, improvements, knowledgePointId, knowledgePointJudgments,
-                    evidence, descriptor, next);
-        }
-
-        public Criterion withBand(BigDecimal newBand) {
-            return new Criterion(code, newBand, strengths, improvements, knowledgePointId, knowledgePointJudgments,
-                    evidence, descriptor, nextBand);
         }
     }
 

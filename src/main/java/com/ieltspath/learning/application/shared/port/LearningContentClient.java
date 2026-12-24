@@ -9,7 +9,6 @@ import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
@@ -62,7 +61,6 @@ public interface LearningContentClient
     record LessonCandidate(UUID lessonId, UUID topicId, String title, List<UUID> knowledgePointIds, BigDecimal band,
                            String skill, int sortOrder, UUID courseId, Integer skillPosition,
                            Set<LearningSkill> skills) {}
-
 
     record Rubric(String code, String task, int version, String sourceNote, String systemPrompt,
                   List<RubricCriterion> criteria, List<RubricExample> examples) {
@@ -130,14 +128,6 @@ public interface LearningContentClient
 
         public ErrorType(String code, String name, String category, int severity, String fixHint) {
             this(code, name, category, severity, fixHint, null);
-        }
-
-        /**
-         * Whether a Writing grader for the given task may use this code. A short writing prompt accepts every approved
-         * code: Content only scopes a code to the two IELTS tasks.
-         */
-        public boolean appliesToWritingTask(String task) {
-            return "SHORT".equals(task) || writingTasks.isEmpty() || writingTasks.contains(task);
         }
     }
 

@@ -11,12 +11,8 @@ import com.ieltspath.learning.application.shared.port.LearningContentClient.Item
 import com.ieltspath.learning.application.shared.port.LearningContentClient.PackageVersion;
 import com.ieltspath.learning.application.shared.port.LearningContentClient.Section;
 import com.ieltspath.learning.application.shared.port.LearningContentClient;
-import com.ieltspath.learning.application.shared.service.GradingServiceSettingsFixture;
-import com.ieltspath.learning.application.speaking.port.SpeakingGradingTrigger;
-import com.ieltspath.learning.application.speaking.port.SpeechAnalysisClient;
 import com.ieltspath.learning.application.speaking.result.SpeakingSubmissionResult;
 import com.ieltspath.learning.application.speaking.service.SpeakingAvailability;
-import com.ieltspath.learning.application.speaking.service.SpeakingGrader;
 import com.ieltspath.learning.application.speaking.service.SpeakingGradingContextCapture;
 import com.ieltspath.learning.application.speaking.service.SpeakingPracticeSettings;
 import com.ieltspath.learning.application.speaking.service.SpeakingTestQuestions;
@@ -66,8 +62,6 @@ class SpeakingPracticeUseCasesTest {
     private final AccessClient points = mock(AccessClient.class);
     private final ObjectStorage storage = mock(ObjectStorage.class);
     private final PlatformTransactionManager transactions = mock(PlatformTransactionManager.class);
-    private final SpeechAnalysisClient speech = mock(SpeechAnalysisClient.class);
-    private final SpeakingGrader grader = mock(SpeakingGrader.class);
 
     private CreateSpeakingSubmissionUseCase create;
     private UploadSpeakingRecordingUseCase upload;
@@ -76,8 +70,6 @@ class SpeakingPracticeUseCasesTest {
     @BeforeEach
     void setUp() {
         when(points.balance()).thenReturn(50L);
-        when(speech.available()).thenReturn(true);
-        when(grader.available()).thenReturn(true);
         when(content.getPackageVersion(PACKAGE_VERSION)).thenReturn(new PackageVersion(PACKAGE_VERSION, UUID.randomUUID(),
                 "PRACTICE_TEST", null, Map.of(), List.of(
                 section(PART_2, 2, item(Q3, 1)),
@@ -86,7 +78,7 @@ class SpeakingPracticeUseCasesTest {
                 new StoredObject(call.getArgument(0), call.getArgument(1), call.getArgument(3),
                         ((byte[]) call.getArgument(2)).length));
         create = new CreateSpeakingSubmissionUseCase(submissions, new SpeakingTestQuestions(content), points, userId -> { },
-                SETTINGS, new SpeakingAvailability(SETTINGS, GradingServiceSettingsFixture.off(), speech, grader), mock(SpeakingExaminerReviewUseCase.class),
+                SETTINGS, new SpeakingAvailability(SETTINGS), mock(SpeakingExaminerReviewUseCase.class),
                 transactions);
         upload = new UploadSpeakingRecordingUseCase(submissions, storage, userId -> { }, SETTINGS, transactions);
         complete = new CompleteSpeakingSubmissionUseCase(submissions, userId -> { }, transactions);
@@ -433,22 +425,6 @@ class SpeakingPracticeUseCasesTest {
     }
 
     @Test
-    void completingWakesTheGradingWorkersOnlyOnceTheSubmissionIsQueued() {
-        SpeakingGradingTrigger trigger = mock(SpeakingGradingTrigger.class);
-        complete.setTrigger(trigger);
-        SpeakingSubmissionResult opened = open(UUID.randomUUID());
-        record(opened.id(), Q1);
-        record(opened.id(), Q2);
-
-        assertThrows(LearningRequestException.class, () -> complete.execute(USER, opened.id()));
-        verify(trigger, never()).wake();
-
-        record(opened.id(), Q3);
-        complete.execute(USER, opened.id());
-        verify(trigger).wake();
-    }
-
-    @Test
     void completingKeepsTheContentTheGradingJobNeedsBecauseItHoldsNoLearnerToken() {
         String context = "{\"errorTypes\":[],\"knowledgePoints\":[]}";
         SpeakingGradingContextCapture capture = mock(SpeakingGradingContextCapture.class);
@@ -470,7 +446,9 @@ class SpeakingPracticeUseCasesTest {
 
     @Test
     void aSubmissionCannotBeOpenedWhenGradingCannotRun() {
-        when(speech.available()).thenReturn(false);
+        create = new CreateSpeakingSubmissionUseCase(submissions, new SpeakingTestQuestions(content), points, userId -> { },
+                SETTINGS, new SpeakingAvailability(SpeakingSettingsFixture.disabled()), mock(SpeakingExaminerReviewUseCase.class),
+                transactions);
 
         LearningRequestException refused = assertThrows(LearningRequestException.class, () -> open(UUID.randomUUID()));
 
@@ -577,27 +555,13 @@ class SpeakingPracticeUseCasesTest {
 
         // The grading queue and the stored analyses are exercised by their own tests, not by these use cases.
         @Override
-        public Optional<SpeakingSubmission> claimNext(java.time.Instant staleBefore, java.time.Instant retryBefore, int maxAttempts) {
-            return Optional.empty();
-        }
-
-        @Override
-        public List<Unsent> findUnsent(Instant staleBefore, Instant retryBefore, int limit) {
+        public List<Unsent> findUnsent(Instant retryBefore, int limit) {
             return List.of();
         }
 
         @Override
-        public Optional<SpeakingSubmission> lockUnsent(UUID id, Instant staleBefore, Instant retryBefore) {
+        public Optional<SpeakingSubmission> lockUnsent(UUID id, Instant retryBefore) {
             return Optional.empty();
-        }
-
-        @Override
-        public Optional<String> findAnalysis(UUID submissionId, UUID questionVersionId) {
-            return Optional.empty();
-        }
-
-        @Override
-        public void saveAnalysis(UUID submissionId, UUID questionVersionId, String analysisJson) {
         }
 
         @Override
@@ -618,10 +582,6 @@ class SpeakingPracticeUseCasesTest {
         }
         @Override public void finishRecordingPurge(UUID id) {
             throw new UnsupportedOperationException("Retention is covered by PostgreSQL integration tests");
-        }
-
-        @Override
-        public void touch(UUID id) {
         }
 
         @Override
