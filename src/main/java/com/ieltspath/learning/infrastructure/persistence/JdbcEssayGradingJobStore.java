@@ -2,7 +2,6 @@ package com.ieltspath.learning.infrastructure.persistence;
 
 import com.ieltspath.learning.application.assessment.port.PlacementSpeakingJobStore.Job;
 import com.ieltspath.learning.application.assessment.port.PlacementSpeakingJobStore.OutboxEvent;
-import com.ieltspath.learning.application.assessment.port.PlacementSpeakingJobStore.Stored;
 import com.ieltspath.learning.application.writing.port.EssayGradingJobStore;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
@@ -71,12 +70,5 @@ public class JdbcEssayGradingJobStore implements EssayGradingJobStore {
                 VALUES (?,?,CAST(? AS JSONB),?,?,?)
                 """, event.id(),event.eventType(),event.payload(),event.correlationId(),event.traceContext(),
                 Timestamp.from(event.createdAt()));
-    }
-
-    @Override
-    public java.util.Optional<Stored> findOwned(UUID attemptId, UUID userId) {
-        return jdbc.query("SELECT status,result::text FROM essay_grading_jobs WHERE attempt_id=? AND user_id=?",
-                (rs, row) -> new Stored(rs.getString("status"), rs.getString("result")), attemptId, userId)
-                .stream().findFirst();
     }
 }

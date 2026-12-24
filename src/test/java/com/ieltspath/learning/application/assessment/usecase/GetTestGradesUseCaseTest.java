@@ -3,7 +3,7 @@ package com.ieltspath.learning.application.assessment.usecase;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ieltspath.learning.application.assessment.port.PlacementSpeakingJobStore;
 import com.ieltspath.learning.application.assessment.result.TestGradesResult;
-import com.ieltspath.learning.application.writing.port.EssayGradingJobStore;
+import com.ieltspath.learning.application.writing.port.AssessmentEssayLookup;
 import org.junit.jupiter.api.Test;
 
 import java.time.Instant;
@@ -17,7 +17,7 @@ import static org.mockito.Mockito.when;
 
 class GetTestGradesUseCaseTest {
     private final PlacementSpeakingJobStore speaking = mock(PlacementSpeakingJobStore.class);
-    private final EssayGradingJobStore writing = mock(EssayGradingJobStore.class);
+    private final AssessmentEssayLookup writing = mock(AssessmentEssayLookup.class);
     private final GetTestGradesUseCase useCase = new GetTestGradesUseCase(speaking, writing, new ObjectMapper());
     private final UUID user = UUID.randomUUID();
     private final UUID attempt = UUID.randomUUID();
@@ -25,7 +25,6 @@ class GetTestGradesUseCaseTest {
     private TestGradesResult.Speaking read(String status, String result, String failureCode) {
         when(speaking.findOwned(attempt, user)).thenReturn(Optional.of(
                 new PlacementSpeakingJobStore.Stored(status, result, Instant.now(), failureCode)));
-        when(writing.findOwned(attempt, user)).thenReturn(Optional.empty());
         return useCase.execute(user, attempt).speaking();
     }
 

@@ -215,6 +215,22 @@ class ApplyAssessmentEssayCountingTest {
     }
 
     @Test
+    void anEssayTheResultNamesCountsAsOneEvenBeforeLearningHasItsOwnCopy() {
+        UUID attempt = UUID.randomUUID();
+        when(essays.essayQuestionVersions(user, attempt)).thenReturn(Set.of());
+        when(catalog.findByIds(any())).thenReturn(List.of(entry(writingKp, LearningSkill.WRITING)));
+        ItemResult unnamed = essayItem("FAIL");
+        ItemResult named = new ItemResult(unnamed.itemResultId(), essayQuestion, null, unnamed.score(),
+                unnamed.maxScore(), unnamed.knowledgePoints(), null, null, true);
+
+        useCase.execute(result(attempt, 1, named));
+
+        assertThat(appended(1).getFirst()).singleElement()
+                .satisfies(row -> assertThat(row.questionVersionId()).isEqualTo(essayQuestion));
+        assertThat(counted.find(user, essayQuestion)).isPresent();
+    }
+
+    @Test
     void aPromptFreedByAnAcceptedReportCountsAgainOnTheNextTest() {
         UUID first = UUID.randomUUID(), later = UUID.randomUUID();
         essaysOf(first);

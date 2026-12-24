@@ -60,6 +60,24 @@ class AssessmentCompletedContractTest {
     }
 
     @Test
+    void anEssaySentToTheAiIsReadAsOneAndAnItemWithoutTheFieldIsNot() throws Exception {
+        ObjectMapper json = new ObjectMapper().registerModule(new JavaTimeModule())
+                .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
+        Instant at = Instant.parse("2026-12-24T09:10:00Z");
+        var event = new AssessmentCompletedV2(UUID.randomUUID(), AssessmentCompletedV2.EVENT_TYPE, at,
+                AssessmentCompletedV2.SOURCE, new AssessmentCompletedV2.Data(UUID.randomUUID(), null, UUID.randomUUID(),
+                UUID.randomUUID(), UUID.randomUUID(), 1, "TOPIC_GATE", "COMPLETED", at, null, List.of(
+                new AssessmentCompletedV2.ItemResult(UUID.randomUUID(), UUID.randomUUID(), true, BigDecimal.ONE,
+                        BigDecimal.ONE, List.of(), null, null, true),
+                new AssessmentCompletedV2.ItemResult(UUID.randomUUID(), UUID.randomUUID(), true, BigDecimal.ONE,
+                        BigDecimal.ONE, List.of(), null, null))));
+
+        var items = new AssessmentCompletedParser(json).parse(json.writeValueAsBytes(event)).items();
+
+        assertEquals(List.of(true, false), items.stream().map(AssessmentResult.ItemResult::essaySentToAi).toList());
+    }
+
+    @Test
     void theSubmissionTimeIsReadWhenSentAndAbsentOnOlderPayloads() throws Exception {
         ObjectMapper json = new ObjectMapper().registerModule(new JavaTimeModule())
                 .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
