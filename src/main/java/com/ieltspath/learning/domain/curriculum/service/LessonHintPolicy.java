@@ -2,7 +2,7 @@ package com.ieltspath.learning.domain.curriculum.service;
 
 import java.util.List;
 import java.util.Map;
-import com.ieltspath.learning.domain.practice.service.AnswerSpecGrader;
+import com.ieltspath.commongrading.AnswerSpecGrader;
 
 /** When a question's hint may be shown: only after a wrong answer, and only for question types a hint helps with. */
 public final class LessonHintPolicy {

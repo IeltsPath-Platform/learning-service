@@ -5,8 +5,8 @@ import com.ieltspath.learning.application.shared.exception.LearningRequestExcept
 import com.ieltspath.learning.application.shared.port.LearningContentClient.Item;
 import com.ieltspath.learning.application.shared.port.LearningContentClient.PackageVersion;
 import com.ieltspath.learning.application.shared.port.LearningContentClient.Section;
-import com.ieltspath.learning.domain.mastery.service.ErrorTagger;
-import com.ieltspath.learning.domain.practice.service.AnswerSpecGrader;
+import com.ieltspath.commongrading.ErrorTagger;
+import com.ieltspath.commongrading.AnswerSpecGrader;
 import com.ieltspath.learning.domain.practice.service.PassMark;
 import com.ieltspath.learning.domain.practice.vo.PracticeSubmission;
 import com.ieltspath.learning.domain.shared.vo.LearningSkill;

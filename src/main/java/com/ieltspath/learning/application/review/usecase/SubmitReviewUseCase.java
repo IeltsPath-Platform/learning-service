@@ -35,7 +35,7 @@ import com.ieltspath.learning.domain.mastery.vo.KnowledgeEvidence;
 import com.ieltspath.learning.domain.mastery.vo.QuestionAttemptEvent;
 import com.ieltspath.learning.domain.mastery.vo.QuestionEventSource;
 import com.ieltspath.learning.domain.practice.repository.PracticeAttemptRepository;
-import com.ieltspath.learning.domain.practice.service.AnswerSpecGrader;
+import com.ieltspath.commongrading.AnswerSpecGrader;
 import com.ieltspath.learning.domain.practice.service.PassMark;
 import com.ieltspath.learning.domain.review.aggregate.ReviewItem;
 import com.ieltspath.learning.domain.review.entity.ReviewSet;
