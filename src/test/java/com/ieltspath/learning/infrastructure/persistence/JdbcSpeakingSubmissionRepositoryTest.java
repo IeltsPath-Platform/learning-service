@@ -231,7 +231,7 @@ class JdbcSpeakingSubmissionRepositoryTest {
         assertEquals(List.of(examiner.id()), repository.findAwaitingExaminer(user, packageVersion).stream()
                 .map(SpeakingSubmission::id).toList());
         assertTrue(repository.findAwaitingExaminer(user, UUID.randomUUID()).isEmpty());
-        assertTrue(repository.claimNext(NOW.plusSeconds(3600), NOW.plusSeconds(3600), 3).isEmpty());
+        assertTrue(repository.findUnsent(NOW.plusSeconds(3600), 3).isEmpty());
     }
 
     @Test

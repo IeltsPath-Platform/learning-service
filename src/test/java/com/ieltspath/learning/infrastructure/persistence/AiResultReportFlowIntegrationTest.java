@@ -2,7 +2,6 @@ package com.ieltspath.learning.infrastructure.persistence;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ieltspath.events.learning.AiResultReportResolvedV1;
-import com.ieltspath.learning.application.assessment.port.PlacementSpeakingJobStore.OutboxEvent;
 import com.ieltspath.learning.application.mastery.service.LessonEvidenceReference;
 import com.ieltspath.learning.application.mastery.service.MasteryProfileUpdater;
 import com.ieltspath.learning.application.service.AiResultReportFixtures;
@@ -166,14 +165,11 @@ class AiResultReportFlowIntegrationTest {
 
     private UUID assessmentEssayWithStem(UUID user, String stem) throws Exception {
         UUID attemptItem = UUID.randomUUID();
-        var request = new com.ieltspath.events.assessment.EssayGradingRequestedV1(UUID.randomUUID(),
-                com.ieltspath.events.assessment.EssayGradingRequestedV1.EVENT_TYPE, Instant.now(),
-                com.ieltspath.events.assessment.EssayGradingRequestedV1.SOURCE,
-                new com.ieltspath.events.assessment.EssayGradingRequestedV1.Data(UUID.randomUUID(), user, List.of(
-                        new com.ieltspath.events.assessment.EssayGradingRequestedV1.Item(attemptItem, UUID.randomUUID(),
-                                stem, "TASK_2", 250, new BigDecimal("6.0"), null, List.of(), "An essay"))));
+        UUID attempt = UUID.randomUUID();
+        var request = StoredEssayRequests.payload(attempt, user, attemptItem, UUID.randomUUID(), stem, new BigDecimal("6.0"),
+                List.of(), "An essay");
         jdbc.update("INSERT INTO essay_grading_jobs (event_id, attempt_id, user_id, payload, status, completed_at) "
-                        + "VALUES (?, ?, ?, CAST(? AS jsonb), 'GRADED', now())", request.eventId(), request.data().attemptId(),
+                        + "VALUES (?, ?, ?, CAST(? AS jsonb), 'GRADED', now())", UUID.randomUUID(), attempt,
                 user, JSON.writeValueAsString(request));
         return attemptItem;
     }

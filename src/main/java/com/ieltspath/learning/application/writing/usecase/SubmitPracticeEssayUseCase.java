@@ -29,7 +29,7 @@ import java.util.UUID;
 
 /**
  * Takes one essay of an open practice attempt for grading, with the same paid flow as a lesson essay: graded by
- * {@code WritingGradingJob} outside any transaction, charged once, resumable with the same {@code requestId}. The essay counts toward the attempt only when
+ * grading-service, charged once, resumable with the same {@code requestId}. The essay counts toward the attempt only when
  * the attempt is submitted, so nothing else is recorded here.
  */
 @Service
@@ -86,7 +86,6 @@ public class SubmitPracticeEssayUseCase {
             if (submission.status() == WritingSubmissionStatus.PAYMENT_PENDING) return settle(submission);
         }
         boolean premium = flow.premiumLearner();
-        boolean unavailable = flow.graderUnavailable();
 
         PracticeAttempt attempt = owned(userId, attemptId);
         Item item = ItemGrading.orderedItems(content.getPackageVersion(attempt.packageVersionId())).stream()
@@ -96,17 +95,12 @@ public class SubmitPracticeEssayUseCase {
                         "Câu hỏi này không phải là bài viết luận của bộ luyện tập."));
         // The set that counts this essay later identifies its prompt by question id, so one without it is refused now.
         int words = flow.validate(EssayPrompts.countable(EssayPrompts.of(item)), essayText);
-        if (!unavailable) flow.requireBalance(premium);
+        flow.requireBalance(premium);
 
         var lesson = attempt.origin() == com.ieltspath.learning.domain.practice.vo.PracticeOrigin.FREE ? null
                 : access.load(attempt.lessonId()); // Content answers before any transaction or lock
-        WritingSubmission grading = transaction.execute(status -> {
-            WritingSubmission saved = startGrading(userId, attemptId, item, requestId,
-                essayText, words, premium, lesson);
-            if (unavailable) flow.preserveUnavailable(saved, true);
-            return saved;
-        });
-        if (unavailable) throw EssaySubmissionFlow.gradingUnavailable(grading.id());
+        WritingSubmission grading = transaction.execute(status -> startGrading(userId, attemptId, item, requestId, essayText,
+                words, premium, lesson));
         return view.assemble(grading);
     }
 

@@ -6,10 +6,7 @@ import com.ieltspath.events.grading.SpeakingGradeCompletedV1;
 import com.ieltspath.events.grading.SpeakingGradeRequestedV1;
 import com.ieltspath.learning.application.shared.port.AccessClient;
 import com.ieltspath.learning.application.shared.port.LearningContentClient.KnowledgePoint;
-import com.ieltspath.learning.application.speaking.port.SpeechAnalysisClient;
-import com.ieltspath.learning.application.speaking.service.SpeakingGrader;
 import com.ieltspath.learning.application.speaking.service.SpeakingGradingContext;
-import com.ieltspath.learning.application.speaking.service.SpeakingGradingInput;
 import com.ieltspath.learning.application.speaking.usecase.FollowUpSpeakingGradingUseCase;
 import com.ieltspath.learning.application.speaking.usecase.SendSpeakingForGradingUseCase;
 import com.ieltspath.learning.domain.speaking.aggregate.SpeakingSubmission;
@@ -55,7 +52,6 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.reset;
-import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
@@ -104,8 +100,6 @@ class SpeakingThroughGradingServiceIntegrationTest {
     @Autowired SendSpeakingForGradingUseCase send;
     @Autowired FollowUpSpeakingGradingUseCase followUp;
     @MockitoBean AccessClient access;
-    @MockitoBean SpeechAnalysisClient speech;
-    @MockitoBean SpeakingGrader grader;
 
     private final UUID user = UUID.randomUUID();
 
@@ -118,7 +112,7 @@ class SpeakingThroughGradingServiceIntegrationTest {
                 .with(GradingMessaging.SPEAKING_REQUESTED_ROUTING_KEY));
         admin.purgeQueue(REQUESTS);
         admin.purgeQueue(SpeakingGradeCompletedMessagingConfig.DLQ);
-        reset(access, speech, grader);
+        reset(access);
     }
 
     @Test
@@ -156,7 +150,6 @@ class SpeakingThroughGradingServiceIntegrationTest {
         awaitAnswersTaken();
         assertEquals(0, new BigDecimal("6.0").compareTo(stored(id).overallBand()));
         assertEquals(1, unitsUsed());
-        verifyNoInteractions(speech, grader);
     }
 
     @Test
@@ -218,17 +211,13 @@ class SpeakingThroughGradingServiceIntegrationTest {
     }
 
     @Test
-    void whatLearningGradesItselfAndWhatWasSentAreKeptApart() {
+    void aSubmissionLeftHalfWayByAnOlderReleaseIsSentOnce() {
         UUID id = completed(user);
-        assertEquals(id, submissions.claimNext(longAgo(), longAgo(), 2).orElseThrow().id());
-        assertEquals(0, send.execute(10), "Learning is grading it");
+        jdbc.update("UPDATE speaking_submissions SET status = 'ANALYZING'");
 
-        jdbc.update("UPDATE speaking_submissions SET updated_at = now() - interval '3 minutes'");
-        assertEquals(1, send.execute(10), "the attempt never ended, so the submission is sent");
-
-        jdbc.update("UPDATE speaking_submissions SET updated_at = now() - interval '20 minutes', grading_attempts = 9");
-        assertTrue(submissions.claimNext(Instant.now(), Instant.now(), 2).isEmpty());
-        assertEquals(SpeakingSubmissionStatus.GRADING, stored(id).status(), "it waits for its answer");
+        assertEquals(1, send.execute(10));
+        assertEquals(0, send.execute(10), "it waits for its answer");
+        assertEquals(SpeakingSubmissionStatus.GRADING, stored(id).status());
     }
 
     @Test
@@ -274,7 +263,7 @@ class SpeakingThroughGradingServiceIntegrationTest {
     private String context() {
         try {
             return json.writeValueAsString(new SpeakingGradingContext(
-                    List.of(new SpeakingGradingInput.ErrorOption("SPK_TENSE", "Tense")),
+                    List.of(new SpeakingGradingContext.ErrorOption("SPK_TENSE", "Tense")),
                     List.of(json.convertValue(Map.of("id", UUID.randomUUID(), "code", "SPK.FLU", "skill", "SPEAKING",
                             "canDo", "Can speak at length"), KnowledgePoint.class))));
         } catch (Exception exception) {
@@ -284,10 +273,6 @@ class SpeakingThroughGradingServiceIntegrationTest {
 
     private SpeakingSubmission stored(UUID id) {
         return submissions.findById(id).orElseThrow();
-    }
-
-    private static Instant longAgo() {
-        return Instant.now().minus(Duration.ofHours(1));
     }
 
     private SpeakingGradeRequestedV1 nextRequest() throws Exception {

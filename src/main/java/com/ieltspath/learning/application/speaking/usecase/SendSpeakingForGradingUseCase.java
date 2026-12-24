@@ -48,15 +48,13 @@ public class SendSpeakingForGradingUseCase {
         this.transaction = new TransactionTemplate(transactionManager);
     }
 
-    /** Returns how many submissions were sent. One Learning itself is grading is left to that attempt until it is stale. */
+    /** Returns how many submissions were sent. */
     public int execute(int limit) {
-        Instant now = clock.instant();
-        Instant staleBefore = now.minusSeconds(settings.staleAfterSeconds());
-        Instant retryBefore = now.minusSeconds(settings.retryDelaySeconds());
+        Instant retryBefore = clock.instant().minusSeconds(settings.retryDelaySeconds());
         int sent = 0;
-        for (Unsent next : submissions.findUnsent(staleBefore, retryBefore, limit)) {
+        for (Unsent next : submissions.findUnsent(retryBefore, limit)) {
             int dailyLimit = allowance.limitOf(next.userId());
-            if (Boolean.TRUE.equals(transaction.execute(status -> submissions.lockUnsent(next.id(), staleBefore, retryBefore)
+            if (Boolean.TRUE.equals(transaction.execute(status -> submissions.lockUnsent(next.id(), retryBefore)
                     .map(submission -> send(submission, dailyLimit)).orElse(false)))) sent++;
         }
         return sent;

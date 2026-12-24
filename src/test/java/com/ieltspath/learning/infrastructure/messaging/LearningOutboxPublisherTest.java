@@ -4,9 +4,6 @@ import com.ieltspath.commonobservability.Correlation;
 import com.ieltspath.commonoutbox.OutboxPublisher;
 import com.ieltspath.commonoutbox.OutboxRecord;
 import com.ieltspath.commonoutbox.UnpublishableEventException;
-import com.ieltspath.events.assessment.AssessmentMessaging;
-import com.ieltspath.events.assessment.EssayGradingCompletedV1;
-import com.ieltspath.events.assessment.SpeakingGradingCompletedV1;
 import com.ieltspath.events.grading.SpeakingGradeRequestedV1;
 import com.ieltspath.events.grading.WritingGradingRequestedV1;
 import com.ieltspath.events.learning.AiResultReportCreatedV1;
@@ -72,19 +69,6 @@ class LearningOutboxPublisherTest {
         publisher.publish(event(AiResultReportCreatedV1.EVENT_TYPE, "{}"));
 
         verify(rabbit).send(eq("learning.events"), eq("AiResultReportCreated.v1"), any(Message.class), any(CorrelationData.class));
-    }
-
-    @Test
-    void gradeResultsLeaveOnTheAssessmentExchange() {
-        brokerAnswers();
-
-        publisher.publish(event(SpeakingGradingCompletedV1.EVENT_TYPE, "{}"));
-        publisher.publish(event(EssayGradingCompletedV1.EVENT_TYPE, "{}"));
-
-        verify(rabbit).send(eq(AssessmentMessaging.EXCHANGE), eq(AssessmentMessaging.SPEAKING_GRADING_COMPLETED_ROUTING_KEY),
-                any(Message.class), any(CorrelationData.class));
-        verify(rabbit).send(eq(AssessmentMessaging.EXCHANGE), eq(AssessmentMessaging.ESSAY_GRADING_COMPLETED_ROUTING_KEY),
-                any(Message.class), any(CorrelationData.class));
     }
 
     @Test

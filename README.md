@@ -5,7 +5,7 @@ Gateway forwards `/api/learning/**` and supplies the internal JWT validated by
 `common-security`. The verified JWT subject scopes all learner progress and mastery.
 The module implements placement-based course recommendations, independent topic paths per course skill, course final-test
 assignments and the `COURSE_GATE` result path, lessons (exercise and essay blocks, audio),
-exercise submissions, Writing essay grading (Task 1 and Task 2, LLM), mastery reads,
+exercise submissions, Writing essays (Task 1 and Task 2) and Speaking graded by grading-service, mastery reads,
 review sets, final-test assignment and the `AssessmentCompleted.v2` consumer.
 
 ## Local runtime
@@ -19,13 +19,9 @@ For container execution, run `docker compose up -d --build`. To run Learning fro
 RabbitMQ credentials.
 Content defaults to `http://localhost:8082`; override it with `CONTENT_SERVICE_URL`.
 Access (points) defaults to `http://localhost:8084`; override it with `ACCESS_SERVICE_URL`.
-Practice essays and Speaking are graded by grading-service, which must run too; it has its own model and speech settings.
-Set `LEARNING_GRADING_SERVICE_WRITING_ENABLED=false` and `LEARNING_GRADING_SERVICE_SPEAKING_ENABLED=false` to grade them
-here instead, for example when only Learning runs.
-Essay grading needs an OpenAI-compatible endpoint: `LEARNING_LLM_BASE_URL`, `LEARNING_LLM_API_KEY`
-(secret, `.env` only), `LEARNING_LLM_MODEL`, optional `LEARNING_LLM_REASONING_EFFORT`. Without them essays fail
-with `LLM_UNAVAILABLE` and can be sent to an examiner; everything else works. `LEARNING_WRITING_POINT_COST` (3) and
-`LEARNING_WRITING_DAILY_GRADING_LIMIT` (10) tune the price and the daily limit.
+Every essay and every Speaking answer is graded by grading-service, which must run too; Learning has no model or speech
+settings. Without a model there, essays fail with `LLM_UNAVAILABLE` and can be sent to an examiner; everything else works.
+`LEARNING_WRITING_POINT_COST` (3) and `LEARNING_WRITING_DAILY_GRADING_LIMIT` (10) tune the price and the daily limit.
 When running from the host, start Config Server, Eureka, Gateway, User and Content (and Access for essays) before using
 the learner APIs. The full Compose stack includes these services.
 
@@ -236,30 +232,23 @@ The seeded prompts set `minWords` to 150 for Task 1 and 250 for Task 2; submissi
 Contract: [`lesson-writing-v1`](../../docs/contracts/lesson-writing-v1.md). Order: validate (50–1,000 words,
 ≤ 10,000 characters) → look up `requestId` → load the lesson → check the balance (Access `GET /api/access/me/points`)
 → transaction: lesson gate and a `GRADING` row → daily limit (`llm_daily_usage`, 10 per day in `Asia/Ho_Chi_Minh`)
-→ LLM, outside any transaction → grade stored as `PAYMENT_PENDING` → debit 3 points (`POST /internal/access/points/debit`,
+→ grading-service → grade stored as `PAYMENT_PENDING` → debit 3 points (`POST /internal/access/points/debit`,
 key `lesson-writing:{userId}:{requestId}`) → transaction: `GRADED` and `lesson_writing` evidence. Calls to Access use
-the learner's own bearer. A resend with the same `requestId` continues where the last one stopped, so the LLM is not
-called twice for one grade and points are charged once. LLM failure charges nothing; a grading older than 120 s no
+the learner's own bearer. A resend with the same `requestId` continues where the last one stopped, so an essay is not
+graded twice for one grade and points are charged once. A failed grading charges nothing; a grading older than 120 s no
 longer blocks the block.
 
-`EssayGrader` sends the essay and Task 1 `chartFacts` as tagged text; it does not send images to the LLM.
-The criteria are exactly `TA`, `CC`, `LR`, `GRA` for `TASK_1` (Task Achievement against the chart facts),
-and `TR`, `CC`, `LR`, `GRA` for `TASK_2` (Task Response). It accepts 0–9 half bands,
-retries one malformed reply with low reasoning effort, trims free
-text, and computes the overall band itself. Essays, prompts and LLM output are never logged. The essay block in
-`GET /lessons/{id}` shows `latestSubmission` (grade only once `GRADED`) and `sampleAnswer` after the block is passed.
+Essays and their prompts are never logged. The essay block in `GET /lessons/{id}` shows `latestSubmission` (grade only once `GRADED`) and `sampleAnswer` after the block is passed.
 
-While `learning.grading-service.writing-enabled` is on (the default of the config repository), the grading step runs in
-grading-service. `GradingServiceJob` takes a unit of the learner's day, stores a `writing_grading_requests` row and
+`GradingServiceJob` takes a unit of the learner's day, stores a `writing_grading_requests` row and
 queues `grading.writing-requested.v1` in one transaction; `WritingGradingCompletedListener` records the answer once per
 request. A failed answer gives the unit back. A request without an answer is sent again after 5 minutes under the same id
-and fails as `GRADING_ABANDONED` after 15. An essay that waits for an answer is never stale and is never graded here,
-even after the switch is turned off.
+and fails as `GRADING_ABANDONED` after 15. An essay that waits for an answer is never stale.
 
 Test essays are sent by Assessment. Learning listens to those requests and their answers on
 `learning.test-essay-grading.v1` and keeps one `test_essay_grades` row per essay, which the learner reads in detail. The
-view `assessment_essays` joins them with the essays Learning graded itself (`essay_grading_jobs`), which still happens
-while `ASSESSMENT_GRADING_SERVICE_WRITING_ENABLED` is off.
+view `assessment_essays` joins them with the older ones Learning graded itself (`essay_grading_jobs`); nothing writes that table
+any more.
 
 The stored `EssayPrompt` snapshot contains `questionVersionId`, `stem`, `task`, `minWords`, `passBand`,
 `chartFacts`, `sampleAnswer`, `images` and `knowledgePointIds`, so retries keep the original prompt.
@@ -281,26 +270,22 @@ shared between `ERROR_PATTERN` and `WRITING_CRITERION`. Dead letters of `learnin
 
 ## AI Speaking practice
 
-Speaking submissions are graded asynchronously with Azure Speech followed by one LLM request. Each submission snapshots
-the active Content rubric, caches Azure analysis by recording, stores learner-facing `display` separately from internal
+Speaking submissions are graded asynchronously by grading-service. Learning stores learner-facing `display` separately from internal
 `signals`, and charges points only after a valid grade is saved. A grade never changes the learner's mastery on its own: Speaking practice from the catalogue is outside the course. The one
 exception is the recorded answer of a lesson's practice set (`SPK-REC-n`, opened with
 `POST /practice-attempts/{id}/speaking-submissions`): once graded it counts as `lesson_speaking` evidence when that practice
 attempt is submitted, on the question's points, on each criterion's point (FC, LR, GRA, PR) and, for marked errors that have a
 trap point, as `error_trap` evidence. A criterion below the pass band earns an optional `SPEAKING_CRITERION` review. An AI grade never
-blocks: only a human examiner's grade escalates a waiting Writing criterion review, and only from another essay. The scheduler and submission endpoint are disabled by
+blocks: only a human examiner's grade escalates a waiting Writing criterion review, and only from another essay. The submission endpoint is disabled by
 default until the starter rubric is reviewed. See the [Speaking grading contract](../../docs/contracts/speaking-practice-grading-v1.md).
 
-While `learning.grading-service.speaking-enabled` is on (the default of the config repository), the analysis and the grading
-run in grading-service. `SpeakingGradingServiceJob` takes a unit of the learner's day, stores a `speaking_grading_requests`
+`SpeakingGradingServiceJob` takes a unit of the learner's day, stores a `speaking_grading_requests`
 row and queues `grading.speaking-requested.v1` in one transaction; the learner's standing goes with it.
 `SpeakingGradeCompletedListener` records the answer once per request, and an answer without a grade gives the unit back. A
-request without an answer is sent again after 5 minutes under the same id and ends as `MAX_ATTEMPTS_REACHED` after 30. A
-submission that was sent is never graded here, even after the switch is turned off.
+request without an answer is sent again after 5 minutes under the same id and ends as `MAX_ATTEMPTS_REACHED` after 30.
 
 Test Speaking is sent by Assessment. Learning listens to those requests and their answers on
-`learning.test-speaking-grading.v1` and keeps them in `placement_speaking_jobs`, which the learner reads in detail. Learning
-still grades the ones Assessment sends it while `ASSESSMENT_GRADING_SERVICE_SPEAKING_ENABLED` is off.
+`learning.test-speaking-grading.v1` and keeps them in `placement_speaking_jobs`, which the learner reads in detail.
 
 ## Assessment results
 
@@ -340,8 +325,8 @@ The service owns its PostgreSQL schema (Flyway migrations through V36) and does 
 | `domain/aggregate` | `LessonProgress` (blocks passed, completion once), `LearnerCurriculum` (topic order, one-way pass; entity `TopicProgress`), `ReviewItem` (open set, DONE / SKIPPED after three failed sets; entity `ReviewSet`), `TopicTestAssignment` (consumed once, 70% passes), `WritingSubmission` (GRADING → PAYMENT_PENDING → GRADED, GRADING → FAILED → GRADING) |
 | `domain/repository` | One repository per aggregate, plus `KnowledgeEvidenceRepository` (evidence and mastery history) and `KnowledgePointCatalogRepository` |
 | `domain/service`, `domain/vo` | Pure rules (`MasteryCalculator`, `ReviewRule`, `AnswerSpecGrader`, `PassMark`, `PackageRotation`, …) and value objects (statuses, `KnowledgeEvidence`, `EssayPrompt`, `WritingGrade`) |
-| `application/port` | Content, Access and LLM clients; `LearnerLock`, the submission logs replayed by `requestId`, `AssessmentResultLog`, `LlmUsageQuota` |
-| `application/service`, `application/usecase` | Lesson gate (`LessonAccess`), review insertion, essay grading, the learner's lesson view (`LessonViewAssembler`, `WritingSubmissionViewAssembler`); one use case per action, invoked via `execute`; controllers map application results to response DTOs |
+| `application/port` | Content and Access clients; `LearnerLock`, the submission logs replayed by `requestId`, `AssessmentResultLog`, `LlmUsageQuota` |
+| `application/service`, `application/usecase` | Lesson gate (`LessonAccess`), review insertion, the essay steps around the grading, the learner's lesson view (`LessonViewAssembler`, `WritingSubmissionViewAssembler`); one use case per action, invoked via `execute`; controllers map application results to response DTOs |
 
 State changes go through aggregate methods; adapters only read and write rows. Writes of one learner run under
 `LearnerLock`. Writing moves out of GRADING without that lock, so `WritingSubmissionRepository.save` writes only if

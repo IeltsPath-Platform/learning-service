@@ -5,7 +5,7 @@ import java.util.Set;
 import com.ieltspath.learning.application.shared.port.GradingContent;
 import com.ieltspath.learning.application.shared.port.TopicCatalog;
 import com.ieltspath.learning.application.shared.port.LearningContentClient;
-import com.ieltspath.learning.application.writing.service.EssayKnowledgeJudge;
+import com.ieltspath.learning.application.writing.service.EssayTaskPoints;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -184,7 +184,7 @@ public class HumanReviewUseCase {
             }
             rubricCode = rubric.code();
             rubricVersion = rubric.version();
-            taskPoints = essay.isFree() ? List.of() : EssayKnowledgeJudge.taskPoints(prompt, this::knowledgePointCatalog).stream()
+            taskPoints = essay.isFree() ? List.of() : EssayTaskPoints.taskPoints(prompt, this::knowledgePointCatalog).stream()
                     .map(point -> new HumanReviewClient.ChecklistItem(point.id().toString(), point.name()
                             + (point.description() == null || point.description().isBlank() ? "" : ": " + point.description())))
                     .toList();

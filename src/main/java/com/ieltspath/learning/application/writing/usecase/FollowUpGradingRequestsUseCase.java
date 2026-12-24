@@ -18,8 +18,7 @@ import java.util.UUID;
 
 /**
  * Looks after the essays grading-service has not answered: asks again under the same request id, which never grades an
- * essay twice, and in the end fails the essay so its learner is not left waiting. Runs whatever the switch says, because
- * essays sent before it was turned off still wait for their answer.
+ * essay twice, and in the end fails the essay so its learner is not left waiting.
  */
 @Service
 public class FollowUpGradingRequestsUseCase {

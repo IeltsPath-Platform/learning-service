@@ -3,7 +3,6 @@ package com.ieltspath.learning.infrastructure.scheduler;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ieltspath.commonstorage.ObjectStorage;
-import com.ieltspath.events.assessment.SpeakingGradingCompletedV1;
 import com.ieltspath.events.learning.AiResultReportResolvedV1;
 import com.ieltspath.learning.application.speaking.service.SpeakingPracticeSettings;
 import com.ieltspath.learning.infrastructure.persistence.JdbcDeletedUserRepository;
@@ -155,8 +154,9 @@ class UserDeletionPurgeIntegrationTest {
                 "content_type", "audio/wav", "size_bytes", 100));
 
         seeder.insert("work_items", Map.of("subject_user_id", learner));
-        seeder.insert("placement_speaking_outbox", Map.of("event_type", SpeakingGradingCompletedV1.EVENT_TYPE,
-                "payload", placementResultPayload(learner)));
+        // A result sent while Learning still graded Speaking tests: such rows stay in the table and name the learner in "data".
+        seeder.insert("placement_speaking_outbox", Map.of("event_type", "SpeakingGradingCompleted.v1",
+                "payload", "{\"data\":{\"user_id\":\"" + learner + "\",\"overall_feedback\":\"Fluent answer\"}}"));
         // The decision on a report of an AI result names the learner at the top and carries the examiner's note to them.
         seeder.insert("placement_speaking_outbox", Map.of("event_type", AiResultReportResolvedV1.EVENT_TYPE,
                 "payload", reportDecisionPayload(learner)));
@@ -165,18 +165,6 @@ class UserDeletionPurgeIntegrationTest {
     private static String reportDecisionPayload(UUID learner) {
         var event = new AiResultReportResolvedV1(UUID.randomUUID(), UUID.randomUUID(), learner, "WRITING_SUBMISSION",
                 UUID.randomUUID(), null, "ACCEPTED", "SCORE", 3, "Đã xem lại", Instant.now());
-        try {
-            return new ObjectMapper().findAndRegisterModules().writeValueAsString(event);
-        } catch (JsonProcessingException e) {
-            throw new IllegalStateException(e);
-        }
-    }
-
-    /** Serialised from the event record, so the stored field names are the ones the real publisher writes. */
-    private static String placementResultPayload(UUID learner) {
-        var event = new SpeakingGradingCompletedV1(UUID.randomUUID(), SpeakingGradingCompletedV1.EVENT_TYPE, Instant.now(),
-                SpeakingGradingCompletedV1.SOURCE, new SpeakingGradingCompletedV1.Data(UUID.randomUUID(), learner, "GRADED",
-                        new java.math.BigDecimal("6.5"), List.of(), "Fluent answer", "SPEAKING", 1, null));
         try {
             return new ObjectMapper().findAndRegisterModules().writeValueAsString(event);
         } catch (JsonProcessingException e) {

@@ -49,13 +49,4 @@ public class SpeakingDailyAllowance {
     public void giveBack(UUID userId, LocalDate day) {
         quota.release(userId, day, USAGE_KIND);
     }
-
-    /** For a caller with nothing to undo: a unit that cannot be given back is only logged. */
-    public void giveBackQuietly(UUID userId, LocalDate day) {
-        try {
-            giveBack(userId, day);
-        } catch (RuntimeException exception) {
-            log.warn("Speaking quota could not be given back: reason={}", exception.getClass().getSimpleName());
-        }
-    }
 }

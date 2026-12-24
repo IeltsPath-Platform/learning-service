@@ -6,7 +6,6 @@ import com.ieltspath.learning.application.shared.port.LearningContentClient.Item
 import com.ieltspath.learning.application.shared.port.LearningContentClient.PackageVersion;
 import com.ieltspath.learning.application.shared.port.LearningContentClient.Section;
 import com.ieltspath.learning.application.shared.port.LearningContentClient;
-import com.ieltspath.learning.application.shared.port.LlmClient;
 import com.ieltspath.learning.application.writing.port.HumanReviewClient;
 import com.ieltspath.learning.application.writing.service.EssayPrompts;
 import com.ieltspath.learning.application.writing.usecase.GetWritingSubmissionUseCase;
@@ -94,13 +93,12 @@ class FreeWritingToExaminerIntegrationTest {
     @Autowired WritingSubmissionRepository essays;
     @MockitoBean LearningContentClient content;
     @MockitoBean AccessClient access;
-    @MockitoBean LlmClient llm;
     @MockitoBean HumanReviewClient client;
 
     @BeforeEach
     void setUp() {
         jdbc.execute("TRUNCATE human_review_requests, lesson_writing_submissions, llm_daily_usage CASCADE");
-        reset(content, access, llm, client);
+        reset(content, access, client);
         var section = new Section(UUID.randomUUID(), "Task 1", "WRITING", null, 1, null, List.of(
                 new Item(ESSAY, 1, "The line graph below shows device ownership.", null,
                         Map.of("type", "ESSAY", "task", "TASK_1", "minWords", 150, "passBand", 5.5), "Model essay",
@@ -122,7 +120,7 @@ class FreeWritingToExaminerIntegrationTest {
     }
 
     private void noAiAndNoPoints() {
-        verifyNoInteractions(llm);
+        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM writing_grading_requests", Integer.class));
         verify(access, never()).balance();
         verify(access, never()).debit(any(), org.mockito.ArgumentMatchers.anyInt(), any(), anyString(), any());
     }

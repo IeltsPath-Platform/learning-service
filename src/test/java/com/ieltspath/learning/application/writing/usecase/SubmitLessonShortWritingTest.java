@@ -6,7 +6,6 @@ import com.ieltspath.learning.application.curriculum.usecase.RefreshLearningTopi
 import com.ieltspath.learning.application.shared.exception.LearningRequestException;
 import com.ieltspath.learning.application.shared.port.AccessClient;
 import com.ieltspath.learning.application.shared.port.LearningContentClient;
-import com.ieltspath.learning.application.shared.port.LlmClient;
 import com.ieltspath.learning.application.writing.port.HumanReviewClient;
 import com.ieltspath.learning.application.writing.result.WritingProgressResult;
 import com.ieltspath.learning.application.writing.result.WritingSubmissionResult;
@@ -18,6 +17,8 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
+import com.ieltspath.learning.infrastructure.persistence.GradingServiceStandIn;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -53,7 +54,7 @@ import static org.mockito.Mockito.when;
 /**
  * A short writing prompt through the whole lesson essay flow on real PostgreSQL: word rules from the prompt, a checklist
  * grade with no band, the normal fee, evidence only for the first essay and only for the points that were assessed.
- * Content, Access and the LLM are stubs.
+ * Content, Access and grading-service are stubs.
  */
 @SpringBootTest(properties = {
         "spring.config.import=",
@@ -66,6 +67,7 @@ import static org.mockito.Mockito.when;
         "app.auth.internal-jwt-issuer=urn:code-base:api-gateway"
 })
 @Testcontainers(disabledWithoutDocker = true)
+@Import(GradingServiceStandIn.class)
 class SubmitLessonShortWritingTest {
     @Container
     static final PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:15-alpine")
@@ -105,10 +107,9 @@ class SubmitLessonShortWritingTest {
     @Autowired GetLessonUseCase getLessonUseCase;
     @Autowired HumanReviewUseCase humanReviewUseCase;
     @Autowired RefreshLearningTopicsUseCase topics;
-    @Autowired com.ieltspath.learning.infrastructure.scheduler.WritingGradingJob writingGradingJob;
+    @Autowired GradingServiceStandIn grading;
     @MockitoBean LearningContentClient content;
     @MockitoBean AccessClient access;
-    @MockitoBean LlmClient llm;
     @MockitoBean HumanReviewClient humanReviews;
 
     @BeforeEach
@@ -120,7 +121,8 @@ class SubmitLessonShortWritingTest {
                 human_review_requests, writing_grading_requests, lesson_writing_submissions, llm_daily_usage, kp_mastery_profiles,
                 question_attempt_events RESTART IDENTITY
                 """);
-        reset(content, access, llm, humanReviews);
+        reset(content, access, humanReviews);
+        grading.reset();
         LearningContentClientTestSupport.stubLessonAccessSummaries(content);
         when(content.activeErrorTypes("WRITING")).thenReturn(List.of(new LearningContentClient.ErrorType("GRAMMAR",
                 "Grammar", "GRAMMAR", 1, "Fix grammar")));
@@ -130,7 +132,6 @@ class SubmitLessonShortWritingTest {
         when(content.getTopicLessons(TOPIC)).thenReturn(List.of(new LearningContentClient.LessonSummary(LESSON, TOPIC,
                 "L4", "Short writing lesson", null, 1, List.of(KP, OVERVIEW_KP, DATA_KP), List.of(EXERCISE_BLOCK))));
         stubLesson();
-        when(llm.configured()).thenReturn(true);
         when(access.balance()).thenReturn(60L);
         when(access.debit(any(), anyInt(), any(), anyString(), any())).thenAnswer(invocation -> UUID.randomUUID());
         topics.execute(USER);
@@ -138,7 +139,7 @@ class SubmitLessonShortWritingTest {
 
     @Test
     void aFirstShortAnswerIsGradedWithoutABandAndCountsPerKnowledgePoint() {
-        llmReplies(reply("PASS", "PASS", "FAIL"));
+        grading.replies(reply("PASS", "PASS", "FAIL"));
 
         WritingSubmissionResult result = sendAnswer(ANSWER);
 
@@ -165,7 +166,7 @@ class SubmitLessonShortWritingTest {
 
     @Test
     void anAnswerWithARequiredItemThatWasNotAssessedHasNotPassed() {
-        llmReplies(reply("PASS", "PASS", "NOT_ASSESSED"));
+        grading.replies(reply("PASS", "PASS", "NOT_ASSESSED"));
 
         WritingSubmissionResult result = sendAnswer(ANSWER);
 
@@ -175,7 +176,7 @@ class SubmitLessonShortWritingTest {
 
     @Test
     void aRevisionAndALaterAnswerAreGradedAndChargedAsUsualButCountForNothing() {
-        llmReplies(reply("PASS", "FAIL", "PASS"), reply("PASS", "PASS", "PASS"), reply("FAIL", "FAIL", "FAIL"));
+        grading.replies(reply("PASS", "FAIL", "PASS"), reply("PASS", "PASS", "PASS"), reply("FAIL", "FAIL", "FAIL"));
         WritingSubmissionResult first = sendAnswer(ANSWER);
         Map<UUID, Boolean> countedEvidence = evidence();
 
@@ -199,7 +200,7 @@ class SubmitLessonShortWritingTest {
 
     @Test
     void anAnswerWaitingForItsDebitStopsASecondOneUntilItIsPaid() {
-        llmReplies(reply("PASS", "PASS", "PASS"));
+        grading.replies(reply("PASS", "PASS", "PASS"));
         when(access.debit(any(), anyInt(), any(), anyString(), any()))
                 .thenThrow(new com.ieltspath.learning.application.shared.exception.AccessUnavailableException(null));
         WritingSubmissionResult waiting = graded(send(UUID.randomUUID(), ANSWER));
@@ -220,18 +221,18 @@ class SubmitLessonShortWritingTest {
         assertEquals("ESSAY_TOO_LONG", codeOf(() -> send(UUID.randomUUID(), "x".repeat(60 * 15 + 1))));
         assertEquals("ESSAY_EMPTY", codeOf(() -> send(UUID.randomUUID(), "   ")));
         assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM lesson_writing_submissions", Integer.class));
-        verify(llm, never()).completeJson(any(), any());
+        assertEquals(0, grading.asked());
         verify(access, never()).debit(any(), anyInt(), any(), any(), any());
 
-        llmReplies(reply("PASS", "PASS", "PASS"));
+        grading.replies(reply("PASS", "PASS", "PASS"));
         WritingSubmissionResult accepted = graded(send(UUID.randomUUID(), "word ".repeat(10).trim()));
         assertEquals("GRADED", accepted.status());
         assertEquals(10, accepted.wordCount(), "the global 50-word minimum does not apply to a short answer");
     }
 
     @Test
-    void aReplyThatCannotBeUsedFailsWithoutChargingAndHoldsNothing() {
-        llmReplies("not json");
+    void anAnswerThatCouldNotBeGradedIsNotChargedAndHoldsNothing() {
+        grading.fails("INVALID_GRADE");
 
         WritingSubmissionResult failed = graded(send(UUID.randomUUID(), ANSWER));
 
@@ -243,7 +244,7 @@ class SubmitLessonShortWritingTest {
 
     @Test
     void aGradedRowWithoutABandIsOnlyAllowedForAShortAnswer() {
-        llmReplies(reply("PASS", "PASS", "PASS"));
+        grading.replies(reply("PASS", "PASS", "PASS"));
         sendAnswer(ANSWER);
 
         assertThrows(DataIntegrityViolationException.class, () -> jdbc.update(
@@ -257,7 +258,7 @@ class SubmitLessonShortWritingTest {
 
     @Test
     void anExaminerReviewOfAShortAnswerAsksForItsChecklistAndReadsNoRubric() {
-        llmReplies(reply("PASS", "PASS", "PASS"));
+        grading.replies(reply("PASS", "PASS", "PASS"));
         WritingSubmissionResult result = sendAnswer(ANSWER);
         UUID review = UUID.randomUUID();
         UUID chosen = UUID.randomUUID();
@@ -278,7 +279,7 @@ class SubmitLessonShortWritingTest {
 
     @Test
     void writingProgressNeverListsAShortAnswer() {
-        llmReplies(reply("PASS", "PASS", "PASS"));
+        grading.replies(reply("PASS", "PASS", "PASS"));
         sendAnswer(ANSWER);
 
         WritingProgressResult progress = getWritingProgressUseCase.execute(USER, null, null);
@@ -342,7 +343,7 @@ class SubmitLessonShortWritingTest {
 
     private WritingSubmissionResult graded(WritingSubmissionResult sent) {
         if (!"GRADING".equals(sent.status())) return sent;
-        writingGradingJob.gradeDue();
+        grading.gradeDue();
         return getWritingSubmissionUseCase.execute(USER, sent.submissionId());
     }
 
@@ -355,10 +356,6 @@ class SubmitLessonShortWritingTest {
         jdbc.queryForList("SELECT kp_id, correct FROM kp_evidence WHERE source = 'lesson_writing'")
                 .forEach(row -> byPoint.put((UUID) row.get("kp_id"), (Boolean) row.get("correct")));
         return byPoint;
-    }
-
-    private void llmReplies(String first, String... rest) {
-        when(llm.completeJson(any(), any())).thenReturn(first, rest);
     }
 
     /** One checklist reply: the judgment of OV_TREND, OV_COMPARE and DATA_FIG, each quoting its own words. */

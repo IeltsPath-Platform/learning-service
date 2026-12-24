@@ -7,13 +7,13 @@ import com.ieltspath.learning.application.shared.port.LearningContentClient.Item
 import com.ieltspath.learning.application.shared.port.LearningContentClient.PackageVersion;
 import com.ieltspath.learning.application.shared.port.LearningContentClient.Section;
 import com.ieltspath.learning.application.shared.port.LearningContentClient;
-import com.ieltspath.learning.application.shared.port.LlmClient;
 import com.ieltspath.learning.application.writing.usecase.GetWritingSubmissionUseCase;
 import com.ieltspath.learning.application.writing.usecase.SubmitFreeWritingUseCase;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -45,6 +45,7 @@ import static org.mockito.Mockito.*;
         "app.auth.internal-jwt-issuer=urn:code-base:api-gateway"
 })
 @Testcontainers(disabledWithoutDocker = true)
+@Import(GradingServiceStandIn.class)
 class FreeWritingIntegrationTest {
     @Container
     static final PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:15-alpine")
@@ -72,15 +73,15 @@ class FreeWritingIntegrationTest {
     @Autowired JdbcTemplate jdbc;
     @Autowired SubmitFreeWritingUseCase submitFree;
     @Autowired GetWritingSubmissionUseCase getSubmission;
-    @Autowired com.ieltspath.learning.infrastructure.scheduler.WritingGradingJob writingGradingJob;
+    @Autowired GradingServiceStandIn grading;
     @MockitoBean LearningContentClient content;
     @MockitoBean AccessClient access;
-    @MockitoBean LlmClient llm;
 
     @BeforeEach
     void setUp() {
         jdbc.execute("TRUNCATE lesson_writing_submissions, llm_daily_usage CASCADE");
-        reset(content, access, llm);
+        reset(content, access);
+        grading.reset();
         when(content.getPackageVersion(VERSION)).thenReturn(new PackageVersion(VERSION, UUID.randomUUID(),
                 "PRACTICE_TEST", null, Map.of(), List.of(new Section(UUID.randomUUID(), "Task 1", "WRITING", null, 1,
                 null, List.of(
@@ -90,8 +91,6 @@ class FreeWritingIntegrationTest {
                         BigDecimal.ONE, List.of()),
                 new Item(OBJECTIVE, 2, "Pick", null, Map.of("type", "CHOICE", "correct", "A"), "Because",
                         BigDecimal.ONE, List.of()))))));
-        when(llm.configured()).thenReturn(true);
-        // The grader uses the active rubric of the task.
         when(content.getActiveRubric(anyString())).thenAnswer(invocation -> rubric(invocation.getArgument(0)));
         when(content.activeErrorTypes()).thenReturn(List.of());
         when(access.balance()).thenReturn(30L);
@@ -100,7 +99,7 @@ class FreeWritingIntegrationTest {
 
     @Test
     void anEssayIsGradedAndChargedOnceAndOnlyItsOwnerReadsIt() {
-        when(llm.completeJson(any(), any())).thenReturn(grade("6.0"));
+        grading.replies(grade("6.0"));
         UUID request = UUID.randomUUID();
 
         var essay = sendEssay(USER, VERSION, ESSAY, request, TEXT);
@@ -122,7 +121,7 @@ class FreeWritingIntegrationTest {
         assertEquals("REQUEST_CONFLICT", conflict.getCode());
         assertEquals(TEXT, jdbc.queryForObject("SELECT essay_text FROM lesson_writing_submissions WHERE id = ?",
                 String.class, essay.submissionId()));
-        verify(llm, times(1)).completeJson(any(), any());
+        assertEquals(1, grading.asked());
         verify(access, times(1)).debit(eq(USER), eq(3), eq(essay.submissionId()),
                 eq("free-writing:" + USER + ":" + request), any());
 
@@ -143,7 +142,7 @@ class FreeWritingIntegrationTest {
         when(access.balance()).thenReturn(0L);
         assertEquals("INSUFFICIENT_POINTS", assertThrows(LearningRequestException.class,
                 () -> sendEssay(USER, VERSION, ESSAY, UUID.randomUUID(), TEXT)).getCode());
-        verify(llm, never()).completeJson(any(), any());
+        assertEquals(0, grading.asked());
     }
 
     @Test
@@ -162,21 +161,22 @@ class FreeWritingIntegrationTest {
             assertEquals(422, error.getStatus(), type);
         }
         verify(access, never()).debit(any(), anyInt(), any(), anyString(), any());
-        verify(llm, never()).completeJson(any(), any());
+        assertEquals(0, grading.asked());
     }
 
     @Test
     void aFailedDebitKeepsTheGradeWithheldUntilAResendIsCharged() {
-        when(llm.completeJson(any(), any())).thenReturn(grade("5.0"));
+        grading.replies(grade("5.0"));
         when(access.debit(any(), anyInt(), any(), anyString(), any())).thenThrow(new InsufficientPointsException());
         UUID request = UUID.randomUUID();
         // Graded, but the learner's read cannot pay: the grade stays withheld until a resend pays.
         assertEquals("INSUFFICIENT_POINTS", sendEssay(USER, VERSION, ESSAY, request, TEXT).code());
-        clearInvocations(access, llm);
+        clearInvocations(access);
+        grading.forgetAsked();
         assertEquals("REQUEST_CONFLICT", assertThrows(LearningRequestException.class,
                 () -> submitFree.execute(USER, VERSION, ESSAY, request, TEXT + " New content.")).getCode());
         verify(access, never()).debit(any(), anyInt(), any(), anyString(), any());
-        verifyNoInteractions(llm);
+        assertEquals(0, grading.asked());
 
         reset(access);
         when(access.debit(any(), anyInt(), any(), anyString(), any())).thenAnswer(invocation -> UUID.randomUUID());
@@ -184,7 +184,7 @@ class FreeWritingIntegrationTest {
 
         assertEquals("GRADED", essay.status());
         assertFalse(essay.passed());
-        verifyNoInteractions(llm);
+        assertEquals(0, grading.asked());
     }
 
     /** The question's knowledge points are judged and shown, but a free essay never counts toward mastery. */
@@ -201,7 +201,7 @@ class FreeWritingIntegrationTest {
         when(content.getTopicSequence()).thenReturn(List.of(new LearningContentClient.Topic(UUID.randomUUID(), "W",
                 "Writing", 1, null, List.of(new LearningContentClient.KnowledgePoint(point, "DEMO_READING_W1_CHART",
                 "Describe a chart", "PROCEDURE", "WRITING", "Overview and figures", true)), null, false, null, null)));
-        when(llm.completeJson(any(), any())).thenReturn(grade("6.0").replace("\"summary\":\"ok\"",
+        grading.replies(grade("6.0").replace("\"summary\":\"ok\"",
                 "\"summary\":\"ok\",\"judgments\":[{\"code\":\"DEMO_READING_W1_CHART\",\"judgment\":\"PASS\","
                         + "\"excerpt\":\"mobile phones became the most common device\",\"reason\":\"Có số liệu.\"}]"));
         long before = jdbc.queryForObject("SELECT count(*) FROM kp_evidence", Long.class);
@@ -237,7 +237,7 @@ class FreeWritingIntegrationTest {
                                                                                     UUID request, String essay) {
         var sent = submitFree.execute(user, first, question, request, essay);
         if (!"GRADING".equals(sent.status())) return sent;
-        writingGradingJob.gradeDue();
+        grading.gradeDue();
         return getSubmission.execute(user, sent.submissionId());
     }
 

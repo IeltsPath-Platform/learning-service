@@ -1,6 +1,5 @@
 package com.ieltspath.learning.domain.writing.service;
 
-import com.ieltspath.learning.domain.writing.service.ShortChecklistRule.Raw;
 import com.ieltspath.learning.domain.writing.vo.WritingGrade;
 import com.ieltspath.learning.domain.writing.vo.WritingGrade.ChecklistJudgment;
 import com.ieltspath.learning.domain.writing.vo.WritingGrade.Judgment;
@@ -13,81 +12,16 @@ import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
-/** The rules of short writing that come before the general judgment rules, and the grouping by knowledge point. */
+/** The grouping of judged checklist items by knowledge point. */
 class ShortChecklistRuleTest {
     private static final UUID POINT_A = UUID.randomUUID();
     private static final UUID POINT_B = UUID.randomUUID();
-    private static final List<String> GIVEN = java.util.Arrays.asList("Describe the chart.", "Facts:   Tea 40", null);
 
     private final ShortChecklistRule rule = new ShortChecklistRule();
-
-    private static Raw raw(String judgment, String excerpt) {
-        return new Raw("X", judgment, excerpt, "reason", "fix");
-    }
-
-    private Raw sanitized(String judgment, String excerpt) {
-        return rule.sanitize(List.of(raw(judgment, excerpt)), GIVEN).getFirst();
-    }
 
     private static ChecklistJudgment item(UUID point, Judgment judgment) {
         return new ChecklistJudgment("C", point, judgment, judgment == Judgment.NOT_ASSESSED ? null : "words here ok",
                 judgment == Judgment.NOT_ASSESSED ? null : "why", null);
-    }
-
-    @Test
-    void aPassNeedsAtLeastThreeWordsOfItsOwn() {
-        assertEquals("PASS", sanitized("PASS", "sales rose sharply").judgment());
-        assertEquals("NOT_ASSESSED", sanitized("PASS", "sales rose").judgment());
-        assertEquals("NOT_ASSESSED", sanitized(" pass ", "sales").judgment());
-    }
-
-    @Test
-    void aFailMayQuoteFewerThanThreeWords() {
-        assertEquals("FAIL", sanitized("FAIL", "sales rose").judgment());
-    }
-
-    @Test
-    void aPassQuotingWhatTheLearnerWasGivenIsNotAssessedWhateverTheCaseOrSpacing() {
-        assertEquals("NOT_ASSESSED", sanitized("PASS", "DESCRIBE THE chart.").judgment());
-        assertEquals("NOT_ASSESSED", sanitized("PASS", "Facts: Tea 40").judgment(), "white space is collapsed");
-        assertEquals("NOT_ASSESSED", sanitized("PASS", "describe the chart").judgment(), "punctuation may differ at the end");
-    }
-
-    @Test
-    void aFailIsNeverDowngradedForQuotingTheTask() {
-        assertEquals("FAIL", sanitized("FAIL", "tea 40").judgment());
-        assertEquals("FAIL", sanitized("FAIL", "Describe the chart.").judgment());
-    }
-
-    @Test
-    void theGivenTextIsMatchedOnWholeWordsNotOnLetters() {
-        List<String> given = List.of("she goes to school every day");
-
-        assertEquals("PASS", rule.sanitize(List.of(raw("PASS", "he go to school")), given).getFirst().judgment());
-        assertEquals("PASS", rule.sanitize(List.of(raw("PASS", "goes to scho")), given).getFirst().judgment());
-        assertEquals("NOT_ASSESSED", rule.sanitize(List.of(raw("PASS", "goes to school every")), given).getFirst()
-                .judgment());
-    }
-
-    @Test
-    void aBreakingJudgmentLosesItsQuotationReasonAndFix() {
-        Raw result = sanitized("PASS", "Describe the chart.");
-
-        assertEquals("NOT_ASSESSED", result.judgment());
-        assertNull(result.excerpt());
-        assertNull(result.reason());
-        assertNull(result.fix());
-        assertEquals("X", result.code());
-    }
-
-    @Test
-    void otherAnswersPassThroughAsTheyAre() {
-        Raw notAssessed = raw("NOT_ASSESSED", "");
-        Raw unknown = raw("MAYBE", "sales rose sharply");
-        Raw noExcerpt = raw("PASS", null);
-
-        assertEquals(List.of(notAssessed, unknown, noExcerpt), rule.sanitize(List.of(notAssessed, unknown, noExcerpt), GIVEN));
-        assertEquals(List.of(), rule.sanitize(java.util.Arrays.asList((Raw) null), GIVEN));
     }
 
     @Test
@@ -138,13 +72,5 @@ class ShortChecklistRuleTest {
         assertEquals(1, points.size());
         assertEquals("W_A", points.getFirst().code());
         assertEquals("Point A", points.getFirst().name());
-    }
-
-    @Test
-    void theFixIsTrimmedCappedAndEmptyWhenBlank() {
-        assertNull(ShortChecklistRule.fix(null));
-        assertNull(ShortChecklistRule.fix("  "));
-        assertEquals("Do this.", ShortChecklistRule.fix("  Do this. "));
-        assertEquals(ShortChecklistRule.MAX_FIX_CHARS, ShortChecklistRule.fix("x".repeat(500)).length());
     }
 }

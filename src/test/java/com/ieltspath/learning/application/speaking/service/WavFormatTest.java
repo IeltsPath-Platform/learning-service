@@ -47,28 +47,6 @@ class WavFormatTest {
     }
 
     @Test
-    void pcmIsTheSamplesWithoutTheHeader() {
-        byte[] wav = wav(1, 1, 16000, 16, 400);
-        for (int index = 44; index < wav.length; index++) wav[index] = (byte) (index % 251);
-
-        byte[] pcm = WavFormat.pcm(wav);
-
-        org.junit.jupiter.api.Assertions.assertEquals(400, pcm.length);
-        org.junit.jupiter.api.Assertions.assertArrayEquals(java.util.Arrays.copyOfRange(wav, 44, 444), pcm);
-    }
-
-    @Test
-    void pcmDropsAnExtraChunkAfterTheAudioAndRefusesAnUnsuitableFile() {
-        byte[] plain = wav(1, 1, 16000, 16, 400);
-        ByteBuffer buffer = ByteBuffer.allocate(plain.length + 12).order(ByteOrder.LITTLE_ENDIAN);
-        buffer.put(plain).put("LIST".getBytes()).putInt(4).put("INFO".getBytes());
-
-        org.junit.jupiter.api.Assertions.assertEquals(400, WavFormat.pcm(buffer.array()).length);
-        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
-                () -> WavFormat.pcm(wav(1, 2, 16000, 16, 400)));
-    }
-
-    @Test
     void findsTheFormatAfterAnExtraChunk() {
         byte[] plain = wav(1, 1, 16000, 16, 400);
         ByteBuffer buffer = ByteBuffer.allocate(plain.length + 12).order(ByteOrder.LITTLE_ENDIAN);

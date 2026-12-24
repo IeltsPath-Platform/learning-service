@@ -35,7 +35,7 @@ public class SpeakingGradingContractMapper {
     /** Reads the database only: the questions' context was captured in the learner's own request. */
     public SpeakingGradeRequestedV1 toRequest(UUID requestId, SpeakingSubmission submission, Instant now) {
         SpeakingGradingContext context = contexts.read(submissions.findGradingContext(submission.id()).orElse(null));
-        var codes = context.errorTypes().stream().map(SpeakingGradingInput.ErrorOption::code).collect(Collectors.toSet());
+        var codes = context.errorTypes().stream().map(SpeakingGradingContext.ErrorOption::code).collect(Collectors.toSet());
         var recordings = submission.recordings().stream().map(recording -> new SpeakingGradeRequestedV1.Recording(
                 recording.partNo(), recording.questionNo(),
                 recording.questionText() == null ? "" : recording.questionText(), recording.objectKey())).toList();

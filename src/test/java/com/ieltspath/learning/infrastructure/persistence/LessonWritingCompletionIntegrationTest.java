@@ -11,7 +11,6 @@ import com.ieltspath.learning.application.curriculum.usecase.RefreshLearningTopi
 import com.ieltspath.learning.application.curriculum.usecase.SubmitLessonExerciseUseCase;
 import com.ieltspath.learning.application.shared.exception.InsufficientPointsException;
 import com.ieltspath.learning.application.shared.exception.LearningRequestException;
-import com.ieltspath.learning.application.shared.exception.LlmUnavailableException;
 import com.ieltspath.learning.application.shared.port.AccessClient;
 import com.ieltspath.learning.application.shared.port.LearningContentClient;
 import com.ieltspath.learning.application.shared.port.LearningContentClient.Block;
@@ -19,7 +18,6 @@ import com.ieltspath.learning.application.shared.port.LearningContentClient.Less
 import com.ieltspath.learning.application.shared.port.LearningContentClient.LessonPracticeSet;
 import com.ieltspath.learning.application.shared.port.LearningContentClient.LessonSummary;
 import com.ieltspath.learning.application.shared.port.LearningContentClient.Question;
-import com.ieltspath.learning.application.shared.port.LlmClient;
 import com.ieltspath.learning.application.writing.port.HumanReviewClient;
 import com.ieltspath.learning.application.writing.result.WritingSubmissionResult;
 import com.ieltspath.learning.application.writing.usecase.GetWritingSubmissionUseCase;
@@ -29,7 +27,6 @@ import com.ieltspath.learning.application.writing.usecase.SubmitLessonEssayUseCa
 import com.ieltspath.learning.domain.curriculum.exception.LearningGateException;
 import com.ieltspath.learning.domain.shared.vo.LearningSkill;
 import com.ieltspath.learning.infrastructure.messaging.GradingExpiryListener;
-import com.ieltspath.learning.infrastructure.scheduler.WritingGradingJob;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -38,6 +35,7 @@ import org.springframework.amqp.core.MessageBuilder;
 import org.springframework.amqp.core.MessageProperties;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -75,7 +73,7 @@ import static org.mockito.Mockito.when;
 /**
  * A lesson with a writing block completes when its exercise blocks passed and every writing block is done: graded (passed or
  * not), or sent to an examiner whose review request is stored. A cancelled or closed review takes the block back unless
- * another essay keeps it done. Real PostgreSQL; Content, Access, the LLM and Assessment are stubs, and the Content stubs
+ * another essay keeps it done. Real PostgreSQL; Content, Access, grading-service and Assessment are stubs, and the Content stubs
  * fail the test when they are called while a transaction is open.
  */
 @SpringBootTest(properties = {
@@ -89,6 +87,7 @@ import static org.mockito.Mockito.when;
         "app.auth.internal-jwt-issuer=urn:code-base:api-gateway"
 })
 @Testcontainers(disabledWithoutDocker = true)
+@Import(GradingServiceStandIn.class)
 class LessonWritingCompletionIntegrationTest {
     @Container
     static final PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:15-alpine")
@@ -141,11 +140,10 @@ class LessonWritingCompletionIntegrationTest {
     @Autowired GetWritingSubmissionUseCase getWritingSubmissionUseCase;
     @Autowired HumanReviewUseCase humanReviews;
     @Autowired GradingExpiryListener expiryListener;
-    @Autowired WritingGradingJob writingGradingJob;
+    @Autowired GradingServiceStandIn grading;
     @Autowired RefreshLearningTopicsUseCase topics;
     @MockitoBean LearningContentClient content;
     @MockitoBean AccessClient access;
-    @MockitoBean LlmClient llm;
     @MockitoBean HumanReviewClient client;
 
     private final UUID review = UUID.randomUUID();
@@ -159,14 +157,14 @@ class LessonWritingCompletionIntegrationTest {
                 human_review_requests, writing_grading_requests, lesson_writing_submissions, llm_daily_usage, kp_mastery_profiles,
                 question_attempt_events RESTART IDENTITY
                 """);
-        reset(content, access, llm, client);
+        reset(content, access, client);
+        grading.reset();
         LearningContentClientTestSupport.stubLessonAccessSummaries(content);
         when(content.getActiveRubric(anyString())).thenAnswer(invocation -> rubric(invocation.getArgument(0)));
         when(content.activeErrorTypes("WRITING")).thenReturn(List.of(new LearningContentClient.ErrorType("GRAMMAR",
                 "Grammar", "GRAMMAR", 1, "Fix grammar")));
         stubTopic(true);
         layout(lessonA(), lessonB());
-        when(llm.configured()).thenReturn(true);
         when(access.balance()).thenReturn(60L);
         when(access.debit(any(), anyInt(), any(), anyString(), any())).thenAnswer(invocation -> UUID.randomUUID());
         when(client.consumeCredit(any())).thenReturn(new HumanReviewClient.CreditCharge(4, true));
@@ -185,7 +183,7 @@ class LessonWritingCompletionIntegrationTest {
         assertFalse(completed(LESSON_A));
         assertNextLessonLocked();
 
-        llmReplies(grade("5.0"));
+        grading.replies(grade("5.0"));
         WritingSubmissionResult essay = sendEssay(LESSON_A, ESSAY_BLOCK, UUID.randomUUID());
 
         assertEquals("GRADED", essay.status());
@@ -198,7 +196,7 @@ class LessonWritingCompletionIntegrationTest {
     @Test
     void aFailedGradingAndAGradeStillToBePaidForDoNotFinishTheBlockUntilPaid() {
         passExercise(LESSON_A, EXERCISE_BLOCK, EXERCISE_QUESTION);
-        when(llm.completeJson(any(), any())).thenThrow(new LlmUnavailableException(500));
+        grading.fails("LLM_UNAVAILABLE");
 
         WritingSubmissionResult failed = sendEssay(LESSON_A, ESSAY_BLOCK, UUID.randomUUID());
 
@@ -207,9 +205,7 @@ class LessonWritingCompletionIntegrationTest {
         assertFalse(blockPassed(LESSON_A, ESSAY_BLOCK));
         assertNextLessonLocked();
 
-        reset(llm);
-        when(llm.configured()).thenReturn(true);
-        llmReplies(grade("7"));
+        grading.replies(grade("7"));
         when(access.debit(any(), anyInt(), any(), anyString(), any())).thenThrow(new InsufficientPointsException());
         UUID request = UUID.randomUUID();
 
@@ -230,7 +226,7 @@ class LessonWritingCompletionIntegrationTest {
 
     @Test
     void theLastMissingPieceCanBeTheExerciseOrTheEssay() {
-        llmReplies(grade("6.5"));
+        grading.replies(grade("6.5"));
         sendEssay(LESSON_A, ESSAY_BLOCK, UUID.randomUUID());
         assertTrue(blockPassed(LESSON_A, ESSAY_BLOCK));
         assertFalse(completed(LESSON_A), "the exercise is still to pass");
@@ -246,12 +242,12 @@ class LessonWritingCompletionIntegrationTest {
     void aPremiumEssaySettledByTheGradingJobCompletesTheLessonWithoutTheLearnerReadingIt() {
         when(access.premium()).thenReturn(true);
         passExercise(LESSON_A, EXERCISE_BLOCK, EXERCISE_QUESTION);
-        llmReplies(grade("6.5"));
+        grading.replies(grade("6.5"));
 
         WritingSubmissionResult sent = submitLessonEssayUseCase.execute(USER, LESSON_A, ESSAY_BLOCK, UUID.randomUUID(),
                 ESSAY);
         assertEquals("GRADING", sent.status());
-        assertEquals(1, writingGradingJob.gradeDue());
+        assertEquals(1, grading.gradeDue());
 
         assertEquals("GRADED", status(sent.submissionId()));
         assertTrue(completed(LESSON_A));
@@ -268,7 +264,7 @@ class LessonWritingCompletionIntegrationTest {
         assertEquals("LESSON_HAS_WRITING", refused.getCode());
         assertFalse(completed(LESSON_W));
 
-        llmReplies(grade("5.0"));
+        grading.replies(grade("5.0"));
         sendEssay(LESSON_W, WRITING_ONLY_BLOCK, UUID.randomUUID());
 
         assertTrue(completed(LESSON_W), "no call to complete is needed");
@@ -398,7 +394,7 @@ class LessonWritingCompletionIntegrationTest {
         verify(client).refundCredit(sent.submissionId());
         assertNextLessonLocked();
 
-        llmReplies(grade("5.5"));
+        grading.replies(grade("5.5"));
         sendEssay(LESSON_A, ESSAY_BLOCK, UUID.randomUUID());
 
         assertTrue(completed(LESSON_A));
@@ -409,7 +405,7 @@ class LessonWritingCompletionIntegrationTest {
     void cancellingTheReviewKeepsTheBlockWhenAnotherEssayOfItIsGraded() {
         passExercise(LESSON_A, EXERCISE_BLOCK, EXERCISE_QUESTION);
         toExaminer(UUID.randomUUID());
-        llmReplies(grade("5.0"));
+        grading.replies(grade("5.0"));
         sendEssay(LESSON_A, ESSAY_BLOCK, UUID.randomUUID());
 
         humanReviews.cancel(USER, review);
@@ -441,7 +437,7 @@ class LessonWritingCompletionIntegrationTest {
     void aClosedReviewKeepsTheBlockWhenAnotherEssayIsGradedAndIgnoresSomeoneElsesEssay() throws Exception {
         passExercise(LESSON_A, EXERCISE_BLOCK, EXERCISE_QUESTION);
         WritingSubmissionResult sent = toExaminer(UUID.randomUUID());
-        llmReplies(grade("6.5"));
+        grading.replies(grade("6.5"));
         sendEssay(LESSON_A, ESSAY_BLOCK, UUID.randomUUID());
 
         expiryListener.onGradingExpiry(expiry("WRITING", OTHER_USER, sent.submissionId()));
@@ -505,7 +501,7 @@ class LessonWritingCompletionIntegrationTest {
                         + "ARRAY[?]::text[], now(), false)",
                 USER, LESSON_A, TOPIC, EXERCISE_BLOCK.toString());
 
-        llmReplies(grade("5.0"));
+        grading.replies(grade("5.0"));
         sendEssay(LESSON_A, ESSAY_BLOCK, UUID.randomUUID());
         assertTrue(completed(LESSON_A));
         assertFalse(blockPassed(LESSON_A, ESSAY_BLOCK), "a completed lesson is not touched by a writing block");
@@ -603,7 +599,7 @@ class LessonWritingCompletionIntegrationTest {
     private WritingSubmissionResult sendEssay(UUID lesson, UUID block, UUID request) {
         WritingSubmissionResult sent = submitLessonEssayUseCase.execute(USER, lesson, block, request, ESSAY);
         if (!"GRADING".equals(sent.status())) return sent;
-        writingGradingJob.gradeDue();
+        grading.gradeDue();
         return getWritingSubmissionUseCase.execute(USER, sent.submissionId());
     }
 
@@ -666,10 +662,6 @@ class LessonWritingCompletionIntegrationTest {
 
     private int count(String tableAndFilter) {
         return jdbc.queryForObject("SELECT count(*) FROM " + tableAndFilter, Integer.class);
-    }
-
-    private void llmReplies(String first, String... rest) {
-        when(llm.completeJson(any(), any())).thenReturn(first, rest);
     }
 
     private static String grade(String band) {

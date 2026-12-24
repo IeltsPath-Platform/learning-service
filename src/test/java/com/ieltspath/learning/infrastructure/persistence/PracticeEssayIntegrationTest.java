@@ -16,7 +16,6 @@ import com.ieltspath.learning.application.shared.exception.LearningRequestExcept
 import com.ieltspath.learning.application.shared.port.AccessClient;
 import com.ieltspath.learning.application.shared.port.LearningContentClient.*;
 import com.ieltspath.learning.application.shared.port.LearningContentClient;
-import com.ieltspath.learning.application.shared.port.LlmClient;
 import com.ieltspath.learning.application.writing.usecase.SubmitPracticeEssayUseCase;
 import com.ieltspath.learning.domain.practice.vo.PracticeStatus;
 import com.ieltspath.learning.domain.practice.vo.PracticeSubmission;
@@ -27,6 +26,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -62,6 +62,7 @@ import static org.mockito.Mockito.*;
         "app.auth.internal-jwt-issuer=urn:code-base:api-gateway"
 })
 @Testcontainers(disabledWithoutDocker = true)
+@Import(GradingServiceStandIn.class)
 class PracticeEssayIntegrationTest {
     @Container
     static final PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:15-alpine")
@@ -108,7 +109,7 @@ class PracticeEssayIntegrationTest {
     @Autowired GetPracticeAttemptUseCase getPractice;
     @Autowired SubmitPracticeEssayUseCase submitEssay;
     @Autowired com.ieltspath.learning.application.writing.usecase.GetWritingSubmissionUseCase getWritingSubmission;
-    @Autowired com.ieltspath.learning.infrastructure.scheduler.WritingGradingJob writingGradingJob;
+    @Autowired GradingServiceStandIn grading;
     @Autowired SubmitPracticeAttemptUseCase submitPractice;
     @Autowired GetReviewBasketUseCase basket;
     @Autowired GetReviewUseCase getReview;
@@ -117,7 +118,6 @@ class PracticeEssayIntegrationTest {
     @Autowired ReviewItemRepository reviewRepository;
     @MockitoBean LearningContentClient content;
     @MockitoBean AccessClient access;
-    @MockitoBean LlmClient llm;
 
     @BeforeEach
     void setUp() {
@@ -125,7 +125,8 @@ class PracticeEssayIntegrationTest {
                 + "review_items, practice_attempts, lesson_practice_passes, lesson_exercise_submissions, kp_evidence, "
                 + "lesson_progress, topic_progress, knowledge_point_catalog, topic_test_assignments, "
                 + "assessment_result_versions CASCADE");
-        reset(content, access, llm);
+        reset(content, access);
+        grading.reset();
         when(content.getActiveRubric(anyString())).thenAnswer(invocation -> testRubric(invocation.getArgument(0)));
         when(content.activeErrorTypes("WRITING")).thenReturn(List.of(new ErrorType("GRAMMAR", "Grammar", "GRAMMAR", 1,
                 "Fix grammar")));
@@ -159,7 +160,6 @@ class PracticeEssayIntegrationTest {
                 BigDecimal.ONE, List.of(new KnowledgePointMapping(KP_WRITING, BigDecimal.ONE)), null, List.of(),
                 ESSAY_QUESTION))))));
         when(content.practiceSetAvailability(anyList(), anyList(), eq(3))).thenReturn(Map.of(KP_READING, 1));
-        when(llm.configured()).thenReturn(true);
         when(access.balance()).thenReturn(30L);
         when(access.debit(any(), anyInt(), any(), anyString(), any())).thenAnswer(invocation -> UUID.randomUUID());
         topics.execute(USER);
@@ -175,7 +175,7 @@ class PracticeEssayIntegrationTest {
                 () -> submitPractice.execute(USER, attempt, new SubmitExerciseCommand(UUID.randomUUID(), List.of())))
                 .getCode());
 
-        when(llm.completeJson(any(), any())).thenReturn(grade("5.0"));
+        grading.replies(grade("5.0"));
         UUID request = UUID.randomUUID();
         var essay = sendEssay(USER, attempt, ESSAY, request, TEXT);
         assertEquals("GRADED", essay.status());
@@ -220,13 +220,13 @@ class PracticeEssayIntegrationTest {
         jdbc.update("INSERT INTO llm_daily_usage (user_id, usage_date, kind, count) VALUES (?, ?, 'writing_grading', ?)",
                 USER, LocalDate.now(ZoneId.of("Asia/Ho_Chi_Minh")), writingSettings.dailyGradingLimit());
         assertEquals("DAILY_LIMIT_REACHED", sendEssay(USER, attempt, ESSAY, UUID.randomUUID(), TEXT).failureCode());
-        verify(llm, never()).completeJson(any(), any());
+        assertEquals(0, grading.asked());
     }
 
     @Test
     void aPassedEssayReleasesItsPointsOnlyWhenTheDebitSucceeds() {
         var attempt = startPractice.execute(USER, LESSON, WRITING_SET).attemptId();
-        when(llm.completeJson(any(), any())).thenReturn(grade("6.5"));
+        grading.replies(grade("6.5"));
         when(access.debit(any(), anyInt(), any(), anyString(), any())).thenThrow(new InsufficientPointsException());
         UUID request = UUID.randomUUID();
         // Graded, but the learner's read cannot pay: the grade stays withheld until a resend pays.
@@ -238,7 +238,7 @@ class PracticeEssayIntegrationTest {
         assertTrue(essay.passed());
         assertEquals("IELTS_WRITING@1+tplv3", jdbc.queryForObject(
                 "SELECT prompt_version FROM lesson_writing_submissions", String.class));
-        verify(llm, times(1)).completeJson(any(), any());
+        assertEquals(1, grading.asked());
         var result = submitPractice.execute(USER, attempt, new SubmitExerciseCommand(UUID.randomUUID(), List.of()));
         assertTrue(result.passed());
     }
@@ -249,7 +249,7 @@ class PracticeEssayIntegrationTest {
         jdbc.update("DELETE FROM kp_evidence WHERE user_id = ?", USER);
         when(content.getActiveRubric(anyString())).thenReturn(rubricWithCriterionPoints());
         var attempt = startPractice.execute(USER, LESSON, WRITING_SET).attemptId();
-        when(llm.completeJson(any(), any())).thenReturn(gradeWithBands("7.0", "5.5", "6.5", "6.0"));
+        grading.replies(gradeWithBands("7.0", "5.5", "6.5", "6.0"));
         var essay = sendEssay(USER, attempt, ESSAY, UUID.randomUUID(), TEXT);
         assertEquals("GRADED", essay.status());
 
@@ -274,7 +274,7 @@ class PracticeEssayIntegrationTest {
                 new KnowledgePoint(KP_WRITING, "TR_W", "Opinion", "PROCEDURE", "WRITING", "State an opinion", true)),
                 null, true, null, Set.of(LearningSkill.READING, LearningSkill.WRITING))));
         var attempt = startPractice.execute(USER, LESSON, WRITING_SET).attemptId();
-        when(llm.completeJson(any(), any())).thenReturn(gradeWithBands("7.0", "7.0", "7.0", "7.0")
+        grading.replies(gradeWithBands("7.0", "7.0", "7.0", "7.0")
                 .replace("\"focus\":[]", "\"focus\":[],\"judgments\":[{\"code\":\"TR_W\","
                 + "\"judgment\":\"FAIL\",\"excerpt\":\"because real examples make lessons memorable\","
                 + "\"reason\":\"Nêu rõ quan điểm.\"}]"));
@@ -290,7 +290,7 @@ class PracticeEssayIntegrationTest {
         assertTrue(essay.grade().studyPoints().stream().anyMatch(point ->
                 WritingGrade.StudyPoint.KNOWLEDGE_POINT.equals(point.kind())
                         && KP_WRITING.equals(point.practiceKnowledgePointId())));
-        verify(llm, times(1)).completeJson(any(), any());
+        assertEquals(1, grading.asked());
     }
 
     @Test
@@ -301,7 +301,7 @@ class PracticeEssayIntegrationTest {
                 new KnowledgePoint(KP_WRITING, "TR_W", "Opinion", "PROCEDURE", "WRITING", "State an opinion", true)),
                 null, true, null, Set.of(LearningSkill.READING, LearningSkill.WRITING))));
         var attempt = startPractice.execute(USER, LESSON, WRITING_SET).attemptId();
-        when(llm.completeJson(any(), any())).thenReturn(gradeWithBands("7.0", "7.0", "7.0", "7.0")
+        grading.replies(gradeWithBands("7.0", "7.0", "7.0", "7.0")
                 .replace("\"focus\":[]", "\"focus\":[],\"judgments\":[{\"code\":\"TR_W\","
                 + "\"judgment\":\"NOT_ASSESSED\",\"excerpt\":\"\",\"reason\":\"Chưa đủ dữ liệu.\"}]"));
         var essay = sendEssay(USER, attempt, ESSAY, UUID.randomUUID(), TEXT);
@@ -403,7 +403,7 @@ class PracticeEssayIntegrationTest {
                 "Model", null, BigDecimal.ONE, List.of(new KnowledgePointMapping(KP_WRITING, BigDecimal.ONE)), null,
                 List.of(new WritingImage("https://example.test/chart.png", "Chart")), ESSAY_QUESTION))))));
         when(content.shortWritingAvailability(anyList(), anyList())).thenReturn(Map.of(LR_KP, 3, GRA_KP, 3));
-        when(llm.completeJson(any(), any())).thenReturn("{\"criteria\":[" + bandJson("TA", "5.5") + ","
+        grading.replies("{\"criteria\":[" + bandJson("TA", "5.5") + ","
                 + bandJson("CC", "5.5") + "," + bandJson("LR", "5.0") + "," + bandJson("GRA", "4.5")
                 + "],\"corrections\":[],\"summary\":\"ok\",\"focus\":[]}");
     }
@@ -452,7 +452,7 @@ class PracticeEssayIntegrationTest {
                                                                                     UUID request, String essay) {
         var sent = submitEssay.execute(user, first, question, request, essay);
         if (!"GRADING".equals(sent.status())) return sent;
-        writingGradingJob.gradeDue();
+        grading.gradeDue();
         return getWritingSubmission.execute(user, sent.submissionId());
     }
 

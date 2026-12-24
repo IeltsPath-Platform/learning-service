@@ -3,8 +3,6 @@ package com.ieltspath.learning.application.writing.service;
 import com.ieltspath.learning.application.shared.exception.LearningRequestException;
 import com.ieltspath.learning.application.shared.port.AccessClient;
 import com.ieltspath.learning.application.shared.port.LlmUsageQuota;
-import com.ieltspath.learning.application.shared.service.GradingServiceSettingsFixture;
-import com.ieltspath.learning.application.writing.exception.WritingGradingException;
 import com.ieltspath.learning.domain.writing.aggregate.WritingSubmission;
 import com.ieltspath.learning.domain.writing.repository.WritingSubmissionRepository;
 import com.ieltspath.learning.domain.writing.vo.EssayPrompt;
@@ -19,25 +17,22 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class EssaySubmissionFlowTest {
     private final WritingSubmissionRepository essays = mock(WritingSubmissionRepository.class);
     private final LlmUsageQuota quota = mock(LlmUsageQuota.class);
-    private final EssayGrader grader = mock(EssayGrader.class);
     private final AccessClient points = mock(AccessClient.class);
     private final SimpleMeterRegistry metrics = new SimpleMeterRegistry();
-    private final EssaySubmissionFlow flow = new EssaySubmissionFlow(essays, quota, grader, points,
-            WritingSettings.defaults(),
-            GradingServiceSettingsFixture.off(), metrics);
+    private final EssaySubmissionFlow flow = new EssaySubmissionFlow(essays, quota, points,
+            WritingSettings.defaults(), metrics);
 
     @BeforeEach
     void setUp() {
@@ -46,48 +41,22 @@ class EssaySubmissionFlowTest {
     }
 
     @Test
-    void systemFailuresReturnTheConsumedQuota() {
-        for (String code : List.of("LLM_UNAVAILABLE", "RUBRIC_UNAVAILABLE", "PROMPT_VERSION_UNAVAILABLE")) {
-            reset(grader);
-            reset(quota);
-            when(quota.tryConsume(any(), any(), eq(EssaySubmissionFlow.USAGE_KIND), eq(20))).thenReturn(true);
-            doThrow(new WritingGradingException(code)).when(grader).grade(any(), anyString());
+    void aFailureIsRecordedAndCountedUnderItsReason() {
+        WritingSubmission submission = submission();
 
-            assertThrows(LearningRequestException.class, () -> flow.grade(submission(), false));
+        flow.storeFailure(submission, "INVALID_GRADE");
 
-            verify(quota).release(any(), any(LocalDate.class), eq(EssaySubmissionFlow.USAGE_KIND));
-            assertEquals(1.0, metrics.counter("learning.writing.grading", "outcome", code, "source", "free").count());
-        }
-    }
-
-    @Test
-    void anInvalidGradeReturnsTheConsumedQuota() {
-        doThrow(new WritingGradingException("INVALID_GRADE")).when(grader).grade(any(), anyString());
-
-        assertThrows(LearningRequestException.class, () -> flow.grade(submission(), false));
-
-        verify(quota).release(any(), any(), anyString());
+        assertEquals(com.ieltspath.learning.domain.writing.vo.WritingSubmissionStatus.FAILED, submission.status());
+        verify(essays).save(submission);
         assertEquals(1.0, metrics.counter("learning.writing.grading", "outcome", "INVALID_GRADE", "source", "free").count());
     }
 
     @Test
-    void bulkheadFailureReturnsQuotaAndKeepsTheAiBusyResponse() {
-        LearningRequestException busy = new LearningRequestException(503, "AI_BUSY", "busy");
-        doThrow(busy).when(grader).grade(any(), anyString());
-
-        assertEquals(busy, assertThrows(LearningRequestException.class, () -> flow.grade(submission(), false)));
-
-        verify(quota).release(any(), any(LocalDate.class), eq(EssaySubmissionFlow.USAGE_KIND));
-        assertEquals(1.0, metrics.counter("learning.writing.grading", "outcome", "AI_BUSY", "source", "free").count());
-    }
-
-    @Test
-    void successfulGradeRecordsOutcomeAndCorrectionCount() {
+    void aStoredGradeRecordsTheOutcomeAndTheCorrectionCount() {
         WritingGrade grade = new WritingGrade(List.of(), List.of(
                 new WritingGrade.Correction("wrong", "right", "GRAMMAR")), "summary", new BigDecimal("6.0"));
-        when(grader.grade(any(), anyString())).thenReturn(new EssayGrader.GradedEssay(grade, "RUBRIC@1+tplv1"));
 
-        flow.grade(submission(), false);
+        assertTrue(flow.storeGrade(submission(), grade, "RUBRIC@1+tplv1"));
 
         assertEquals(1.0, metrics.counter("learning.writing.grading", "outcome", "GRADED", "source", "free").count());
         assertEquals(1, metrics.summary("learning.writing.corrections").count());
@@ -95,16 +64,28 @@ class EssaySubmissionFlowTest {
     }
 
     @Test
-    void premiumUsesConfiguredQuotaAndSkipsBalanceCheck() {
-        when(quota.tryConsume(any(), any(), eq(EssaySubmissionFlow.USAGE_KIND), eq(20))).thenReturn(true);
-        when(grader.grade(any(), anyString())).thenReturn(new EssayGrader.GradedEssay(
-                new WritingGrade(List.of(), List.of(), "summary", new BigDecimal("6.0")), "RUBRIC@1+tplv1"));
+    void aGradeForAnEssayAnotherRequestTookOverIsNotStored() {
+        when(essays.save(any())).thenReturn(false);
 
-        flow.requireBalance(true);
-        flow.grade(submission(), true);
+        assertFalse(flow.storeGrade(submission(), new WritingGrade(List.of(), List.of(), "summary", new BigDecimal("6.0")),
+                "RUBRIC@1"));
+        assertEquals(0.0, metrics.counter("learning.writing.grading", "outcome", "GRADED", "source", "free").count());
+    }
 
-        verify(quota).tryConsume(any(), any(), eq(EssaySubmissionFlow.USAGE_KIND), eq(20));
-        verify(points, org.mockito.Mockito.never()).balance();
+    @Test
+    void anEssayThatCostsNothingCountsAgainstThePremiumLimit() {
+        WritingSettings settings = new WritingSettings(3, 50, 1000, 10000, 120, 4, 9, "Asia/Ho_Chi_Minh", 2);
+        EssaySubmissionFlow limited = new EssaySubmissionFlow(essays, quota, points, settings, metrics);
+        LocalDate day = limited.quotaDay();
+        WritingSubmission paid = submission();
+        WritingSubmission premium = WritingSubmission.startFree(UUID.randomUUID(), paid.userId(), UUID.randomUUID(),
+                "An essay", 250, paid.prompt(), 0, java.time.Instant.now());
+
+        limited.takeDailyUnit(paid, day);
+        limited.takeDailyUnit(premium, day);
+
+        verify(quota).tryConsume(paid.userId(), day, EssaySubmissionFlow.USAGE_KIND, 4);
+        verify(quota).tryConsume(paid.userId(), day, EssaySubmissionFlow.USAGE_KIND, 9);
     }
 
     @Test
@@ -114,11 +95,9 @@ class EssaySubmissionFlowTest {
         WritingSubmission premium = WritingSubmission.startFree(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
                 "An essay", 250, prompt, flow.pointCost(true), java.time.Instant.now());
         WritingGrade grade = new WritingGrade(List.of(), List.of(), "summary", new BigDecimal("6.0"));
-        when(quota.tryConsume(any(), any(), eq(EssaySubmissionFlow.USAGE_KIND), eq(20))).thenReturn(true);
-        when(grader.grade(any(), anyString())).thenReturn(new EssayGrader.GradedEssay(grade, "RUBRIC@1+tplv1"));
 
         flow.requireBalance(true);
-        flow.grade(premium, true);
+        flow.storeGrade(premium, grade, "RUBRIC@1+tplv1");
         flow.charge(premium, "premium-writing", "Writing grading", (submission, ledger) -> {
             submission.markGraded(ledger);
             return null;
@@ -134,15 +113,6 @@ class EssaySubmissionFlowTest {
         return new EssayPrompt(UUID.randomUUID(), "Describe the chart.", "SHORT", min, null, null, "Sample", List.of(),
                 List.of(), UUID.randomUUID(), "PARAGRAPH", max,
                 List.of(new EssayPrompt.ChecklistItem("A", UUID.randomUUID(), "Does A")));
-    }
-
-    @Test
-    void aLostClaimReturnsQuotaExactlyOnce() {
-        when(grader.grade(any(), anyString())).thenReturn(new EssayGrader.GradedEssay(
-                new WritingGrade(List.of(), List.of(), "summary", new BigDecimal("6.0")), "RUBRIC@1"));
-        when(essays.save(any())).thenReturn(false);
-        assertThrows(LearningRequestException.class, () -> flow.grade(submission(), false));
-        verify(quota).release(any(), any(), anyString());
     }
 
     private static String words(int count) {

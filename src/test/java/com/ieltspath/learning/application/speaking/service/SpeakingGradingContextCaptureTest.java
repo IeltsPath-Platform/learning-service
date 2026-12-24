@@ -35,6 +35,6 @@ class SpeakingGradingContextCaptureTest {
         SpeakingGradingContext offered = capture.read(capture.capture());
 
         assertEquals(List.of("SPK_TENSE_ERROR", "SPK_REPEATED_IDEA"),
-                offered.errorTypes().stream().map(SpeakingGradingInput.ErrorOption::code).toList());
+                offered.errorTypes().stream().map(SpeakingGradingContext.ErrorOption::code).toList());
     }
 }

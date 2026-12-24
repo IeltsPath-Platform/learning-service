@@ -46,8 +46,9 @@ import java.util.UUID;
 
 /**
  * Takes a lesson essay for grading. The request: check the text → look up {@code requestId} → load the lesson → check
- * the word range of its prompt → check the balance → [transaction: gate, record GRADING] and answer GRADING. {@code WritingGradingJob} then applies the daily
- * limit and grades with the LLM (no transaction, no lock), storing the grade as PAYMENT_PENDING; {@link #settle} debits
+ * the word range of its prompt → check the balance → [transaction: gate, record GRADING] and answer GRADING.
+ * {@code GradingServiceJob} then applies the daily limit and sends the essay to grading-service; its grade comes back
+ * later and is stored as PAYMENT_PENDING. {@link #settle} debits
  * (idempotent) and records GRADED with the evidence [transaction], from the job when nothing is owed, otherwise from the
  * learner's next read. A resend with the same {@code requestId} continues from where the last one stopped, so the LLM
  * runs and points are charged at most once per success.
@@ -120,7 +121,6 @@ public class SubmitLessonEssayUseCase {
             if (submission.status() == WritingSubmissionStatus.PAYMENT_PENDING) return settle(submission);
         }
         boolean premium = flow.premiumLearner();
-        boolean unavailable = flow.graderUnavailable();
 
         Lesson lesson = content.getLesson(lessonId);
         Block block = lesson.blocks().stream()
@@ -133,16 +133,11 @@ public class SubmitLessonEssayUseCase {
         // An essay is stored only for a prompt that names its question, so what counts is never decided on a guess.
         EssayPrompt prompt = EssayPrompts.countable(EssayPrompts.of(block.questions().getFirst()));
         int words = flow.validate(prompt, essayText);
-        if (!unavailable) flow.requireBalance(premium);
+        flow.requireBalance(premium);
 
         LessonAccess.Remote remote = access.load(userId, lesson);
-        WritingSubmission grading = transaction.execute(status -> {
-            WritingSubmission saved = startGrading(userId, remote, block, prompt, requestId,
-                essayText, words, revising, premium);
-            if (unavailable) flow.preserveUnavailable(saved, true);
-            return saved;
-        });
-        if (unavailable) throw EssaySubmissionFlow.gradingUnavailable(grading.id());
+        WritingSubmission grading = transaction.execute(status -> startGrading(userId, remote, block, prompt, requestId,
+                essayText, words, revising, premium));
         return view.assemble(grading);
     }
 

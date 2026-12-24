@@ -13,10 +13,8 @@ import com.ieltspath.learning.application.shared.port.LearningContentClient.Know
 import com.ieltspath.learning.application.shared.port.LearningContentClient.PackageVersion;
 import com.ieltspath.learning.application.shared.port.LearningContentClient.Section;
 import com.ieltspath.learning.application.shared.port.LearningContentClient;
-import com.ieltspath.learning.application.speaking.port.SpeechAnalysisClient;
-import com.ieltspath.learning.application.speaking.service.SpeakingGrader;
-import com.ieltspath.learning.application.speaking.service.SpeakingPromptAssembler;
-import com.ieltspath.learning.application.speaking.service.SpeakingResultAssembler;
+import com.ieltspath.learning.application.speaking.usecase.ApplySpeakingGradeUseCase;
+import com.ieltspath.learning.application.speaking.usecase.SendSpeakingForGradingUseCase;
 import com.ieltspath.learning.application.speaking.usecase.CompleteSpeakingSubmissionUseCase;
 import com.ieltspath.learning.application.speaking.usecase.CreateLessonSpeakingSubmissionUseCase;
 import com.ieltspath.learning.application.speaking.usecase.CreateSpeakingSubmissionUseCase;
@@ -24,8 +22,6 @@ import com.ieltspath.learning.application.speaking.usecase.SettleSpeakingSubmiss
 import com.ieltspath.learning.application.speaking.usecase.UploadSpeakingRecordingUseCase;
 import com.ieltspath.learning.domain.shared.vo.LearningSkill;
 import com.ieltspath.learning.domain.speaking.vo.SpeakingSubmissionStatus;
-import com.ieltspath.learning.domain.speaking.vo.SpeechAnalysis;
-import com.ieltspath.learning.domain.speaking.vo.SpeechSegment;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -62,14 +58,14 @@ import static org.mockito.Mockito.when;
 
 /**
  * The whole path of a recorded answer in a lesson's practice set, on a real database: open the attempt, record, grade,
- * charge, submit the attempt, and the grade reaches mastery. Only the outside services are replaced (the speech service,
- * the language model, object storage, points and content); every use case and table is the real one. A free Speaking test
+ * charge, submit the attempt, and the grade reaches mastery. Only the outside services are replaced (grading-service,
+ * object storage, points and content); every use case and table is the real one. A free Speaking test
  * answered with the same grade must not reach mastery.
  */
 @SpringBootTest(properties = {"spring.config.import=", "spring.cloud.config.enabled=false", "eureka.client.enabled=false",
         "spring.jpa.hibernate.ddl-auto=validate", "spring.jpa.open-in-view=false", "management.health.rabbit.enabled=false",
         "learning.messaging.consumer-enabled=false", "app.auth.internal-jwt-issuer=urn:code-base:api-gateway",
-        "learning.speaking.enabled=true", "learning.speaking.job-delay-ms=3600000", "learning.speaking.wake-on-submit=false"})
+        "learning.speaking.enabled=true", "learning.grading-service.poll-ms=3600000"})
 @Testcontainers(disabledWithoutDocker = true)
 class SpeakingLessonMasteryIntegrationTest {
     @Container static final PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:15-alpine");
@@ -87,8 +83,6 @@ class SpeakingLessonMasteryIntegrationTest {
     @MockitoBean LearningContentClient content;
     @MockitoBean AccessClient access;
     @MockitoBean ObjectStorage storage;
-    @MockitoBean SpeechAnalysisClient speech;
-    @MockitoBean SpeakingGrader grader;
 
     @Autowired JdbcTemplate jdbc;
     @Autowired CompleteLessonUseCase completeLesson;
@@ -99,7 +93,8 @@ class SpeakingLessonMasteryIntegrationTest {
     @Autowired CompleteSpeakingSubmissionUseCase complete;
     @Autowired SettleSpeakingSubmissionUseCase settle;
     @Autowired SubmitPracticeAttemptUseCase submitAttempt;
-    @Autowired com.ieltspath.learning.infrastructure.scheduler.SpeakingGradingJob job;
+    @Autowired SendSpeakingForGradingUseCase send;
+    @Autowired ApplySpeakingGradeUseCase apply;
     @Autowired RefreshLearningTopicsUseCase topics;
 
     private static final UUID USER = UUID.randomUUID();
@@ -130,7 +125,8 @@ class SpeakingLessonMasteryIntegrationTest {
                 kp_evidence, lesson_progress, topic_progress, knowledge_point_catalog, kp_mastery_profiles,
                 question_attempt_events, review_items, llm_daily_usage, practice_attempts RESTART IDENTITY CASCADE
                 """);
-        reset(content, access, storage, speech, grader);
+        reset(content, access, storage);
+        result = null;
         // The criterion points and the trap point belong to the topic but to no lesson, as in the course.
         when(content.getTopicSequence()).thenReturn(List.of(new LearningContentClient.Topic(TOPIC, "SPEAKING",
                 "Speaking", 900, null, List.of(kp(KP), kp(FC), kp(LR), kp(GRA), kp(PR),
@@ -164,14 +160,16 @@ class SpeakingLessonMasteryIntegrationTest {
         topics.execute(USER);
         when(access.balance()).thenReturn(100L);
         when(access.debit(any(), anyInt(), anyString(), any(), anyString(), anyString())).thenAnswer(invocation -> UUID.randomUUID());
-        when(speech.available()).thenReturn(true);
-        when(grader.available()).thenReturn(true);
-        when(speech.analyze(any(), any())).thenReturn(new SpeechAnalysis(List.of(new SpeechSegment("I like walking.",
-                80, 80, 80.0, 80, 80, 0.9, List.of(new com.ieltspath.learning.domain.speaking.vo.SpokenWord("I", 0, 300, 80, null))))));
-        when(storage.download(anyString(), anyString())).thenReturn(wav());
-        when(grader.prepare(any(), any())).thenReturn(new SpeakingPromptAssembler.Prepared(
-                new LearningContentClient.Rubric("SPEAKING_V1", "SPEAKING", 1, "", List.of(), List.of()),
-                "a".repeat(64), "user"));
+    }
+
+    private Map<String, Object> result;
+
+    /** Plays grading-service: takes the submission Learning sends and answers it with {@link #result}. */
+    private void grade() {
+        assertThat(send.execute(10)).isEqualTo(1);
+        UUID request = jdbc.queryForObject("SELECT id FROM speaking_grading_requests WHERE finished_at IS NULL", UUID.class);
+        apply.execute(new ApplySpeakingGradeUseCase.Answer(request, new ApplySpeakingGradeUseCase.Grade(result, null,
+                "SPEAKING_V1", 1, "a".repeat(64), "s3"), null));
     }
 
     /** The grader's answer: a band, and whether the speech could be trusted as evidence. */
@@ -179,8 +177,7 @@ class SpeakingLessonMasteryIntegrationTest {
         // As the real grader does for one answer: criterion bands, and no overall band.
         var criteria = List.of(Map.of("code", "FC", "band", band), Map.of("code", "LR", "band", band),
                 Map.of("code", "GRA", "band", band), Map.of("code", "PR", "band", band));
-        when(grader.grade(any(), any())).thenReturn(new SpeakingResultAssembler.Assembled(
-                Map.of("display", Map.of("criteria", criteria), "signals", Map.of("usableAsEvidence", usable)), null));
+        result = Map.of("display", Map.of("criteria", criteria), "signals", Map.of("usableAsEvidence", usable));
     }
 
     private static final Map<String, UUID> POINTS = Map.of("FC", FC, "LR", LR, "GRA", GRA, "PR", PR);
@@ -193,10 +190,9 @@ class SpeakingLessonMasteryIntegrationTest {
             display.add(Map.of("code", code, "band", new BigDecimal(band)));
             signalRows.add(Map.of("code", code, "band", new BigDecimal(band), "kpId", POINTS.get(code).toString()));
         });
-        when(grader.grade(any(), any())).thenReturn(new SpeakingResultAssembler.Assembled(
-                Map.of("display", Map.of("criteria", display), "signals", Map.of("usableAsEvidence", usable,
+        result = Map.of("display", Map.of("criteria", display), "signals", Map.of("usableAsEvidence", usable,
                         "criteria", signalRows, "errors", errors.stream()
-                        .map(code -> Map.<String, Object>of("code", code, "partNo", 1, "excerpt", "x")).toList())), null));
+                        .map(code -> Map.<String, Object>of("code", code, "partNo", 1, "excerpt", "x")).toList()));
     }
 
     private static Map<String, String> bands(String fc, String lr, String gra, String pr) {
@@ -213,7 +209,7 @@ class SpeakingLessonMasteryIntegrationTest {
         UUID submission = createForAttempt.execute(USER, attempt, UUID.randomUUID(), true).id();
         upload.execute(USER, submission, set.question(), "audio/wav", wav(), 10_000);
         complete.execute(USER, submission);
-        job.runOne();
+        grade();
         settle.execute(USER, submission);
         return attempt;
     }
@@ -267,7 +263,7 @@ class SpeakingLessonMasteryIntegrationTest {
     private UUID recordGradeAndSettle(UUID submission, UUID attempt) {
         upload.execute(USER, submission, QUESTION, "audio/wav", wav(), 10_000);
         complete.execute(USER, submission);
-        job.runOne();
+        grade();
         settle.execute(USER, submission);
         return attempt;
     }
@@ -329,8 +325,6 @@ class SpeakingLessonMasteryIntegrationTest {
     @Test
     void aFreeSpeakingPracticeOfTheSameTestNeverReachesMastery() {
         gradeWith(new BigDecimal("6.5"), true);
-        when(speech.analyze(any(), any())).thenReturn(new SpeechAnalysis(List.of(new SpeechSegment("Yes.", 80, 80, 80.0,
-                80, 80, 0.9, List.of(new com.ieltspath.learning.domain.speaking.vo.SpokenWord("Yes", 0, 300, 80, null))))));
         UUID submission = createFree.execute(USER, UUID.randomUUID(), VERSION, List.of(), true).id();
         recordGradeAndSettle(submission, null);
 

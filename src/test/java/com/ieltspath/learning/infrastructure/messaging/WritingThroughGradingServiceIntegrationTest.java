@@ -11,13 +11,11 @@ import com.ieltspath.learning.application.shared.port.LearningContentClient;
 import com.ieltspath.learning.application.shared.port.LearningContentClient.Item;
 import com.ieltspath.learning.application.shared.port.LearningContentClient.PackageVersion;
 import com.ieltspath.learning.application.shared.port.LearningContentClient.Section;
-import com.ieltspath.learning.application.shared.port.LlmClient;
 import com.ieltspath.learning.application.writing.result.WritingSubmissionResult;
 import com.ieltspath.learning.application.writing.usecase.FollowUpGradingRequestsUseCase;
 import com.ieltspath.learning.application.writing.usecase.GetWritingSubmissionUseCase;
 import com.ieltspath.learning.application.writing.usecase.SendEssaysForGradingUseCase;
 import com.ieltspath.learning.application.writing.usecase.SubmitFreeWritingUseCase;
-import com.ieltspath.learning.infrastructure.scheduler.WritingGradingJob;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.amqp.core.AmqpAdmin;
@@ -64,7 +62,6 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
@@ -76,7 +73,7 @@ import static org.mockito.Mockito.when;
         "spring.jpa.hibernate.ddl-auto=validate", "spring.jpa.open-in-view=false",
         "management.health.rabbit.enabled=false", "learning.mastery.backfill-on-startup=false",
         "learning.league.close-enabled=false", "learning.rewards.relay-enabled=false",
-        "learning.grading-service.writing-enabled=true", "learning.grading-service.max-delivery-attempts=1",
+        "learning.grading-service.max-delivery-attempts=1",
         "app.outbox.relay.enabled=true", "app.auth.internal-jwt-issuer=urn:code-base:api-gateway"
 })
 @Testcontainers(disabledWithoutDocker = true)
@@ -117,10 +114,8 @@ class WritingThroughGradingServiceIntegrationTest {
     @Autowired GetWritingSubmissionUseCase read;
     @Autowired SendEssaysForGradingUseCase send;
     @Autowired FollowUpGradingRequestsUseCase followUp;
-    @Autowired WritingGradingJob ownGrading;
     @MockitoBean LearningContentClient content;
     @MockitoBean AccessClient access;
-    @MockitoBean LlmClient llm;
 
     @BeforeEach
     void setUp() {
@@ -131,7 +126,7 @@ class WritingThroughGradingServiceIntegrationTest {
                 .with(GradingMessaging.WRITING_REQUESTED_ROUTING_KEY));
         admin.purgeQueue(REQUESTS);
         admin.purgeQueue(WritingGradingCompletedMessagingConfig.DLQ);
-        reset(content, access, llm);
+        reset(content, access);
         when(content.getPackageVersion(VERSION)).thenReturn(new PackageVersion(VERSION, UUID.randomUUID(),
                 "PRACTICE_TEST", null, Map.of(), List.of(new Section(UUID.randomUUID(), "Task 1", "WRITING", null, 1,
                 null, List.of(new Item(ESSAY, 1, "The line graph below shows device ownership.", null,
@@ -172,7 +167,6 @@ class WritingThroughGradingServiceIntegrationTest {
         assertEquals(0, new BigDecimal("6.0").compareTo(read.execute(USER, essay.submissionId()).overallBand()));
         assertEquals(1, unitsUsed());
         verify(access, times(1)).debit(any(), anyInt(), any(), anyString(), any());
-        verifyNoInteractions(llm);
     }
 
     @Test
@@ -243,11 +237,10 @@ class WritingThroughGradingServiceIntegrationTest {
         assertEquals(request.eventId(), nextRequest().eventId(), "the same id, so it is not graded twice");
         assertEquals("GRADING", status(essay));
 
-        // Long after the time that makes an essay graded here stale, the learner still cannot start a second grading.
+        // Long after an essay that was never sent would be stale, the learner still cannot start a second grading.
         jdbc.update("UPDATE lesson_writing_submissions SET grading_started_at = now() - interval '14 minutes'");
         assertEquals("GRADING_IN_PROGRESS", assertThrows(LearningRequestException.class,
                 () -> write(UUID.randomUUID())).getCode());
-        assertEquals(0, ownGrading.gradeDue(), "an essay that was sent is not graded here too");
 
         jdbc.update("UPDATE writing_grading_requests SET sent_at = now() - interval '16 minutes'");
         followUp.execute();
@@ -260,19 +253,6 @@ class WritingThroughGradingServiceIntegrationTest {
         awaitAnswersTaken();
         assertEquals("FAILED", status(essay));
         assertEquals(0, unitsUsed());
-        verifyNoInteractions(llm);
-    }
-
-    @Test
-    void anEssayLearningIsGradingItselfIsLeftToThatAttempt() {
-        var essay = write(UUID.randomUUID());
-        jdbc.update("UPDATE lesson_writing_submissions SET claimed_at = now(), grading_attempts = 1");
-        assertEquals(0, sendDue());
-
-        jdbc.update("UPDATE lesson_writing_submissions SET claimed_at = now() - interval '5 minutes'");
-        assertEquals(1, sendDue(), "the attempt never ended, so the essay is sent");
-        assertNotNull(jdbc.queryForObject("SELECT grading_request_id FROM lesson_writing_submissions WHERE id = ?",
-                UUID.class, essay.submissionId()));
     }
 
     @Test
@@ -295,7 +275,7 @@ class WritingThroughGradingServiceIntegrationTest {
     }
 
     private int sendDue() {
-        return send.execute(10, Instant.now().minusSeconds(120));
+        return send.execute(10);
     }
 
     private WritingGradingRequestedV1 nextRequest() throws Exception {

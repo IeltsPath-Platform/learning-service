@@ -28,7 +28,6 @@ import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -81,7 +80,6 @@ class SubmitPracticeEssayExaminerGuardTest {
         assertEquals(409, refused.getStatus());
         assertEquals("EXAMINER_REVIEW_PENDING", refused.getCode());
         assertEquals(waiting.id(), refused.getSubmissionId());
-        verify(flow, never()).grade(any(), anyBoolean());
         verify(essays, never()).save(any());
     }
 
@@ -92,7 +90,7 @@ class SubmitPracticeEssayExaminerGuardTest {
         when(requests.findReviewId(orphan.id())).thenReturn(Optional.empty());
         when(essays.findGradingForPractice(USER, ATTEMPT, QUESTION)).thenReturn(List.of());
 
-        // Past the guard the AI flow goes on to store and grade; the stub stops it there.
+        // Past the guard the AI flow goes on to store the essay; the stub stops it there.
         when(essays.save(any())).thenThrow(new IllegalStateException("stored"));
         assertThrows(IllegalStateException.class, () -> useCase.execute(USER, ATTEMPT, QUESTION, UUID.randomUUID(), "A new essay"));
     }
