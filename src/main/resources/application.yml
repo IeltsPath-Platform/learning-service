@@ -1,19 +1,7 @@
-server:
-  port: ${SERVER_PORT:8086}
-
+# Bootstrap only; runtime settings are in Config Repo: learning-service.yaml.
 spring:
   application:
     name: learning-service
-  data:
-    redis:
-      repositories:
-        enabled: false
-  rabbitmq:
-    # A points grant counts as sent only when the broker confirms it and no queue returned it as unroutable.
-    publisher-confirm-type: correlated
-    publisher-returns: true
-    template:
-      mandatory: true
   config:
     import:
       - optional:configserver:${SPRING_CLOUD_CONFIG_URI:http://localhost:8888}
@@ -21,17 +9,9 @@ spring:
       - optional:file:../../.env[.properties]
   cloud:
     config:
-      # Never start on built-in defaults (localhost Redis, RabbitMQ, URLs): with fail-fast the optional
-      # configserver import above fails startup when the server cannot be reached. Retry rides out a
-      # config-server restart (~33 s). Tests and offline runs opt out with spring.cloud.config.enabled=false.
       fail-fast: true
       retry:
         initial-interval: 1000
         multiplier: 1.5
         max-interval: 5000
         max-attempts: 10
-
-management:
-  health:
-    redis:
-      enabled: false
